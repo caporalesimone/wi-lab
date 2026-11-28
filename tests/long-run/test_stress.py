@@ -67,7 +67,7 @@ def test_parallel_churn(idle: WiLab, server, base_url, token):
     try:
         errors = in_threads(*[
             (lambda c=c, i=i, n=n: churn(c, i, random.Random(base + n), rec, until))
-            for n, (c, i) in enumerate(zip(clients, interfaces))
+            for n, (c, i) in enumerate(zip(clients, interfaces, strict=True))
         ])
     finally:
         for client in clients:
@@ -141,7 +141,7 @@ def test_chaos(idle: WiLab, server, base_url, token):
     try:
         errors = in_threads(*[
             (lambda c=c, i=i, n=n: loop(c, i, random.Random(base + 100 + n)))
-            for n, (c, i) in enumerate(zip(clients, interfaces))
+            for n, (c, i) in enumerate(zip(clients, interfaces, strict=True))
         ])
     finally:
         for client in clients:
@@ -221,7 +221,7 @@ def test_burst_on_every_antenna_with_fault_injection(idle: WiLab, server, base_u
     try:
         errors = in_threads(*[
             (lambda c=c, i=i, n=n: burst(c, i, random.Random(base + 300 + n), rec, until, targets))
-            for n, (c, i) in enumerate(zip(clients, interfaces))
+            for n, (c, i) in enumerate(zip(clients, interfaces, strict=True))
         ])
     finally:
         stop.set()

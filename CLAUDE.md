@@ -60,6 +60,7 @@ The rules that matter most:
 ## Checks
 
 - After each change: `make test-local-quick`, `make lint`, `make type-check`. All must be clean.
+  The CI is disabled until 5.0.0 (refactoring needed): nothing does these checks for you.
 - Add tests for each change.
 - **E2E tests** (`tests/e2e-tests`, `tests/long-run`): ask the user first, each time. Run them
   only when the system is idle. They reserve antennas and can disconnect USB devices.
@@ -69,8 +70,8 @@ The rules that matter most:
 ## Changelog and commits
 
 - Each fix adds one short line to the open version of `CHANGELOG.md`, in the same commit,
-  with its Fable ID in parentheses. A change that an API client can see also goes in the
-  "API changes" chapter of that version.
+  with its Fable ID in parentheses. Keep each line short and clear. Do not write the details of
+  an API change there: they go in Swagger and in `docs/ap-creation-procedure.md`.
 - Use `scripts/update_version.sh` to change the version.
 - Never commit `copilot.md`, `config.yaml`, tokens or passwords. Never print a token or a
   password.

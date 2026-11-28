@@ -13,7 +13,7 @@ import time
 from unittest.mock import Mock
 
 import pytest
-from conftest import ap, active_network, configured_devices, network_body
+from conftest import active_network, ap, configured_devices, network_body
 from fastapi.testclient import TestClient
 
 from wilab.api.routes import network
@@ -177,7 +177,7 @@ def test_create_during_a_watchdog_repair_is_1009(api, monkeypatch, watchdog_stat
 
 
 def test_the_same_create_sent_twice_at_once_starts_one_ap_and_both_get_202(api, context):
-    client, headers, url, script, manager = api
+    client, headers, url, script, _manager = api
     script["release"].clear()
     inside, go = threading.Event(), threading.Event()
 
@@ -203,7 +203,7 @@ def test_the_same_create_sent_twice_at_once_starts_one_ap_and_both_get_202(api, 
 
 
 def test_start_failed_always_carries_1013_also_for_an_unexpected_error(api):
-    client, headers, url, script, manager = api
+    client, headers, url, _script, manager = api
     for error in (ValueError("No available /24 AP subnet"), KeyError("boom")):
         def start_network(*_args, _error=error, **_kwargs):
             raise _error
@@ -590,7 +590,7 @@ def test_stop_during_a_start_whose_rollback_fails_is_1012_and_keeps_the_reservat
     first = client.delete(ap(url), headers=headers)
     if first.status_code == 503 and first.json()["detail"]["code"] == 1006:
         first = _wait_until(lambda: (r := client.delete(ap(url), headers=headers)).status_code != 503
-                            or r.json()["detail"]["code"] != 1006 and r)
+                            or (r.json()["detail"]["code"] != 1006 and r))
     assert (first.status_code, first.json()["detail"]["code"]) == (503, 1012)
     assert client.get(url, headers=headers).status_code == 200
     quarantine.assert_not_called()

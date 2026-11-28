@@ -8,11 +8,11 @@ import pytest
 from conftest import active_network, create_network, network_body
 from fastapi.testclient import TestClient
 
-from wilab.wifi.hostapd import Probe
 from wilab import heartbeat
 from wilab.models import NetworkStatus
 from wilab.wifi import watchdog as watchdog_module
 from wilab.wifi.failures import FailureKind
+from wilab.wifi.hostapd import Probe
 from wilab.wifi.manager import StartupFailure
 
 
@@ -678,7 +678,12 @@ def test_failed_rollback_of_a_restore_is_retried(monkeypatch, faulty):
 
 def test_a_driver_has_its_own_ap_restore_budget(monkeypatch, context):
     """watchdog.drivers.<driver>.ap_restores in config.yaml: mt7921u gets 5 restores an hour."""
-    from wilab.config import DriverWatchdog, RepairBudget, RepairBudgetOverride, WatchdogConfig
+    from wilab.config import (
+        DriverWatchdog,
+        RepairBudget,
+        RepairBudgetOverride,
+        WatchdogConfig,
+    )
 
     monkeypatch.setattr(context.manager.config, "watchdog", WatchdogConfig(
         ap_restores=RepairBudget(limit=3, window_minutes=60), dhcp_restarts=RepairBudget(limit=3, window_minutes=60),
@@ -691,7 +696,12 @@ def test_a_driver_has_its_own_ap_restore_budget(monkeypatch, context):
 
 
 def test_another_driver_keeps_the_default_budget(monkeypatch, context):
-    from wilab.config import DriverWatchdog, RepairBudget, RepairBudgetOverride, WatchdogConfig
+    from wilab.config import (
+        DriverWatchdog,
+        RepairBudget,
+        RepairBudgetOverride,
+        WatchdogConfig,
+    )
 
     monkeypatch.setattr(context.manager.config, "watchdog", WatchdogConfig(
         ap_restores=RepairBudget(limit=3, window_minutes=60), dhcp_restarts=RepairBudget(limit=3, window_minutes=60),

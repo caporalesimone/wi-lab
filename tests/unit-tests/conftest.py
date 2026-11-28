@@ -180,7 +180,7 @@ def mock_network_operations(monkeypatch, tmp_path):
             # Simulate interface exists
             return "inet 192.168.120.1/24\nstate UP"
         return ""
-    
+
     # Realistic iw phy channels output with 2.4 GHz, 5 GHz, No IR, and disabled channels
     _MOCK_PHY_CHANNELS = """\
 Band 1:
@@ -295,7 +295,7 @@ Band 2:
         # Return mock wiphy info
         if not args:
             return ""
-        
+
         # Handle: execute_iw(["reg", "set", ...])
         if args[0] == "reg":
             return ""
@@ -304,7 +304,7 @@ Band 2:
         if len(args) >= 2 and args[1] == "info" and not args[0].startswith("phy"):
             # Return wiphy info for interface
             return f"Interface {args[0]}\nwiphy 0\ntxpower 20.00 dBm"
-        
+
         # Handle: execute_iw(["phy0", "info"]): a real mt7921u reading (HAP-10, HAP-11)
         elif args[0].startswith("phy") and args[1:] == ["info"]:
             return MOCK_PHY_INFO
@@ -312,13 +312,13 @@ Band 2:
         # Handle: execute_iw(["phy0", "channels"])
         elif args[0].startswith("phy"):
             return _MOCK_PHY_CHANNELS
-        
+
         # Handle: execute_iw(["dev", interface, "station", "dump"])
         elif "station" in args:
             return ""
-        
+
         return ""
-    
+
     # Mock execute_command for network operations
     def mock_execute_command(cmd, **kwargs):
         if cmd[:4] == ["ip", "route", "show", "default"]:
@@ -329,7 +329,7 @@ Band 2:
             return mock_execute_ip(cmd[1:])
         # For other commands, return empty string
         return ""
-    
+
     # Patch in manager module (where they're imported)
     monkeypatch.setattr(manager, "validate_interface_exists", lambda iface: None)
     # Test interfaces are not in /sys/class/net: treat every adapter as present.
@@ -381,7 +381,7 @@ Band 2:
             pass
 
     monkeypatch.setattr(captive.CaptivePortal, "_open_server", lambda self: _UnboundPortalServer())
-    
+
     # Patch commands
     monkeypatch.setattr(commands, "execute_ip", mock_execute_ip)
     monkeypatch.setattr(commands, "execute_iw", mock_execute_iw)
@@ -397,7 +397,7 @@ def clean_manager(config, monkeypatch):
     """Create a fresh NetworkManager with no active networks."""
     from wilab.wifi.manager import NetworkManager
     mgr = NetworkManager(config, configured_devices(config))
-    
+
     # Mock DHCP to avoid system calls
     def mock_dhcp_start(*args, **kwargs):
         return {
@@ -405,13 +405,13 @@ def clean_manager(config, monkeypatch):
             'dhcp_range': '192.168.10.10,192.168.10.250',
             'config_file': '/tmp/mock-dnsmasq.conf'
         }
-    
+
     def mock_dhcp_stop(*args, **kwargs):
         pass
-    
+
     monkeypatch.setattr(mgr.dhcp_server, 'start', mock_dhcp_start)
     monkeypatch.setattr(mgr.dhcp_server, 'stop', mock_dhcp_stop)
-    
+
     return mgr
 
 

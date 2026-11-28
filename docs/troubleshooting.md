@@ -262,7 +262,7 @@ sudo reboot                       # service.restart_required.system
 ```
 
 `GET /api/v2/status` shows the replaced libraries and the packages in `checks.os_updates`.
-Before 4.1.0, needrestart restarted Wi-Lab after such an upgrade, and all the access points
+Before 4.0.0, needrestart restarted Wi-Lab after such an upgrade, and all the access points
 stopped.
 
 ---

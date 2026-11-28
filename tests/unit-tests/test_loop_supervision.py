@@ -7,10 +7,10 @@ from unittest.mock import Mock
 import pytest
 from conftest import active_network
 
-from wilab.wifi.hostapd import Probe
 from wilab import heartbeat
 from wilab.config import _read_raw_config, load_config
 from wilab.wifi import watchdog as watchdog_module
+from wilab.wifi.hostapd import Probe
 
 
 def _stop_after(event: threading.Event, ticks: int) -> Mock:

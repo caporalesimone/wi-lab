@@ -76,7 +76,7 @@ class TxPowerControl:
         caps = self.channel_capabilities(interface, channel)
         levels_dbm = self.levels_dbm(caps["max_dbm"])
         desired_dbm = levels_dbm[level]
-        desired_mbm = int(round(desired_dbm * 100))
+        desired_mbm = round(desired_dbm * 100)
 
         try:
             # Some drivers (mt7921u) do not support it: the caller logs one warning.

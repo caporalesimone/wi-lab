@@ -46,9 +46,9 @@ class TestCreateBody:
         assert (req.internet_enabled, req.captive_portal, req.tx_power_level) == (False, True, 2)
 
     def test_errors_name_the_field_in_the_body(self):
-        with pytest.raises(ValidationError, match="wifi.security.encryption: 'wpa' is no longer accepted"):
+        with pytest.raises(ValidationError, match=r"wifi.security.encryption: 'wpa' is no longer accepted"):
             NetworkCreateBody(**_body(wifi={"ssid": "n", "security": {"encryption": "wpa", "password": "testpass123"}}))
-        with pytest.raises(ValidationError, match="wifi.security.password: .*8 to 63 bytes|requires a password"):
+        with pytest.raises(ValidationError, match=r"wifi.security.password: .*8 to 63 bytes|requires a password"):
             NetworkCreateBody(**_body(wifi={"ssid": "n", "security": {"encryption": "wpa2", "password": "short"}}))
 
     @pytest.mark.parametrize(("radio", "security", "message"), [

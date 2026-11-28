@@ -10,12 +10,12 @@ from wilab.network.isolation import IsolationManager
 
 class TestIsolationManagerInit:
     """Tests for IsolationManager initialization."""
-    
+
     def test_isolation_manager_init(self):
         """Test isolation manager initialization."""
         manager = IsolationManager()
         assert manager._active_subnets == set()
-    
+
     def test_get_active_subnets_empty(self):
         """Test getting active subnets when none exist."""
         manager = IsolationManager()
@@ -24,34 +24,34 @@ class TestIsolationManagerInit:
 
 class TestAddNetwork:
     """Tests for adding network isolation rules."""
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_add_first_network(self, mock_iptables):
         """Test adding isolation rules for first network."""
         manager = IsolationManager()
         manager.add_network('192.168.10.0/24')
-        
+
         # No iptables calls for first network (no other networks to isolate from)
         assert mock_iptables.call_count == 0
         assert '192.168.10.0/24' in manager._active_subnets
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_add_second_network(self, mock_iptables):
         """Test adding isolation rules for second network."""
         manager = IsolationManager()
         manager.add_network('192.168.10.0/24')
         manager.add_network('192.168.11.0/24')
-        
+
         # Should create 2 rules: 10->11 and 11->10
         assert mock_iptables.call_count == 2
-        
+
         # Verify blocking calls
         calls = mock_iptables.call_args_list
-        assert any('-s' in str(call) and '192.168.10.0/24' in str(call) and '192.168.11.0/24' in str(call) 
+        assert any('-s' in str(call) and '192.168.10.0/24' in str(call) and '192.168.11.0/24' in str(call)
                    for call in calls)
-        assert any('-s' in str(call) and '192.168.11.0/24' in str(call) and '192.168.10.0/24' in str(call) 
+        assert any('-s' in str(call) and '192.168.11.0/24' in str(call) and '192.168.10.0/24' in str(call)
                    for call in calls)
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_add_third_network(self, mock_iptables):
         """Test adding isolation rules for third network."""
@@ -59,22 +59,22 @@ class TestAddNetwork:
         manager.add_network('192.168.10.0/24')
         manager.add_network('192.168.11.0/24')
         mock_iptables.reset_mock()
-        
+
         manager.add_network('192.168.12.0/24')
-        
+
         # Should create 4 rules: 12->10, 10->12, 12->11, 11->12
         assert mock_iptables.call_count == 4
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_add_duplicate_network(self, mock_iptables):
         """Test adding same network twice doesn't create duplicate rules."""
         manager = IsolationManager()
         manager.add_network('192.168.10.0/24')
         manager.add_network('192.168.10.0/24')
-        
+
         # No rules for duplicate
         assert mock_iptables.call_count == 0
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_add_network_iptables_error(self, mock_iptables):
         """NET-2: an iptables error fails the add and leaves no partial rules."""
@@ -102,7 +102,7 @@ class TestAddNetwork:
 
 class TestRemoveNetwork:
     """Tests for removing network isolation rules."""
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_remove_network(self, mock_iptables):
         """Test removing isolation rules for a network."""
@@ -110,22 +110,22 @@ class TestRemoveNetwork:
         manager.add_network('192.168.10.0/24')
         manager.add_network('192.168.11.0/24')
         mock_iptables.reset_mock()
-        
+
         manager.remove_network('192.168.10.0/24')
-        
+
         # Should remove 2 rules: 10->11 and 11->10
         assert mock_iptables.call_count == 2
         assert '192.168.10.0/24' not in manager._active_subnets
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_remove_nonexistent_network(self, mock_iptables):
         """Test removing network that wasn't added."""
         manager = IsolationManager()
         manager.remove_network('192.168.10.0/24')
-        
+
         # Should not call iptables
         assert mock_iptables.call_count == 0
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_remove_network_iptables_error(self, mock_iptables):
         """Test that iptables errors during removal are handled gracefully."""
@@ -133,29 +133,29 @@ class TestRemoveNetwork:
         manager.add_network('192.168.10.0/24')
         manager.add_network('192.168.11.0/24')
         mock_iptables.reset_mock()
-        
+
         # Make iptables fail
         mock_iptables.side_effect = CommandError("Rule not found", returncode=1)
-        
+
         manager.remove_network('192.168.10.0/24')
-        
+
         # Should still remove from tracking
         assert '192.168.10.0/24' not in manager._active_subnets
 
 
 class TestFlushAll:
     """Tests for flushing all isolation rules."""
-    
+
 class TestIptablesRuleFormat:
     """Tests for correct iptables rule formatting."""
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_block_rule_format(self, mock_iptables):
         """Test that blocking rules have correct iptables format."""
         manager = IsolationManager()
         manager.add_network('192.168.10.0/24')
         manager.add_network('192.168.11.0/24')
-        
+
         # Verify rule format: iptables -A FORWARD -s <src> -d <dst> -j DROP
         # (Note: Changed from -I FORWARD 1 to -A FORWARD for safety)
         calls = mock_iptables.call_args_list
@@ -167,7 +167,7 @@ class TestIptablesRuleFormat:
             assert '-d' in args
             assert '-j' in args
             assert 'DROP' in args
-    
+
     @patch('wilab.network.isolation.execute_iptables')
     def test_unblock_rule_format(self, mock_iptables):
         """Test that unblocking rules have correct iptables format."""
@@ -175,9 +175,9 @@ class TestIptablesRuleFormat:
         manager.add_network('192.168.10.0/24')
         manager.add_network('192.168.11.0/24')
         mock_iptables.reset_mock()
-        
+
         manager.remove_network('192.168.10.0/24')
-        
+
         # Verify rule format: iptables -D FORWARD -s <src> -d <dst> -j DROP
         calls = mock_iptables.call_args_list
         for call in calls:

@@ -337,7 +337,7 @@ discovery, `cleanup_runtime()` (`wilab/runtime_cleanup.py`) does this:
 
 - It stops the hostapd and dnsmasq processes whose arguments point into `/run/wilab/hostapd` or
   `/run/wilab/dnsmasq`. It also looks in the `/tmp/wilab-*` directories that versions before
-  4.1.0 used. Such processes stay only when systemd does not run the service.
+  4.0.0 used. Such processes stay only when systemd does not run the service.
 - It empties those directories and removes the old `/tmp` directories.
 - It deletes the `wilab-ifbN` devices. QoS gives its upload devices the name `wilab-ifbN` for
   this purpose. Other software can own `ifbN` devices, thus Wi-Lab does not touch them.
@@ -652,6 +652,7 @@ classifies each result:
 |---|---|---|
 | hostapd stops with `SIGSEGV` | `HostapdSegfault` | Radio failure |
 | hostapd stops after its output reported a failed beacon setup and a failed interface initialization | `HostapdInitFailure` (a subclass of `HostapdRadioFailure`) | Radio failure, on every attempt and request (Fable HAP-3) |
+| hostapd stops after its output reported `Failed to request a scan of neighboring BSSes` (the firmware did not answer the scan of neighbouring networks, state `HT_SCAN`, usually `ret=-110`) | `HostapdScanFailure` (a subclass of `HostapdRadioFailure`) | Radio failure: the server retries it (seen in the long run of 2026-11-28 at 80 MHz on 5 GHz) |
 | hostapd stops with another exit status | `HostapdError` | Not a radio failure |
 | `ip link down`, `iw set type managed` or `ip addr flush` reaches its time limit | `HostapdRadioFailure` ("radio preparation timed out") | Radio failure |
 | `hostapd_cli status` gives no answer until the time limit of the readiness | `HostapdRadioFailure` | Radio failure |

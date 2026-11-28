@@ -14,7 +14,7 @@ An API client developer does not need this guide. The API client procedure is in
 
 - **OS:** Ubuntu 25 or newer for the installer and the service (`install.sh` checks it). The unit
   tests run on any Linux.
-- **Python:** 3.10 or newer (CI uses 3.12).
+- **Python:** 3.10 or newer. The service and the checks of the project use Python 3.14.
 - **RAM:** 2 GB minimum (4 GB recommended).
 - **Disk:** 2 GB of free space.
 
@@ -132,14 +132,14 @@ The sequence of calls for an API client is in
 ## Make Targets
 
 `make help` shows the full list. The [Makefile](../Makefile) is the only entry point for the
-checks. CI uses the same targets.
+checks. The CI (`.github/workflows/ci.yml`) is disabled until 5.0.0: it needs a refactoring.
 
 | Target | Function |
 |---|---|
 | `make venv` | Create `.venv` from `requirements.lock` |
 | `make clean-venv` | Remove `.venv` |
 | `make lock` | Make `requirements.lock` again from `requirements.txt` |
-| `make test-local` | Unit tests, verbose, with the coverage report (as CI) |
+| `make test-local` | Unit tests, verbose, with the coverage report |
 | `make test-local-quick` | Unit tests, short output, no coverage |
 | `make test-local-cov` | Unit tests with the HTML coverage report in `htmlcov/` |
 | `make test-e2e` | E2E tests without a USB disconnection (changes a live system) |
@@ -153,7 +153,12 @@ checks. CI uses the same targets.
 | `make stop`, `make start`, `make restart` | Control the systemd service (uses sudo) |
 | `make reload-drivers` | Load the kernel driver of the antennas again (service stopped) |
 
-The configuration of `pytest`, `ruff` and `mypy` is in `pyproject.toml`.
+The configuration of `pytest`, `ruff` and `mypy` is in `pyproject.toml`:
+
+- `ruff` uses a fixed list of rules, so that each version of ruff gives the same result. The list
+  and the rules that are not used on purpose are in the comment of `[tool.ruff.lint]`.
+- `mypy` does a check of the code in functions without annotations too (`check_untyped_defs`) for
+  `wilab/`. It does not do this for the tests, where fake objects replace the real ones.
 
 ---
 
@@ -233,8 +238,8 @@ reads the OpenAPI schema and makes sure that each operation obeys these rules:
 6. Write the texts that Swagger shows (descriptions, summaries, examples, error messages) in
    ASD-STE100.
 7. Add unit tests for each status that the operation can answer.
-8. If an API client can see the change, write it in the "API changes" chapter of the open version
-   in `CHANGELOG.md`. If the change touches the API client procedure, update
+8. If an API client can see the change, add one short line to the open version in `CHANGELOG.md`.
+   Do not write the API details there. If the change touches the API client procedure, update
    [ap-creation-procedure.md](ap-creation-procedure.md).
 9. Do the [checks before a commit](#before-a-commit).
 
@@ -375,8 +380,7 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
   | Error codes | [error-codes.md](error-codes.md) |
   | API reference | Swagger UI at `/docs`, generated from the code in `wilab/api/` |
 
-- `scripts/export_api_docs.py --out <directory>` builds the offline API documentation. CI
-  publishes it as an artifact.
+- `scripts/export_api_docs.py --out <directory>` builds the offline API documentation.
 
 ---
 
@@ -384,9 +388,9 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 
 ### Before a Commit
 
-Do these checks. All must be clean. CI does the same checks on each pull request.
+Do these checks. All must be clean. No CI does them for you: CI (`.github/workflows/ci.yml`) is disabled until 5.0.0: it needs a refactoring.
 
-1. `make test-local-quick` (CI uses `make test-local`, which adds the coverage report).
+1. `make test-local-quick` (`make test-local` adds the coverage report).
 2. `make lint` (`make lint-fix` corrects the style problems that it can).
 3. `make type-check`.
 4. Make sure that the change has tests.

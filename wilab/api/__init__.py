@@ -8,7 +8,12 @@ from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+)
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .. import log
@@ -17,6 +22,7 @@ from ..reservation import DeviceBusyError
 from ..version import __version__
 from ..wifi.manager import NetworkNotActive
 from .context import AppContext
+from .docs_page import swagger_ui_page
 from .errors import (
     DEVICE_BUSY_RETRY_AFTER,
     ApiErrorCode,
@@ -24,7 +30,6 @@ from .errors import (
     document_errors,
     domain_error,
 )
-from .docs_page import swagger_ui_page
 from .routes import is_api_path
 from .routes import router as api_router
 from .routes.recovery_responses import device_busy_detail
@@ -63,7 +68,7 @@ Each operation below gives its answers and the client action for each answer.
   (`2026-11-19T23:00:00Z`). Durations, `expires_in`, `next_available_in` and the
   `Retry-After` header are in seconds. An unlimited reservation has `expires_at: null`.
 - **Answers without data** are `{"detail": "a sentence"}`. Do not parse the sentence.
-- **Stability:** the API of 4.1 is stable, with two exceptions that can change in any
+- **Stability:** the API of 4.0 is stable, with two exceptions that can change in any
   release. `radio.tx_power_level` and `radio.tx_power`: the MT7921U ignores the level in AP
   mode and `reported_dbm` is not a measurement. The **QoS Profiles** group: experimental.
 

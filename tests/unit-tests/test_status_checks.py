@@ -178,3 +178,51 @@ def test_every_reason_message_formats():
         assert fields <= {"state", "count", "wait", "loops"}, (code, fields)
         message = template.format(**dict.fromkeys(fields, "x"))
         assert "{" not in message.replace("{reservation_id}", ""), code
+
+
+def test_a_reader_never_queues_behind_a_slow_refresh(monkeypatch, context):
+    """Fable FS-4: while a refresh runs (slow host commands), current() answers the last result at once."""
+    import threading
+    import time as real_time
+
+    from wilab import health
+
+    manager = context.manager
+    first = manager.health.refresh()
+    entered, release = threading.Event(), threading.Event()
+
+    def slow_upstream(_manager):
+        entered.set()
+        release.wait(5)
+        return {"name": "eth0"}
+
+    monkeypatch.setattr(health, "_upstream_check", slow_upstream)
+    loop = threading.Thread(target=manager.health.refresh)
+    loop.start()
+    try:
+        assert entered.wait(5)
+        # The last result is old, but a refresh already runs: no second one, no wait.
+        monkeypatch.setattr(health.time, "monotonic", lambda: first.taken + health.MAX_AGE + 1)
+        started = real_time.monotonic()
+        assert manager.health.current() is first
+        assert real_time.monotonic() - started < 0.5
+    finally:
+        release.set()
+        loop.join(5)
+
+
+def test_a_result_is_stamped_after_its_commands(monkeypatch, context):
+    """Fable FS-4: a refresh that took 15 s is fresh when stored, not 15 s old."""
+    from wilab import health
+
+    manager = context.manager
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(health.time, "monotonic", lambda: clock["now"])
+
+    def slow_upstream(_manager):
+        clock["now"] += 15.0
+        return {"name": "eth0"}
+
+    monkeypatch.setattr(health, "_upstream_check", slow_upstream)
+    result = manager.health.refresh()
+    assert result.taken == 1015.0

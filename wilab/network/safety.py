@@ -10,28 +10,28 @@ logger = logging.getLogger(__name__)
 def list_wilab_rules() -> dict:
     """
     List all active Wi-Lab iptables rules.
-    
+
     Returns:
         Dictionary with 'nat' and 'forward' lists of rules
     """
     rules: dict[str, list[str]] = {"nat": [], "forward": []}
-    
+
     try:
         # Check NAT table
         nat_output = execute_iptables(["-t", "nat", "-L", "POSTROUTING", "-n", "-v"])
         for line in nat_output.split('\n'):
             if 'wilab-nat' in line:
                 rules["nat"].append(line.strip())
-        
+
         # Check FORWARD chain
         forward_output = execute_iptables(["-L", "FORWARD", "-n", "-v"])
         for line in forward_output.split('\n'):
             if 'wilab-' in line:
                 rules["forward"].append(line.strip())
-    
+
     except Exception as e:
         logger.warning("Could not list iptables rules: %s", e)
-    
+
     return rules
 
 

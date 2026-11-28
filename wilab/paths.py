@@ -11,7 +11,7 @@ import os
 RUNTIME_DIR = os.environ.get("RUNTIME_DIRECTORY", "/run/wilab").split(":")[0]
 HOSTAPD_RUNTIME_DIR = os.path.join(RUNTIME_DIR, "hostapd")
 DNSMASQ_RUNTIME_DIR = os.path.join(RUNTIME_DIR, "dnsmasq")
-# Used before 4.1.0: startup still stops orphans pointing there and removes them.
+# Used before 4.0.0: startup still stops orphans pointing there and removes them.
 LEGACY_RUNTIME_DIRS = ("/tmp/wilab-hostapd", "/tmp/wilab-dnsmasq")
 
 

@@ -144,7 +144,7 @@ def test_port_in_use_is_a_clear_error_and_rolls_back(iptables, monkeypatch):
     busy.listen()
     try:
         portal = _portal(port=busy.getsockname()[1])
-        with pytest.raises(captive.CaptivePortalError, match="already in use.*captive_portal_port"):
+        with pytest.raises(captive.CaptivePortalError, match=r"already in use.*captive_portal_port"):
             portal.start()
     finally:
         busy.close()

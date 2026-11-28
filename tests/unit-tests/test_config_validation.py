@@ -139,7 +139,7 @@ def test_every_antenna_entry_states_show_dfs_channels(tmp_path):
 
 
 def test_the_old_show_dfs_key_is_refused_with_its_new_name(tmp_path):
-    """show_dfs became show_dfs_channels in 4.1.0, with no alias."""
+    """show_dfs became show_dfs_channels before the 4.0.0 release, with no alias."""
     from wilab.config import load_config
 
     path = tmp_path / "config.yaml"

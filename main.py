@@ -1,13 +1,15 @@
-import os
 import argparse
 import logging
+import os
+
 import uvicorn
+
 from wilab import log
 from wilab.api import create_app
 from wilab.config import load_config
-from wilab.version import __version__
 from wilab.network.safety import log_host_impact_warning
 from wilab.precheck import EXIT_PRECHECK_FAILED, log_findings, run_prechecks
+from wilab.version import __version__
 
 # The only logging configuration of the service (ARCH-10).
 log.setup()
@@ -24,7 +26,7 @@ def main():
 
     # ⚠️ WARNING: Running with network_mode=host impacts the host system
     log_host_impact_warning()
-    
+
     # A wrong config.yaml is fixed by a person, not by a restart: exit 78 like a
     # failed precheck, so the unit stops instead of restarting every 10 s (FS-16).
     try:
@@ -41,12 +43,12 @@ def main():
     logger.info(
         "Wi-Fi adapters are added by device discovery (subnets from %s)", config.dhcp_base_network,
     )
-    
+
     # The app's context uses this same config object (ARCH-5).
     app = create_app(config)
     logger.info("Starting REST API server on 0.0.0.0:%s", config.api_port)
     logger.info("Visit http://localhost:%s/docs for Swagger UI", config.api_port)
-    
+
     # Requests still running at shutdown get 10 s, so the cleanup that follows
     # stays inside the unit's TimeoutStopSec (STAB-8).
     uvicorn.run(

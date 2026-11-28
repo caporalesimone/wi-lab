@@ -17,7 +17,13 @@ import logging
 from collections.abc import Callable
 
 from . import rules
-from .commands import IPTABLES_LOCK_WAIT, CommandError, execute_command, execute_iptables, rule_exists
+from .commands import (
+    IPTABLES_LOCK_WAIT,
+    CommandError,
+    execute_command,
+    execute_iptables,
+    rule_exists,
+)
 
 logger = logging.getLogger(__name__)
 

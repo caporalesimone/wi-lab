@@ -55,18 +55,18 @@ class InterfaceError(Exception):
 def validate_interface_exists(interface: str) -> bool:
     """
     Check if network interface exists.
-    
+
     Args:
         interface: Interface name (e.g., "wlan0")
-        
+
     Returns:
         True if interface exists
-        
+
     Raises:
         InterfaceError: If interface does not exist
     """
     try:
         output = execute_command(["ip", "link", "show", interface])
         return interface in output
-    except CommandError:
-        raise InterfaceError(f"Interface {interface} does not exist")
+    except CommandError as exc:
+        raise InterfaceError(f"Interface {interface} does not exist") from exc

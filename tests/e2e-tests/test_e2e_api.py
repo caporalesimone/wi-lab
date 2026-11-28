@@ -49,6 +49,27 @@ def test_debug_is_removed(wilab: WiLab) -> None:
     assert antenna.reservation_id not in wilab.http.get("/status").text
 
 
+
+def test_the_running_service_serves_the_frozen_contract(wilab: WiLab) -> None:
+    """The service that runs answers the same operations as the 4.0 contract snapshot, and /docs opens."""
+    import json
+    from pathlib import Path
+
+    import httpx
+
+    base = os.environ.get("WILAB_E2E_URL", "http://localhost:8080").rstrip("/")
+    docs = httpx.get(f"{base}/docs", timeout=10)
+    assert docs.status_code == 200 and "swagger-ui" in docs.text
+    served = httpx.get(f"{base}/openapi.json", timeout=10).json()
+    snapshot = Path(__file__).resolve().parents[1] / "unit-tests" / "data" / "api-contract-4.0.json"
+    frozen = json.loads(snapshot.read_text())["operations"]
+    operations = {
+        f"{method.upper()} {path}": op["operationId"] for path, item in served["paths"].items() for method, op in item.items()
+    }
+    assert operations == {name: op["operationId"] for name, op in frozen.items()}
+    assert "ErrorResponse" in served["components"]["schemas"]
+
+
 # --------------------------------------------------------------------------- request contract
 
 def test_unknown_create_field_is_rejected(wilab: WiLab) -> None:
@@ -330,7 +351,7 @@ def test_every_antenna_lists_options_without_a_reservation(wilab: WiLab) -> None
     assert listing["free_antennas"] == wilab.status()["service"]["free_antennas"]
     for entry in wilab.antennas()["antennas"]:
         antenna = wilab.antenna(entry["interface"])
-        assert list(antenna)[0] == "interface"
+        assert next(iter(antenna)) == "interface"
         same = [k for k in entry if k != "reservation"]   # expires_in may tick between the calls
         assert {k: antenna[k] for k in same} == {k: entry[k] for k in same}
         assert "health" in antenna and "bands" not in antenna

@@ -103,7 +103,7 @@ class SystemStatus(BaseModel):
                 "all_free": {
                     "summary": "good - both antennas free",
                     "value": {
-                        "version": "4.1.0",
+                        "version": "4.0.0",
                         "service": {"health": "good", "free_antennas": 2, "degraded_reasons": [], "restart_required": None},
                         **_CHECKS_FIELDS_EXAMPLE,
                     },
@@ -111,7 +111,7 @@ class SystemStatus(BaseModel):
                 "one_reserved": {
                     "summary": "good - one antenna reserved with an access point, one free",
                     "value": {
-                        "version": "4.1.0",
+                        "version": "4.0.0",
                         "service": {"health": "good", "free_antennas": 1, "degraded_reasons": [], "restart_required": None},
                         **_CHECKS_FIELDS_EXAMPLE,
                     },
@@ -119,7 +119,7 @@ class SystemStatus(BaseModel):
                 "degraded_quarantine": {
                     "summary": "degraded - one antenna quarantined, an access point in repair",
                     "value": {
-                        "version": "4.1.0",
+                        "version": "4.0.0",
                         "service": {"health": "degraded", "free_antennas": 0, "degraded_reasons": [
                             {"code": "antenna_quarantined", "interface": "wlan0",
                              "message": "Antenna quarantined (unavailable)"},

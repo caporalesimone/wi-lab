@@ -29,7 +29,7 @@ from .wifi.hostapd import HOSTAPD_CONFIG_DIR
 
 logger = logging.getLogger(__name__)
 
-# The current directories, and those used before 4.1.0 (/tmp) for an upgrade.
+# The current directories, and those used before 4.0.0 (/tmp) for an upgrade.
 RUNTIME_DIRS = (HOSTAPD_CONFIG_DIR, DNSMASQ_CONFIG_DIR, *LEGACY_RUNTIME_DIRS)
 _PROGRAMS = {"hostapd", "dnsmasq"}
 

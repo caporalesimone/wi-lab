@@ -33,6 +33,8 @@ AP_READY_TIMEOUT = 10.0
 # so each status probe is short and the process is checked between probes.
 STATUS_PROBE_TIMEOUT = 1.0
 _TRANSIENT_INIT_EVENTS = frozenset({"beacon_failed", "interface_init_failed"})
+# One of these events in the output of a hostapd that stopped is a radio fault too.
+_RADIO_EVENTS = frozenset({"neighbor_scan_failed"})
 # Seconds to wait for hostapd to exit after it reports DISABLED (HAP-2).
 DISABLED_SETTLE = 0.5
 DFS_READY_TIMEOUT = 75.0
@@ -56,6 +58,10 @@ _OUTPUT_EVENTS = (
     (b"Interface initialization failed", "interface_init_failed"),
     (b"Channel list update timeout", "channel_list_timeout"),
     (b"Channel list updated - continue setup", "channel_list_updated"),
+    # The firmware did not answer the scan of neighbouring networks (20/40 MHz coexistence,
+    # state HT_SCAN), usually `ret=-110 (Connection timed out)`: a radio fault (long run of
+    # 2026-11-28), like a beacon that cannot be set.
+    (b"Failed to request a scan of neighboring BSSes", "neighbor_scan_failed"),
 )
 _INTERFACE_EVENT = re.compile(rb"^[\w.-]+: (AP-ENABLED|AP-DISABLED|DFS-CAC-START|DFS-CAC-COMPLETED)(?: |$)")
 _STATE_TRANSITION = re.compile(rb"^[\w.-]+: interface state [A-Z_]+->([A-Z_]+)$")
@@ -222,6 +228,14 @@ class HostapdSegfault(HostapdRadioFailure):
     """The hostapd process terminated with SIGSEGV during startup."""
 
 
+class HostapdScanFailure(HostapdRadioFailure):
+    """hostapd exited after the firmware did not answer the scan of neighbouring networks.
+
+    `Failed to request a scan of neighboring BSSes ret=-110` in state HT_SCAN (40 and 80
+    MHz). Seen in the long run of 2026-11-28; retried by the server like a beacon failure.
+    """
+
+
 class HostapdInitFailure(HostapdRadioFailure):
     """hostapd exited after the driver rejected the beacon during interface setup.
 
@@ -280,7 +294,7 @@ def log_tail(interface: str, what: str, process: ForegroundProcess) -> None:
                 "hostapd on %s %s (exit code %s); last output lines:\n%s",
                 interface, what, process.poll(), "\n".join(lines),
             )
-    except Exception as exc:  # noqa: BLE001 - diagnostics never change how a start ends
+    except Exception as exc:
         logger.debug("Cannot log the hostapd output of %s: %s", interface, exc)
 
 
@@ -319,7 +333,7 @@ def save_failure(
 
 class HostapdManager:
     """Manages hostapd processes for WiFi AP networks."""
-    
+
     def __init__(
         self, *, debug_dir: str | None = None, on_change: Callable[[str], None] | None = None,
     ) -> None:
@@ -335,14 +349,14 @@ class HostapdManager:
         self._debug_dir = debug_dir
         self.on_change = on_change
         self._ensure_dirs()
-    
+
     def _ensure_dirs(self) -> None:
         """Ensure the config directory exists."""
         try:
             make_private_dir(HOSTAPD_CONFIG_DIR)
         except OSError as e:
             logger.warning("Could not create hostapd dirs: %s", e)
-    
+
     def _generate_config(
         self,
         interface: str,
@@ -361,7 +375,7 @@ class HostapdManager:
     ) -> str:
         """
         Generate hostapd.conf content.
-        
+
         Args:
             interface: WiFi interface name
             ssid: Network SSID
@@ -395,17 +409,17 @@ class HostapdManager:
             f"ssid2={ssid.encode('utf-8').hex()}",
             f"channel={channel}",
         ]
-        
+
         # HW mode based on band
         if band == "5ghz":
             config_lines.append("hw_mode=a")
         else:  # 2.4ghz
             config_lines.append("hw_mode=g")
-        
+
         # Hidden SSID
         if hidden:
             config_lines.append("ignore_broadcast_ssid=1")
-        
+
         if encryption not in SECURITY_LINES:
             raise HostapdError(f"Unsupported encryption: {encryption}")
         if encryption != "open" and not password:
@@ -429,9 +443,9 @@ class HostapdManager:
         # Enable 802.11h (DFS/TPC) on 5 GHz where regulatory rules require it
         if band == "5ghz":
             config_lines.append("ieee80211h=1")
-        
+
         return "\n".join(config_lines) + "\n"
-    
+
     def start(
         self,
         net_id: str,
@@ -452,7 +466,7 @@ class HostapdManager:
     ) -> HostapdInstance:
         """
         Start hostapd for an AP network.
-        
+
         Args:
             net_id: Network identifier
             interface: WiFi interface
@@ -468,7 +482,7 @@ class HostapdManager:
 
         Returns:
             Dictionary with hostapd instance info
-            
+
         Raises:
             HostapdError: If hostapd fails to start or already running
         """
@@ -538,9 +552,15 @@ class HostapdManager:
         if code == -signal.SIGSEGV:
             raise HostapdSegfault(f"hostapd segfault on {interface}")
         if code is not None:
-            if _TRANSIENT_INIT_EVENTS <= set(process.output_events(exited=True)):
+            events = set(process.output_events(exited=True))
+            if events >= _TRANSIENT_INIT_EVENTS:
                 raise HostapdInitFailure(
                     f"hostapd exited with code {code} on {interface}: beacon setup failed",
+                )
+            if events & _RADIO_EVENTS:
+                raise HostapdScanFailure(
+                    f"hostapd exited with code {code} on {interface}: "
+                    "the driver did not answer the scan of neighbouring networks",
                 )
             raise HostapdError(f"hostapd exited with code {code} on {interface}")
 
@@ -619,7 +639,7 @@ class HostapdManager:
                 while process.poll() is None and time.monotonic() < settle:
                     time.sleep(0.05)
             check_process()
-            if state == "DISABLED" and _TRANSIENT_INIT_EVENTS <= set(process.output_events()):
+            if state == "DISABLED" and set(process.output_events()) >= _TRANSIENT_INIT_EVENTS:
                 raise HostapdInitFailure(f"hostapd disabled the AP on {interface}: beacon setup failed")
             raise HostapdRadioFailure(f"AP not ready on {interface} (hostapd state: {last_state})")
         except HostapdCancelled:
@@ -634,18 +654,18 @@ class HostapdManager:
                 ",".join(process.output_events(exited=exit_code is not None)) or "none",
             )
             raise
-    
+
     def stop(self, net_id: str) -> None:
         """
         Stop hostapd for a network.
-        
+
         Args:
             net_id: Network identifier
         """
         if net_id not in self._instances:
             logger.warning("No hostapd running for %s", net_id)
             return
-        
+
         try:
             instance = self._instances[net_id]
             config_file = instance["config_file"]
@@ -696,7 +716,7 @@ class HostapdManager:
         except (CommandError, OSError) as e:
             logger.warning("Error stopping hostapd for %s: %s", net_id, e)
             raise HostapdError(f"Failed to stop hostapd for {net_id}: {e}") from e
-    
+
     def is_tracked(self, net_id: str) -> bool:
         """True while resources of this network still need a stop() (ARCH-8)."""
         return net_id in self._instances
@@ -724,7 +744,7 @@ class HostapdManager:
                     HostapdError(f"hostapd exited with code {process.poll()} on an active network"),
                     process, config,
                 )
-        except Exception as exc:  # noqa: BLE001 - diagnostics must never break the watchdog
+        except Exception as exc:
             logger.warning("Cannot report the hostapd exit on %s: %s", net_id, exc)
 
     def is_running(self, net_id: str) -> bool:
@@ -778,7 +798,7 @@ class HostapdManager:
             fields.get("state"),
             int(channel) if channel.isdigit() else None,
         )
-    
+
     def stations(self, net_id: str) -> set[str] | None:
         """Associated stations from the control connection; None when it is not connected."""
         instance = self._instances.get(net_id)
@@ -793,4 +813,3 @@ class HostapdManager:
     def _changed(self, net_id: str) -> None:
         if self.on_change is not None:
             self.on_change(net_id)
-    

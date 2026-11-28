@@ -13,7 +13,8 @@ def test_devices_keep_the_order_they_were_added():
     assert [d.display_name for d in registry.all()] == ["B", "A"]
     assert "wlx-a" in registry and "wlx-c" not in registry
     assert len(registry) == 2
-    assert registry.get("wlx-a").usb_port == "2-1"
+    device = registry.get("wlx-a")
+    assert device is not None and device.usb_port == "2-1"
     assert registry.get("wlx-c") is None
 
 
@@ -34,7 +35,8 @@ def test_subscribers_hear_of_every_device_once():
 
 def test_each_device_has_its_own_lock_and_a_later_device_keeps_its_early_lock():
     registry = DeviceRegistry([Device("wlx-a", "A"), Device("wlx-b", "B")])
-    assert registry.lock("wlx-a") is registry.get("wlx-a").lock
+    device = registry.get("wlx-a")
+    assert device is not None and registry.lock("wlx-a") is device.lock
     assert registry.lock("wlx-a") is not registry.lock("wlx-b")
 
     early = registry.lock("wlx-late")   # asked for before discovery adds it

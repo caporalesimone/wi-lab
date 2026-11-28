@@ -6,7 +6,6 @@ from unittest.mock import Mock
 import pytest
 from conftest import active_network
 
-from wilab.wifi.hostapd import Probe
 from wilab import heartbeat
 from wilab.network import captive, isolation, nat
 from wilab.network.commands import CommandError
@@ -14,6 +13,7 @@ from wilab.network.isolation import IsolationManager
 from wilab.network.nat import NatManager
 from wilab.wifi import manager as manager_module
 from wilab.wifi import watchdog as watchdog_module
+from wilab.wifi.hostapd import Probe
 
 
 class FakeFirewall:
@@ -241,3 +241,29 @@ def test_failed_check_skips_the_watchdog_round(monkeypatch, context):
     watchdog = watchdog_module.NetworkWatchdog(mgr)
     monkeypatch.setattr(mgr, "verify_network", Mock(side_effect=CommandError("lock", returncode=4)))
     assert watchdog._verify("wls16") == ""
+
+
+# --------------------------------------------------------------------------- FS-7
+
+
+def test_a_failed_nat_check_does_not_hide_a_missing_host_guard(monkeypatch, running):
+    """Fable FS-7: no default route makes the NAT check fail, but a lost guard still restores the network."""
+    mgr, device = running
+    monkeypatch.setattr(manager_module, "execute_ip", lambda args: f"inet 192.168.10.1/24 scope global {device}")
+    monkeypatch.setattr(mgr.nat_manager, "verify", Mock(side_effect=RuntimeError("no default route")))
+    monkeypatch.setattr(mgr.host_guard, "problems", Mock(return_value=["host guard"]))
+    repaired, restore = mgr.verify_network(device)
+    assert restore is True and "host guard" in repaired
+    mgr.isolation_manager.verify.assert_called_once()   # checked too, not skipped
+
+
+def test_a_failed_nat_check_still_checks_isolation_then_reports_the_failure(monkeypatch, running):
+    """With the guard in place, the NAT failure is raised after the other checks ran."""
+    mgr, device = running
+    monkeypatch.setattr(manager_module, "execute_ip", lambda args: f"inet 192.168.10.1/24 scope global {device}")
+    monkeypatch.setattr(mgr.nat_manager, "verify", Mock(side_effect=CommandError("xtables lock")))
+    monkeypatch.setattr(mgr.isolation_manager, "verify", Mock(return_value=["isolation rules"]))
+    monkeypatch.setattr(mgr.host_guard, "problems", Mock(return_value=[]))
+    with pytest.raises(CommandError, match="xtables lock"):
+        mgr.verify_network(device)
+    mgr.isolation_manager.verify.assert_called_once()   # the lost isolation rules were restored

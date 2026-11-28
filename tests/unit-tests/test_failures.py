@@ -24,7 +24,8 @@ def test_every_hostapd_exception_has_a_kind(cls) -> None:
 
 
 def test_radio_failures_are_transient_radio() -> None:
-    for cls in (hostapd.HostapdRadioFailure, hostapd.HostapdSegfault, hostapd.HostapdInitFailure):
+    for cls in (hostapd.HostapdRadioFailure, hostapd.HostapdSegfault, hostapd.HostapdInitFailure,
+                hostapd.HostapdScanFailure):
         assert cls.kind is FailureKind.TRANSIENT_RADIO
     assert hostapd.HostapdError.kind is FailureKind.CONFIGURATION
 

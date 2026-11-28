@@ -12,6 +12,7 @@ import socket
 import tempfile
 import threading
 import time
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -294,7 +295,7 @@ def test_stop_closes_the_monitor_before_the_process(instance, monkeypatch):
 
 
 def test_a_lost_connection_wakes_the_watchdog_of_the_antenna(fake, directory):
-    woken = []
+    woken: list[Any] = []
     manager = hostapd.HostapdManager(on_change=woken.append)
     monitor = HostapdMonitor(fake.path, directory, "wlan0", on_change=lambda: manager._changed("wlan0"))
     monitor.start()
@@ -304,3 +305,37 @@ def test_a_lost_connection_wakes_the_watchdog_of_the_antenna(fake, directory):
         assert until(lambda: woken == ["wlan0"])
     finally:
         monitor.close()
+
+
+def test_the_control_socket_has_a_timeout_before_it_sends(monkeypatch, tmp_path):
+    """Fable FS-8: a hung hostapd with a full queue must not block the send for ever."""
+    from wilab.wifi import hostapd_ctrl
+
+    events: list[str] = []
+
+    class FakeSocket:
+        def __init__(self, *_args):
+            pass
+
+        def bind(self, _path):
+            pass
+
+        def connect(self, _path):
+            pass
+
+        def settimeout(self, value):
+            events.append(f"timeout {value > 0}")
+
+        def send(self, _data):
+            events.append("send")
+
+        def recv(self, _size):
+            return b"OK\n"
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(hostapd_ctrl.socket, "socket", FakeSocket)
+    control = hostapd_ctrl.ControlSocket(str(tmp_path / "server"), str(tmp_path), "test")
+    assert control.request("PING") == "OK\n"
+    assert events[:2] == ["timeout True", "send"]

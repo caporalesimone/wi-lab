@@ -175,8 +175,10 @@ def exercise(client: WiLab, antenna: Antenna, rng: random.Random, rec: Recorder,
         elif action == "status":
             response = client.http.get("/status")
         else:
-            verb = "disable" if action == "internet_off" else "enable"
-            response = client.http.post(f"/access-point/{antenna.reservation_id}/internet/{verb}")
+            enabled = action == "internet_on"
+            response = client.http.put(f"/access-point/{antenna.reservation_id}/internet", json={"enabled": enabled})
+            if response.status_code == 200 and response.json() != {"enabled": enabled}:
+                rec.fail("exercise", interface=antenna.interface, action=action, status=200, body=response.text[:300])
         if response.status_code == 503 and detail_code(response) == 1006:
             rec.event("busy", interface=antenna.interface, action=action)
         elif response.status_code != 200:
@@ -209,7 +211,7 @@ def in_threads(*targets: Callable[[], None]) -> list[BaseException]:
     def run(target: Callable[[], None]) -> None:
         try:
             target()
-        except BaseException as exc:  # noqa: BLE001 - reported by the test
+        except BaseException as exc:
             errors.append(exc)
 
     threads = [threading.Thread(target=run, args=(t,), daemon=True) for t in targets]
@@ -333,7 +335,7 @@ def chaos_monkey(server: Server, targets: Targets, rng: random.Random, rec: Reco
         try:
             _strike(server, client, antenna, kind, rec)
             kills[(antenna.interface, kind)].append(time.monotonic())
-        except Exception as exc:  # noqa: BLE001 - recorded, the run goes on
+        except Exception as exc:
             rec.fail("monkey_error", interface=antenna.interface, fault=kind, error=repr(exc))
         finally:
             targets.give_back(antenna.interface, done)

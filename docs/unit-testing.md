@@ -7,7 +7,7 @@ The tests are in three folders:
 
 | Folder | What it runs | How |
 |---|---|---|
-| `tests/unit-tests/` | Unit and API tests with mocked hardware. Run them on every change. CI runs them. | `make test-local-quick` (also the default path of `pytest`) |
+| `tests/unit-tests/` | Unit and API tests with mocked hardware. Run them on every change. | `make test-local-quick` (also the default path of `pytest`) |
 | `tests/e2e-tests/` | End-to-end tests against the service on the Wi-Lab machine. They change a live system. | `make test-e2e`, see [e2e-testing.md](e2e-testing.md) |
 | `tests/long-run/` | Stress tests of two hours against the service on the Wi-Lab machine. They change a live system. | See [e2e-testing.md](e2e-testing.md#long-run-stress-tests) |
 
@@ -29,21 +29,20 @@ The full setup is in [readme-dev.md](readme-dev.md#development-environment-setup
 
 ### Run All Tests
 
-The Makefile is the only entry point for the checks, on a development machine and in CI:
+The Makefile is the only entry point for the checks:
 
 ```bash
 # Short output, no coverage: use it after each change
 make test-local-quick
 
-# Verbose, with the coverage report in the terminal (CI uses this target)
+# Verbose, with the coverage report in the terminal
 make test-local
 
 # With the HTML coverage report in htmlcov/index.html
 make test-local-cov
 ```
 
-CI (`.github/workflows/ci.yml`) runs `make lint`, `make type-check` and `make test-local` with
-Python 3.12.
+The CI (`.github/workflows/ci.yml`) is disabled until 5.0.0: it needs a refactoring.
 
 On 2026-11-28 the folder had 1155 tests in 67 test files, and one run took approximately
 80 seconds. To get the current numbers, run `make test-local-quick`.
@@ -116,6 +115,9 @@ IDs of `Fable-Notes.md`.
 | File | Subject |
 |---|---|
 | `test_api.py` | Status, authentication, access point create/read/stop, Internet control, removed paths (also the TX power endpoints), every route below `/api/v2` |
+| `test_api_contract.py` | The API contract of 4.0 (paths, methods, operation IDs, parameters, status codes, fields, types, enums) equals the snapshot `data/api-contract-4.0.json`; texts do not count. After a deliberate change: `WILAB_UPDATE_CONTRACT=1 .venv/bin/pytest tests/unit-tests/test_api_contract.py` and commit the snapshot |
+| `test_docs_match_api.py` | Every operation that a document names exists, and no document names a removed operation |
+| `test_shutdown_order.py` | At the service stop the watchdog stops before the discovery and the access points (FS-11) |
 | `test_reservation.py` | Reservation module and reservation endpoints |
 | `test_async_create.py` | Asynchronous create: `202`, polling of `GET /access-point/{reservation_id}`, cancel by release or stop |
 | `test_cancellable_starts.py` | Starts that do not come from the create job can be cancelled (REV-6) |
@@ -194,7 +196,7 @@ IDs of `Fable-Notes.md`.
 | `test_commands.py` | Wrappers of the host commands, stop of a process, stuck commands |
 | `test_logging_rules.py` | The [logging rules](readme-dev.md#logging-rules) and `wilab/log.py` (ARCH-10) |
 | `test_helpers.py` | The shared test tools of `helpers.py` |
-| `test_ci_workflow.py` | The CI workflow runs the checks and publishes the offline API documentation |
+| `test_ci_workflow.py` | The CI workflow stays disabled (only comments) until its refactoring in 5.0.0 |
 
 **Frontend sources**
 

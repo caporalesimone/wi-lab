@@ -4,9 +4,11 @@ import json
 import os
 import threading
 import time
+from typing import Any
 
 import pytest
 from conftest import configured_devices, create_network, network_body
+from pydantic import ValidationError
 
 from wilab.models import (
     QosProfile,
@@ -70,15 +72,15 @@ class TestQosProfileModels:
         assert step.quality == 100
 
     def test_step_quality_over_max(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             QosProfileStep(duration_sec=10, quality=101)
 
     def test_step_quality_below_min(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             QosProfileStep(duration_sec=10, quality=-1)
 
     def test_step_duration_must_be_positive(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             QosProfileStep(duration_sec=0, quality=50)
 
     def test_profile_mode_values(self):
@@ -101,7 +103,7 @@ class TestQosProfileModels:
         assert len(p.steps) == 1
 
     def test_profile_empty_steps_rejected(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             QosProfile(id="test", description="", mode=QosProfileMode.loop, steps=[])
 
     def test_start_request_profile_id_only(self):
@@ -203,7 +205,8 @@ class TestQosProfileCatalogue:
         self._write_json(catalogue_dir / "default.json", p1)
         self._write_json(catalogue_dir / "extra.json", p2)
         pm = QosProfileManager(str(catalogue_dir))
-        assert pm.get_profile("dup").description == "Default"
+        profile = pm.get_profile("dup")
+        assert profile is not None and profile.description == "Default"
 
     def test_duplicate_id_skipped_with_warning(self, catalogue_dir, caplog):
         import logging
@@ -337,7 +340,7 @@ class TestQosProfileManager:
         """Create a QosManager with mocked tc/ip commands."""
         from wilab.network import qos as qos_mod
 
-        self.apply_calls = []
+        self.apply_calls: list[Any] = []
 
         original_apply = QosManager.apply_qos
 
@@ -576,7 +579,7 @@ class TestQosProfileAPI:
 
         from wilab.network import qos as qos_mod
 
-        self.tc_calls = []
+        self.tc_calls: list[Any] = []
 
         def mock_tc(args, **kwargs):
             self.tc_calls.append(args)

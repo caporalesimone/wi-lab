@@ -84,7 +84,7 @@ class NetworkCreateRequest(BaseModel):
             "overhead) and beamformee support. A client uses only what both sides announce, so these "
             "make Wi-Fi 4 and Wi-Fi 5 links faster and more robust; Wi-Fi 6 features are always "
             "announced. false: the access point announces none of them, only the channel width (the "
-            "behavior before 4.1.0): a minimal access point, to test how clients behave without them. "
+            "behavior before 4.0.0): a minimal access point, to test how clients behave without them. "
             "No effect with `wpa1`, which runs without 802.11n."
         ),
     )

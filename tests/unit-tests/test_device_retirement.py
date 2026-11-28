@@ -1,6 +1,7 @@
 """WD-5 point 3: a device whose interface is gone is retired when nothing holds it."""
 
 import threading
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -87,7 +88,7 @@ def test_a_device_still_held_is_kept(context, gone, monkeypatch, holder):
 def test_the_watcher_of_a_retired_device_ends(context, gone, monkeypatch):
     device = _device(context)
     watchdog = context.manager.watchdog
-    forgotten = []
+    forgotten: list[Any] = []
     monkeypatch.setattr(heartbeat, "forget", forgotten.append)
     ticks = []
     monkeypatch.setattr(watchdog, "tick", lambda *_: ticks.append(1))
@@ -105,3 +106,19 @@ def test_the_watcher_of_a_retired_device_ends(context, gone, monkeypatch):
     assert not watcher.is_alive()       # it returned instead of looping forever
     assert ticks == [1]
     assert forgotten == [f"watchdog:{device.interface}"]
+
+
+def test_a_new_antenna_is_reset_before_it_can_be_reserved(monkeypatch, context):
+    """Fable FS-9: the reset of a new radio never runs on an access point that a client just created."""
+    new = Device(interface="wlx-new", display_name="New adapter")
+    monkeypatch.setattr(discovery_module, "scan_new_networks", Mock(return_value=[new]))
+    monkeypatch.setattr(discovery_module, "exclude_from_host_managers", Mock())
+    monkeypatch.setattr(discovery_module, "warn_wpa_supplicant", Mock())
+    monkeypatch.setattr(discovery_module, "interface_present", lambda name: True)
+    allocatable_at_reset: list[bool] = []
+    monkeypatch.setattr(
+        discovery_module, "reset_interface", lambda name: allocatable_at_reset.append(name in context.devices),
+    )
+    context.discovery.scan(quiet=True)
+    assert allocatable_at_reset == [False]   # reset first ...
+    assert "wlx-new" in context.devices      # ... then added to the pool

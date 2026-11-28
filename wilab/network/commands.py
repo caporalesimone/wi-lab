@@ -214,7 +214,7 @@ def execute_command(
 ) -> str:
     """
     Execute a shell command safely.
-    
+
     Args:
         cmd: List of command arguments
         check: Raise CommandError if return code is non-zero
@@ -222,10 +222,10 @@ def execute_command(
         quiet: The failure is an expected answer (a missing rule, nothing to
             delete, an unsupported setting): log it at debug level, not as an
             error (NET-5). CommandError is raised all the same.
-        
+
     Returns:
         stdout as string
-        
+
     Raises:
         CommandError: If command fails and check=True
         CommandTimeout: If the command does not finish in time (it is killed)
@@ -302,7 +302,7 @@ def execute_ip(args: list[str]) -> str:
 def execute_sysctl(key: str, value: str | None = None) -> str:
     """
     Execute sysctl command.
-    
+
     Args:
         key: sysctl key (e.g., "net.ipv4.ip_forward")
         value: Optional value to set. If None, reads current value.

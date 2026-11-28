@@ -191,7 +191,7 @@ def create_reservation(
                 next_available_at=format_utc_timestamp(exc.next_available_at),
                 next_available_in=exc.next_available_in,
             ),
-        )
+        ) from exc
 
     return _build_response(r, devices)
 

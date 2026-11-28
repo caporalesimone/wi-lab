@@ -114,7 +114,7 @@ UNKNOWN_ANTENNA = "The antenna of this reservation is not managed"
 
 class NetworkManager:
     """Manages WiFi AP network lifecycle including DHCP, NAT, and isolation."""
-    
+
     def __init__(
         self, config: AppConfig, devices: DeviceRegistry, channel_manager: ChannelManager | None = None,
     ):
@@ -398,12 +398,12 @@ class NetworkManager:
     ) -> NetworkStatus:
         """
         Start an AP network with DHCP server.
-        
+
         Args:
             device_id: Device identifier (interface name)
             req: Network creation parameters (SSID, channel, encryption, etc.)
             expires_at_timestamp: Expiration epoch (from reservation). None for unlimited reservations.
-            
+
         Returns:
             NetworkStatus with active network details
         """
@@ -420,7 +420,7 @@ class NetworkManager:
             )
         # Logged only for a create that really starts (a refused one used to log it too).
         logger.info("Starting network %s with SSID '%s'", device_id, req.ssid)
-        
+
         # Clear any tracked resources left by a failed startup before retrying.
         try:
             self.release_device(device_id)
@@ -428,7 +428,7 @@ class NetworkManager:
             raise StartupFailure(
                 f"Failed to clean up previous startup: {e}", kind=FailureKind.CLEANUP_FAILED,
             ) from e
-        
+
         expires_at_str = format_utc_timestamp(expires_at_timestamp)
         # Monotonic from here on (STAB-5): a wall-clock jump must not expire the network.
         if expires_at_timestamp is None:
@@ -437,10 +437,10 @@ class NetworkManager:
             deadline = reservation_deadline
         else:
             deadline = _monotonic_deadline(expires_at_timestamp)
-        
+
         # Select a safe subnet before configuring the AP or gateway.
         subnet = self._get_subnet(device_id)
-        
+
         # Validate interface
         logger.info("Validating interface %s", cfg_net.interface)
         try:
@@ -502,7 +502,7 @@ class NetworkManager:
                 logger, logging.WARNING, ("txpower", device_id, str(e)),
                 "Failed to set TX power for %s: %s", device_id, e, interval=TXPOWER_WARNING_INTERVAL,
             )
-        
+
         network = ActiveNetwork(
             interface=cfg_net.interface,
             request=req,
@@ -515,7 +515,7 @@ class NetworkManager:
         )
         self.active[device_id] = network
         logger.info("Network %s started successfully (expires at %s)", device_id, expires_at_str)
-        
+
         return network.status()
 
     def stop_network(self, device_id: str, *, client: bool = False) -> None:
@@ -532,13 +532,13 @@ class NetworkManager:
     def _stop_network(self, device_id: str, *, client: bool = False) -> None:
         """
         Stop an AP network and clean up DHCP and NAT.
-        
+
         Args:
             device_id: Device identifier (interface name)
         """
         logger.info("Stopping network %s", device_id)
         errors: list[str] = []
-        
+
         # Get interface and subnet before removing from active dict
         cfg_net = self.devices.get(device_id)
         # A startup rollback runs before the network is active: use the assigned
@@ -547,7 +547,7 @@ class NetworkManager:
         subnet = self.active[device_id].subnet if device_id in self.active else (
             str(assigned) if assigned is not None else None
         )
-        
+
         # Clear QoS rules before tearing down the network
         if cfg_net and self.qos_manager is not None:
             try:
@@ -566,7 +566,7 @@ class NetworkManager:
         except Exception as e:
             logger.warning("Error stopping hostapd: %s", e)
             errors.append(f"hostapd: {e}")
-        
+
         # Disable NAT if it was enabled
         if cfg_net and hostapd_stopped:
             try:
@@ -584,7 +584,7 @@ class NetworkManager:
             except CaptivePortalError as e:
                 logger.warning("Error stopping captive portal: %s", e)
                 errors.append(f"captive portal: {e}")
-        
+
         # The host guard (SEC-3) and the isolation rules stay while hostapd may
         # still run: its clients would reach the host and the other networks.
         # The repeated stop removes them once hostapd is gone (REV-7).
@@ -607,7 +607,7 @@ class NetworkManager:
             except Exception as e:
                 logger.warning("Error removing isolation rules: %s", e)
                 errors.append(f"isolation: {e}")
-        
+
         # Stop DHCP server
         try:
             self.dhcp_server.stop(device_id)
@@ -624,7 +624,7 @@ class NetworkManager:
         self.active.pop(device_id, None)
         self.clients.forget(device_id)
         self._stop_failed.discard(device_id)
-        
+
         logger.info("Network %s stopped", device_id)
 
     def get_status(self, device_id: str) -> NetworkStatus | None:
@@ -651,10 +651,10 @@ class NetworkManager:
         """
         Get current status of a network.
         Auto-expires networks past their timeout.
-        
+
         Args:
             device_id: Device identifier (interface name)
-            
+
         Returns:
             NetworkStatus object or None if unknown device_id
         """
@@ -665,7 +665,7 @@ class NetworkManager:
             if not cfg_net:
                 return None
             return NetworkStatus(interface=cfg_net.interface, active=False)
-        
+
         # Check if network has expired (monotonic deadline, STAB-5)
         if network.expired(time.monotonic()):
             self._expire_held(device_id)
@@ -675,7 +675,7 @@ class NetworkManager:
             return NetworkStatus(interface=cfg_net.interface, active=False)
         # A fresh answer each time: the live reads below are never stored (ARCH-3).
         st = network.status()
-        
+
         # Add DHCP info and clients if active
         if st.active:
             dhcp_info = self.dhcp_server.get_subnet_info(device_id)
@@ -687,30 +687,30 @@ class NetworkManager:
 
             if st.tx_power_level is not None:
                 st.tx_power = self.tx_power.status(device_id, st.interface, st.channel, st.tx_power_level)
-        
+
         return st
 
     def enable_internet(self, device_id: str) -> NetworkStatus:
         """
         Enable Internet access for a network (NAT forwarding).
-        
+
         Args:
             device_id: Device identifier (interface name)
-            
+
         Returns:
             Updated NetworkStatus
         """
         logger.info("Enabling Internet for network %s", device_id)
-        
+
         st = self.active_status(device_id)
         if st is None:
             raise NetworkNotActive(device_id)
-        
+
         # Get interface for NAT rules
         cfg_net = self.devices.get(device_id)
         if not cfg_net:
             raise ValueError(UNKNOWN_ANTENNA)
-        
+
         # Enable NAT if not already enabled
         if not st.internet_enabled:
             try:
@@ -720,33 +720,33 @@ class NetworkManager:
             except Exception as e:
                 logger.warning("Failed to enable NAT: %s", e)
                 raise RuntimeError(f"Cannot enable Internet: {e}") from e
-        
+
         st.internet_enabled = True
         logger.info("Internet enabled for %s", device_id)
-        
+
         return st.status()
 
     def disable_internet(self, device_id: str) -> NetworkStatus:
         """
         Disable Internet access for a network (block NAT forwarding).
-        
+
         Args:
             device_id: Device identifier (interface name)
-            
+
         Returns:
             Updated NetworkStatus
         """
         logger.info("Disabling Internet for network %s", device_id)
-        
+
         st = self.active_status(device_id)
         if st is None:
             raise NetworkNotActive(device_id)
-        
+
         # Get interface for NAT rules
         cfg_net = self.devices.get(device_id)
         if not cfg_net:
             raise ValueError(UNKNOWN_ANTENNA)
-        
+
         # Disable NAT if currently enabled
         if st.internet_enabled:
             try:
@@ -756,10 +756,10 @@ class NetworkManager:
             except Exception as e:
                 logger.warning("Failed to disable NAT: %s", e)
                 raise RuntimeError(f"Cannot disable Internet: {e}") from e
-        
+
         st.internet_enabled = False
         logger.info("Internet disabled for %s", device_id)
-        
+
         return st.status()
 
     def list_clients(self, device_id: str) -> list[ClientInfo]:

@@ -169,3 +169,27 @@ def test_lost_host_guard_restores_the_network(wilab: WiLab, server: Server) -> N
 
     assert wilab.delete_network(antenna) == 200
     assert server.wilab_rules(antenna.interface) == []
+
+
+def test_host_guard_is_in_place_before_hostapd_runs(wilab: WiLab, server: Server) -> None:
+    """FS-14: from the moment hostapd runs, its clients already find the host guard.
+
+    (The isolation rules exist only between two access points; the unit test checks their order.)
+    """
+    antenna = wilab.reserve()
+    interface = antenna.interface
+    assert not server.pids("hostapd"), "another access point runs: the observation would be ambiguous"
+    created = wilab.post_network(antenna)
+    assert created.status_code == 202, created.text
+    observations: list[bool] = []
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        if server.pids("hostapd"):
+            rules = server.iptables_rules()
+            observations.append(f"wilab-guard-{interface}" in rules)
+            if len(observations) >= 3:
+                break
+        time.sleep(0.05)
+    assert observations, "hostapd never ran"
+    assert all(observations), observations
+    assert wilab._start_outcome(wilab.wait_start(antenna)).status_code == 200

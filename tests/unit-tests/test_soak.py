@@ -28,7 +28,6 @@ import pytest
 from conftest import registry_of
 from helpers import FakeClock
 
-from wilab.wifi.hostapd import Probe
 from wilab import heartbeat
 from wilab.config import load_config
 from wilab.models import NetworkCreateRequest
@@ -45,6 +44,7 @@ from wilab.wifi.hostapd import (
     HostapdInitFailure,
     HostapdRadioFailure,
     HostapdSegfault,
+    Probe,
 )
 from wilab.wifi.manager import NetworkManager
 from wilab.wifi.watchdog import DeviceWatch

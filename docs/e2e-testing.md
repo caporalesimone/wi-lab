@@ -33,7 +33,7 @@ what the unit tests model.
 - The tests reserve antennas, create access points and release all reservations at the end.
 - The test session always connects a disconnected antenna again at its end, also when a test
   fails.
-- CI does not run these tests.
+- No CI runs these tests. (The CI is disabled until 5.0.0.)
 
 ## How to enable the suite
 
@@ -110,10 +110,13 @@ In this table, "AP" in a quoted journal line or in a field name is the access po
 | `test_e2e_captive_portal.py` | A captive portal on every antenna, created at the same time: each `captive_portal.url` is `http://<gateway>:8081/`, the nat chain `wilab-cp-<if>` sends port 80 to it, the host guard accepts 8081 and never the API port 8080, and the page answers from the gateway. The chain and the listener go away with the access point. | e2e-test-10 | `iptables -S` (root), `ss` |
 | `test_e2e_firewall.py` | The test removes the jump and the chain of the host guard (IPv4 and IPv6): the network check restores the access point (`restarts.ap` 1, `last_reason: network_check_failed`), the guard is back, no quarantine, and the stop answers `200`. | e2e-test-11 | `iptables`/`ip6tables -D`, `-F`, `-X` (only the rules of Wi-Lab), journal |
 | `test_e2e_network_check.py` | Internet is disabled with `PUT .../internet` (`enabled: false`): there is no MASQUERADE rule for the subnet, the `wilab-block-<if>` rules are present, `internet.enabled` is `false`. The state is the same 40 s later (one network check), and the journal has no "repaired in place". | e2e-test-12 | `iptables -S` (root), journal |
+| `test_e2e_network_check.py` | `PUT .../internet` with `enabled: true`, two times: the answer is `{"enabled": true}` and the MASQUERADE rule is present. With `enabled: false`, two times: no MASQUERADE rule, the block rules are present. A wrong body is `422`; the two Internet paths of 4.0.0 are `404` or `405`. | API-7 | `iptables -S` (root) |
 | `test_e2e_network_check.py` | The test removes the gateway address of the access point and its MASQUERADE rule: in 45 s or less the watchdog restores them in place. The access point stays active with no `runtime_state` and no quarantine. | WD-7 | `ip addr del`, `iptables -D` (only the rules of Wi-Lab), journal |
+| `test_e2e_unclean_restart.py` (service_restart) | Two access points run. `systemctl stop`: the journal shows "Shutting down all networks" and "All networks shut down", no "timed out" and no SIGKILL, no hostapd or dnsmasq stays, and after the start no rule of Wi-Lab stays. Then the same with `systemctl kill --signal=SIGKILL`: after the restart no hostapd, no dnsmasq, no rule, and the health is `good`. | FS-13 | `systemctl stop`, `start`, `kill` (root), journal, `iptables` |
 | `test_e2e_unclean_restart.py` (service_restart) | An access point runs a QoS profile. The main process of the service gets `SIGKILL` and systemd restarts it: no netem/HTB qdisc and no IPv4 address stay on the radio, no `wilab-ifb` device, no "Existing dnsmasq PID file", and a new create returns `200`. | STAB-4 | `systemctl kill`, `tc`, `ip`, journal |
 | `test_e2e_firewall.py` | Parallel create/delete on every antenna while the test reads `/status` each 0.2 s: all `200`, no quarantine, no "xtables lock" error in the journal. | NET-1 | journal |
 | `test_e2e_firewall.py` | Host guard, with and without the captive portal: the `wilab-in-<if>` jump is first in IPv4 and IPv6 `INPUT`. The chain accepts DHCP and ICMP (and DNS with the portal), never the API or SSH, ends with `REJECT`, and goes away with the access point. A real client is necessary to test the connection itself (phone test in Fable-Notes.md, 5.4). | SEC-3 | `iptables -S`, `ip6tables -S` (root) |
+| `test_e2e_firewall.py` | From the first moment that hostapd runs during a create, the host guard chain of the interface is already in `iptables`. | FS-14 | `iptables -S` (root), `pgrep` |
 | `test_e2e_firewall.py` | Legacy backend only: a different process holds the xtables lock for 2 s. A create waits and returns `200`. Skipped on nf_tables. | NET-1 | `flock /run/xtables.lock` |
 | `test_e2e_firewall.py` | A create that returns `200` has the firewall that it reports: with `internet_enabled: true` the MASQUERADE and FORWARD rules are in `iptables`, with `false` there is no MASQUERADE rule. The journal shows "Isolation rules applied" and never "Isolation disabled for testing". The delete removes the rules. The failure path has no safe trigger on a live system; the unit tests cover it. | NET-2, NET-4 | `iptables -S` (root), journal |
 | `test_e2e_api.py` | Checks through the API from the plan of the tester. See the list below. | SEC-1, SEC-2, API-2, API-5, API-10, HAP-10, HAP-11, BUG-2, RACE-1, RACE-2, e2e-test-3, 4, 5 | `iw` (HAP-11); `sudo` for `hostapd_cli` (HAP-10, HAP-11) and `iptables -S` (e2e-test-3) |
@@ -122,6 +125,7 @@ The checks of `test_e2e_api.py`:
 
 - Static files: a path traversal does not leave the frontend directory (SEC-1).
 - `/debug` is removed and `/status` has no reservation ID (SEC-2).
+- The running service answers the operations of the 4.0 contract snapshot (`tests/unit-tests/data/api-contract-4.0.json`), with the same operation IDs, and `/docs` opens.
 - The server refuses an unknown create field (API-10).
 - The create answers with the state of the access point (API-5).
 - Asynchronous create: `202` immediately with the schema of `GET /access-point/{reservation_id}`,
@@ -165,13 +169,12 @@ remove the mark. No test has this mark now.
 ### Watchdog budgets
 
 The watchdog budgets are in the running service: the limits are `watchdog.ap_restores` and
-`watchdog.dhcp_restarts` of `config.yaml` (3 for each hour and antenna in `config.example.yaml`,
-which the tests assume). The tests that kill `hostapd` or `dnsmasq`, or remove the host guard
-(e2e-test-11), use these budgets.
+`watchdog.dhcp_restarts` of `config.yaml`, also by driver. The tests that kill `hostapd` or
+`dnsmasq`, or remove the host guard (e2e-test-11), use these budgets.
 
-Each of those tests counts the "Restoring AP on" and "Restarting DHCP on" lines in the journal
-for the last hour of the current service run. Then it reserves an antenna that has sufficient
-budget. If no antenna has sufficient budget, the test skips itself.
+Each of those tests reads `health.ap_restores` and `health.dhcp_restarts` of
+`GET /antennas/{interface}` (the limit and the repairs used in the window). Then it reserves an
+antenna that has sufficient budget. If no antenna has sufficient budget, the test skips itself.
 
 A full run needs more restores than two antennas have in one hour. Thus the last of those tests
 skip themselves. To run them, wait one hour or restart the service.

@@ -53,7 +53,7 @@ def reservation_id(client, valid_token, monkeypatch):
 
 class TestStatusEndpoint:
     """Tests for system status endpoint."""
-    
+
     def test_status_requires_auth(self, client):
         """Test status endpoint requires authentication."""
         resp = client.get('/api/v2/status')
@@ -73,7 +73,7 @@ class TestStatusEndpoint:
         monkeypatch.setattr(auth.hmac, "compare_digest", lambda a, b: calls.append(1) or real(a, b))
         assert client.get('/api/v2/status', headers={"Authorization": valid_token}).status_code == 200
         assert calls
-    
+
     def test_status(self, client, valid_token):
         """Test status endpoint returns valid response."""
         resp = client.get('/api/v2/status', headers={'Authorization': valid_token})
@@ -82,7 +82,7 @@ class TestStatusEndpoint:
         total = len(client.get('/api/v2/antennas', headers={'Authorization': valid_token}).json()['antennas'])
         assert data['service'] == {'health': 'good', 'free_antennas': total, 'degraded_reasons': [], 'restart_required': None}
         assert list(data) == ['version', 'service', 'checked_at', 'check_interval_seconds', 'checks']
-    
+
     def test_free_antennas_counts_what_a_reserve_would_get(self, client, valid_token, context):
         """A reserved antenna, even without a network, and a quarantined one are not free."""
         from wilab.devices import Device
@@ -120,12 +120,12 @@ class TestStatusEndpoint:
         data = client.get('/api/v2/status', headers={'Authorization': valid_token}).json()
         assert data["service"]["health"] == "degraded"
         assert data['checks']['commands'] == {'stuck': 2}
-    
+
     def test_status_response_structure(self, client, valid_token):
         """Test status response contains all required fields."""
         resp = client.get('/api/v2/status', headers={'Authorization': valid_token})
         data = resp.json()
-        
+
         # Check required top-level fields
         assert 'service' in data and 'status' not in data
         assert 'version' in data
@@ -135,70 +135,70 @@ class TestStatusEndpoint:
         assert {'checked_at', 'check_interval_seconds', 'checks'} <= set(data)
         assert data['version'] is not None
         assert len(data['version']) > 0
-    
+
     def test_status_health_checks(self, client, valid_token):
         """Test status includes all health checks."""
         resp = client.get('/api/v2/status', headers={'Authorization': valid_token})
         assert resp.status_code == 200
-        
+
         # Check all required checks
         assert 'dnsmasq' in client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']
         assert 'iptables_nat' in client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']
         assert 'upstream_interface' in client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']
-        
+
         # Check dnsmasq structure
         assert 'running' in client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['dnsmasq']
         assert 'instances' in client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['dnsmasq']
         assert isinstance(client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['dnsmasq']['running'], bool)
         assert isinstance(client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['dnsmasq']['instances'], int)
-        
+
         # Check iptables_nat structure
         assert 'configured' in client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['iptables_nat']
         assert 'errors' in client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['iptables_nat']
         assert isinstance(client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['iptables_nat']['configured'], bool)
         assert isinstance(client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['iptables_nat']['errors'], list)
-        
+
         # Check upstream_interface structure
         assert 'name' in client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['upstream_interface']
         upstream = client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['upstream_interface']
         assert {'operstate', 'mac', 'mtu', 'ipv4', 'ipv6', 'gateway'} <= set(upstream)
         assert 'reachable' not in upstream and 'up' not in upstream
-    
+
     def test_status_degraded_on_dhcp_down(self, client, valid_token, monkeypatch):
         """Test status returns degraded when DHCP is down but network is active."""
         # Get the real manager once, then mock it
         real_mgr = client.app.state.context.manager
-        
+
         # Add an active network
         real_mgr.active['test-net'] = active_network(
             interface='wlan0', ssid='TestAP',
             subnet='192.168.120.0/24'
         )
-        
+
         # hostapd is alive, DHCP is not: the only reason for degraded
         monkeypatch.setattr(real_mgr.hostapd_manager, 'is_running', lambda _device: True)
         monkeypatch.setattr(real_mgr.dhcp_server, 'is_running', lambda _device: False)
-        
+
         resp = client.get('/api/v2/status', headers={'Authorization': valid_token})
         data = resp.json()
         assert data["service"]["health"] == "degraded"
         assert [reason['code'] for reason in data["service"]["degraded_reasons"]] == ['dnsmasq_not_running']
         assert client.get('/api/v2/status', headers={'Authorization': valid_token}).json()['checks']['dnsmasq']['running'] is False
-    
+
     def test_status_upstream_error_handling(self, client, valid_token, monkeypatch):
         """Test status gracefully handles upstream interface errors."""
         from wilab.network.commands import CommandError
-        
+
         # Get the real manager once
         real_mgr = client.app.state.context.manager
-        
+
         # Mock get_upstream_interface to raise error
         monkeypatch.setattr(
             real_mgr.nat_manager,
             'get_upstream_interface',
             lambda: (_ for _ in ()).throw(CommandError("Test error"))
         )
-        
+
         resp = client.get('/api/v2/status', headers={'Authorization': valid_token})
         assert resp.status_code == 200  # Should not crash
         assert resp.json()["service"]["health"] in ("good", "degraded")
@@ -234,12 +234,12 @@ class TestMaintenanceRule:
 
 class TestAppMetadata:
     """Tests for app metadata."""
-    
+
     def test_app_version(self, client):
         """Test app version matches VERSION file."""
         app = client.app
         assert app.version == __version__
-    
+
     def test_app_title(self, client):
         """Test app title."""
         app = client.app
@@ -248,7 +248,7 @@ class TestAppMetadata:
 
 class TestAuthentication:
     """Tests for authentication and authorization."""
-    
+
     def test_request_without_auth(self, client):
         """A missing token returns a coded error for a protected API route."""
         resp = client.get('/api/v2/status')
@@ -277,14 +277,14 @@ class TestAuthentication:
         )
         assert resp.status_code == 401
         assert resp.json()['detail']['code'] == 401
-    
+
     def test_start_network_without_auth(self, client, reservation_id):
         """Test that network creation without auth is rejected."""
         resp = client.post(
             f'/api/v2/access-point/{reservation_id}',
             json=network_body(ssid='TestAP', channel=6, encryption='wpa2', band='2.4ghz', tx_power_level=4))
         assert resp.status_code == 401  # Unauthorized (no token)
-    
+
     def test_start_network_with_invalid_token(self, client, invalid_token, reservation_id):
         """Test that request with invalid token is rejected."""
         resp = client.post(
@@ -292,7 +292,7 @@ class TestAuthentication:
             headers={'Authorization': invalid_token},
             json=network_body(ssid='TestAP', channel=6, encryption='wpa2', band='2.4ghz', tx_power_level=4))
         assert resp.status_code == 401  # Unauthorized
-    
+
     def test_start_network_with_valid_token(self, client, valid_token, reservation_id, monkeypatch):
         """Test that request with valid token succeeds (with mocked DHCP)."""
         manager = client.app.state.context.manager
@@ -306,7 +306,7 @@ class TestAuthentication:
 
 class TestNetworkCreateEndpoint:
     """Tests for network creation endpoint."""
-    
+
     def test_start_network_invalid_reservation(self, client, valid_token):
         """Test starting with an invalid reservation token returns 404."""
         resp = client.post(
@@ -314,7 +314,7 @@ class TestNetworkCreateEndpoint:
             headers={'Authorization': valid_token},
             json=network_body(ssid='TestAP', channel=6, encryption='wpa2', password='testpass123', band='2.4ghz', tx_power_level=4))
         assert resp.status_code == 404  # Reservation not found
-    
+
     def test_start_network_invalid_encryption(self, client, valid_token, reservation_id):
         """Test that invalid encryption is rejected."""
         resp = client.post(
@@ -322,7 +322,7 @@ class TestNetworkCreateEndpoint:
             headers={'Authorization': valid_token},
             json=network_body(ssid='TestAP', channel=6, encryption='invalid-encryption', band='2.4ghz', tx_power_level=4))
         assert resp.status_code == 422  # Validation error
-    
+
     def test_start_network_invalid_band(self, client, valid_token, reservation_id):
         """Test that invalid band is rejected."""
         resp = client.post(
@@ -413,7 +413,7 @@ class TestNetworkCreateEndpoint:
 
 class TestNetworkGetEndpoint:
     """Tests for getting network status."""
-    
+
     def test_get_network_status_inactive(self, client, valid_token, reservation_id):
         """Test getting status of inactive network via valid reservation."""
         resp = client.get(
@@ -424,7 +424,7 @@ class TestNetworkGetEndpoint:
         data = resp.json()
         assert (data['active'], data['runtime_state'], data['error']) == (False, None, None)
         assert data['restarts'] == {'ap': 0, 'dhcp': 0, 'last_at': None, 'last_reason': None}
-    
+
     def test_get_network_status_invalid_reservation(self, client, valid_token):
         """Test getting status with invalid reservation returns 404."""
         resp = client.get(
@@ -465,7 +465,7 @@ class TestNetworkGetEndpoint:
         )
         assert resp.status_code == 200
         data = resp.json()
-        
+
         # Validate complete response structure
         assert data['interface'] == 'wls16'
         assert data['active'] is True
@@ -562,7 +562,7 @@ class TestNetworkDeleteEndpoint:
         )
         assert stop_resp.status_code == 200
         assert stop_resp.json() == {'detail': 'Access point on wls16 stopped'}
-    
+
     def test_same_create_again_answers_the_network_a_different_one_1008(
         self, client, valid_token, reservation_id, monkeypatch, context,
     ):
@@ -695,7 +695,7 @@ class TestNetworkDeleteEndpoint:
         data = resp.json()
         assert data['detail']['code'] == 1007  # access_point_not_active
         assert data['detail']['message'] == 'No access point is active on wls16'
-    
+
     def test_stop_network_invalid_reservation(self, client, valid_token):
         """Test stopping with invalid reservation returns 404."""
         resp = client.delete(
@@ -740,12 +740,12 @@ class TestInternetControlEndpoints:
         assert response.json()['detail'] == {
             'code': 500, 'reason': 'internal_server_error', 'message': 'firewall failed'
         }
-    
+
     def test_enable_internet_success(self, client, valid_token, reservation_id, monkeypatch):
         """Enabling Internet on an active network answers the new state."""
         cfg = load_config()
         manager = NetworkManager(cfg, configured_devices(cfg))
-        
+
         monkeypatch.setattr(manager.dhcp_server, 'start', lambda *a, **k: {'gateway': '192.168.10.1'})
         monkeypatch.setattr(manager.hostapd_manager, 'start', lambda *a, **k: {})
         monkeypatch.setattr(manager.nat_manager, 'enable_nat', lambda *a, **k: None)
@@ -765,12 +765,12 @@ class TestInternetControlEndpoints:
         assert enable_resp.status_code == 200
         data = enable_resp.json()
         assert data == {'enabled': True}
-    
+
     def test_disable_internet_success(self, client, valid_token, reservation_id, monkeypatch):
         """Disabling Internet on an active network answers the new state."""
         cfg = load_config()
         manager = NetworkManager(cfg, configured_devices(cfg))
-        
+
         monkeypatch.setattr(manager.dhcp_server, 'start', lambda *a, **k: {'gateway': '192.168.10.1'})
         monkeypatch.setattr(manager.hostapd_manager, 'start', lambda *a, **k: {})
         monkeypatch.setattr(manager.nat_manager, 'enable_nat', lambda *a, **k: None)
@@ -798,7 +798,7 @@ class TestInternetControlEndpoints:
         assert disable_resp.status_code == 200
         data = disable_resp.json()
         assert data == {'enabled': False}
-    
+
     def test_enable_internet_inactive(self, client, valid_token, reservation_id, monkeypatch):
         """Test enabling internet on inactive network fails."""
         cfg = load_config()
@@ -812,7 +812,7 @@ class TestInternetControlEndpoints:
         # API-2: a valid reservation without a network is 409 / 1007, never 404.
         assert resp.status_code == 409
         assert resp.json()["detail"]["code"] == 1007
-    
+
     def test_disable_internet_inactive(self, client, valid_token, reservation_id, monkeypatch):
         """Test disabling internet on inactive network fails."""
         cfg = load_config()

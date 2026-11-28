@@ -14,12 +14,18 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...api.auth import require_token
-from ...api.dependencies import get_channel_manager, get_config, get_devices, get_manager, get_reservation_manager
+from ...api.dependencies import (
+    get_channel_manager,
+    get_config,
+    get_devices,
+    get_manager,
+    get_reservation_manager,
+)
 from ...config import AppConfig
 from ...devices import Device, DeviceRegistry
 from ...models import ReservationInfo, RuntimeState
-from ...reservation import ReservationManager
 from ...network.commands import CommandError
+from ...reservation import ReservationManager
 from ...timestamps import format_utc_timestamp
 from ...wifi.channels import ChannelManager, band_options
 from ...wifi.discovery import detect_device

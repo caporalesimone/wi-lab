@@ -40,7 +40,7 @@ the program that calls the API.
 - **Maintenance operations** (`DELETE /api/v2/reservations/all`) are for operators. An API client
   must not use them.
 
-**Not stable in 4.1.** These two items can change in any release. Do not build client logic on
+**Not stable in 4.0.** These two items can change in any release. Do not build client logic on
 them.
 
 - **TX power.** `radio.tx_power_level` is required in the create body, but the MT7921U in AP mode
@@ -535,7 +535,7 @@ antenna, the same `free_antennas`, and `reservation_policy`:
 ```json
 GET /api/v2/status
 {
-  "version": "4.1.0",
+  "version": "4.0.0",
   "service": {
     "health": "degraded",
     "free_antennas": 0,

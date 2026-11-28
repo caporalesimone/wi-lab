@@ -1,6 +1,9 @@
 """Tests for QoS (Quality of Service) management."""
 
+from typing import Any
+
 import pytest
+from pydantic import ValidationError
 
 from wilab.models import (
     DelayDistribution,
@@ -21,8 +24,8 @@ class TestQosManagerThrottle:
         """Create a QosManager with mocked tc/ip commands."""
         from wilab.network import qos as qos_mod
 
-        self.tc_calls = []
-        self.cmd_calls = []
+        self.tc_calls: list[Any] = []
+        self.cmd_calls: list[Any] = []
 
         def mock_tc(args, **kwargs):
             self.tc_calls.append(args)
@@ -188,7 +191,7 @@ class TestQosQualityModels:
         assert adv.corruption_percent == 5.0
 
     def test_quality_advanced_corruption_over_max(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             QosQualityAdvanced(corruption_percent=5.1)
 
     def test_netem_params_model(self):
@@ -208,7 +211,7 @@ class TestQosManagerQuality:
     def qos(self, monkeypatch):
         from wilab.network import qos as qos_mod
 
-        self.tc_calls = []
+        self.tc_calls: list[Any] = []
 
         def mock_tc(args, **kwargs):
             self.tc_calls.append(args)

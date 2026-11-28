@@ -24,7 +24,12 @@ from wilab.wifi.channels import (
     channel_layouts,
     parse_phy_capabilities,
 )
-from wilab.wifi.hostapd import SECURITY_LINES, HostapdManager, ht_capab_flags, vht_capab_flags
+from wilab.wifi.hostapd import (
+    SECURITY_LINES,
+    HostapdManager,
+    ht_capab_flags,
+    vht_capab_flags,
+)
 
 BASE = {"ssid": "TestAP", "channel": 6, "password": "testpass123", "band": "2.4ghz", "tx_power_level": 4}
 
@@ -260,7 +265,7 @@ class TestRequestModel:
 
     @pytest.mark.parametrize("extra", [{"channel_width": 40}, {"wifi_generation": 6}])
     def test_wpa1_only_at_20mhz_80211n(self, extra):
-        with pytest.raises(ValidationError, match="wpa1 \\(TKIP\\) cannot use 802.11n or newer"):
+        with pytest.raises(ValidationError, match=r"wpa1 \(TKIP\) cannot use 802.11n or newer"):
             _request(encryption="wpa1", **extra)
 
     def test_wifi5_only_on_5ghz(self):

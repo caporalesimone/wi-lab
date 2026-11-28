@@ -6,7 +6,7 @@
 
 ## Description
 
-QoS is experimental in 4.1: it works, but it is untested on real radios, its API
+QoS is experimental in 4.0: it works, but it is untested on real radios, its API
 still follows the 4.0 style and some of its numbers do not mean what the
 documentation says. This proposal lists every change worth making before QoS
 leaves the experimental state. It is a breaking change of the QoS endpoints only;
@@ -29,7 +29,7 @@ How QoS works today:
 - The stop of the access point (and so every watchdog AP restart) stops the
   profile and removes the `tc` rules. The frontend has no QoS controls.
 
-## Already Done in 4.1
+## Already Done in 4.0
 
 - **Catalogue rewritten** (`wilab/data/qos-profiles/default.json`, same ids):
   every profile that imitates a real network limits the bandwidth; latency and
@@ -47,7 +47,7 @@ How QoS works today:
   and an unknown `profile_id` as `422` (point 23, except `200` instead of `201`).
 - 2026-11-28: `docs/qos.md` rewritten in ASD-STE100. It now lists `409 / 1012` (point 32), the
   units and limits of the fields (point 35), that jitter needs a delay (point 7), and the limits
-  of 4.1: success before the first step, a silent end after a failed step, a profile lost at a
+  of 4.0: success before the first step, a silent end after a failed step, a profile lost at a
   watchdog restart.
 
 The catalogue is still limited by the engine; the tasks under "Catalogue v2"
@@ -174,9 +174,9 @@ below lift those limits.
     fields (`delay_ms` up to 5000, `corruption_percent` up to 5).
 36. "Custom profile files" asks to write in the package directory (point 28).
 
-## Current Defects (4.1)
+## Current Defects (4.0)
 
-These defects are in the 4.1 code. They were in `Fable-Notes.md` until 2026-11-28 (IDs NET-12,
+These defects are in the 4.0 code. They were in `Fable-Notes.md` until 2026-11-28 (IDs NET-12,
 NET-13, RACE-3, WD-8, FS-15).
 
 Release plan (`Fable-Notes.md`, chapter 2):

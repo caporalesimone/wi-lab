@@ -5,7 +5,14 @@ from ipaddress import IPv4Address, IPv4Network
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from .devices import Device
 
@@ -201,7 +208,7 @@ class AppConfig(BaseModel):
         if isinstance(value, list):
             for index, entry in enumerate(value):
                 if isinstance(entry, dict) and "show_dfs" in entry:
-                    # Renamed in 4.1.0 without an alias: say so instead of "required".
+                    # Renamed before the 4.0.0 release, without an alias: say so instead of "required".
                     raise ValueError(f"antennas[{index}].show_dfs was renamed show_dfs_channels")
                 if isinstance(entry, dict) and "show_dfs_channels" not in entry:
                     raise ValueError(f"antennas[{index}].show_dfs_channels is required (true or false)")
@@ -213,24 +220,24 @@ class AppConfig(BaseModel):
         # Check that dhcp_base_network + len(networks) doesn't overflow third octet
         if 'dhcp_base_network' not in info.data:
             return v
-        
+
         base_net = IPv4Network(info.data['dhcp_base_network'], strict=False)
         base_third_octet = int(str(base_net.network_address).split('.')[2])
-        
+
         # Calculate max third octet for last network
         max_third = base_third_octet + len(v) - 1
-        
+
         if max_third > 255:
             raise ValueError(
                 f"Too many networks ({len(v)}) for dhcp_base_network {info.data['dhcp_base_network']}: "
                 f"third octet would overflow (max: {max_third})"
             )
-        
+
         # Check for duplicate interfaces
         interfaces = [n.interface for n in v]
         if len(interfaces) != len(set(interfaces)):
             raise ValueError("Duplicate interface names in antennas configuration")
-        
+
         return v
 
 
@@ -302,7 +309,7 @@ def config_path(path: str | None = None) -> str:
 
 
 def _read_raw_config(cfg_path: str, *, quiet: bool = False) -> dict:
-    with open(cfg_path, 'r', encoding='utf-8') as f:
+    with open(cfg_path, encoding='utf-8') as f:
         raw = yaml.safe_load(f) or {}
     # A config saved with the wrong shape must be a clear error, not an
     # AttributeError/TypeError that kills the discovery thread (WD-9).
@@ -374,7 +381,7 @@ def load_config(path: str | None = None) -> AppConfig:
     except ValidationError as e:
         # Provide descriptive errors with field paths
         msgs = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors()]
-        raise SystemExit("Configuration validation failed:\n" + "\n".join(msgs))
+        raise SystemExit("Configuration validation failed:\n" + "\n".join(msgs)) from e
     except yaml.YAMLError as e:
         raise SystemExit(f"Configuration file {cfg_path} is not valid YAML: {e}") from e
     except OSError as e:

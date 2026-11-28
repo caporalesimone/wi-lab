@@ -5,7 +5,6 @@ import pytest
 from conftest import active_network, create_network, network_body, registry_of
 from fastapi.testclient import TestClient
 
-from wilab.wifi.hostapd import Probe
 from wilab.api import create_app
 from wilab.api.routes import network
 from wilab.models import NetworkStatus
@@ -14,6 +13,7 @@ from wilab.network.dhcp import DhcpServerError
 from wilab.reservation import ReservationManager
 from wilab.wifi import recovery
 from wilab.wifi.failures import FailureKind
+from wilab.wifi.hostapd import Probe
 from wilab.wifi.manager import StartupFailure
 
 RESERVE = "/api/v2/reservations"

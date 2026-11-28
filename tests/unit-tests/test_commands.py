@@ -41,20 +41,20 @@ class TestCommandExecution:
         """Test successful command execution."""
         result = execute_command(['echo', 'hello'])
         assert 'hello' in result
-    
+
     def test_execute_command_failure(self):
         """Test command failure raises error."""
         with pytest.raises(CommandError):
             execute_command(['false'])  # Command that always fails
-    
+
     def test_execute_command_not_found(self):
         """Test command not found raises error."""
         with pytest.raises(CommandError, match="not found"):
             execute_command(['nonexistent-command-xyz'])
-    
+
     def test_execute_command_timeout(self):
         """Test command timeout raises error."""
-        with pytest.raises(CommandError, match="timed out|timeout"):
+        with pytest.raises(CommandError, match=r"timed out|timeout"):
             # Explicit timeout below 5 is clamped to 5, so use sleep 6.
             execute_command(['sleep', '6'], check=True, timeout=1.0)
 
@@ -63,7 +63,7 @@ class TestCommandExecution:
         # timeout=3 is clamped to 5, which is still enough for sleep 2
         result = execute_command(['sleep', '2'], check=True, timeout=3.0)
         assert result == ''
-    
+
     def test_execute_command_check_false(self):
         """Test command with check=False doesn't raise."""
         result = execute_command(['false'], check=False)
@@ -190,7 +190,7 @@ class TestHostapdInterfaceCleanup:
                 raise CommandError("mode change failed")
 
         monkeypatch.setattr(hostapd, "execute_command", fail_on_managed)
-        with pytest.raises(hostapd.HostapdError, match="mode change failed|process did not exit"):
+        with pytest.raises(hostapd.HostapdError, match=r"mode change failed|process did not exit"):
             manager.stop("dev0")
         assert manager._instances["dev0"]["process"] is (process if failure == "process" else None)
         assert config_file.exists() == (failure == "process")
@@ -244,7 +244,7 @@ def test_foreground_drains_large_output_and_keeps_only_recent_allowlisted_events
 
 class TestIptablesWrapper:
     """Tests for iptables command wrapper."""
-    
+
     def test_execute_iptables(self):
         """Test iptables wrapper."""
         # We can't actually run iptables in test, but we can mock it
@@ -258,7 +258,7 @@ class TestIptablesWrapper:
 
 class TestIpWrapper:
     """Tests for ip command wrapper."""
-    
+
     def test_execute_ip(self):
         """Test ip command wrapper."""
         with patch('wilab.network.commands.execute_command') as mock:
@@ -266,7 +266,7 @@ class TestIpWrapper:
             execute_ip(['addr', 'show'])
             mock.assert_called_once()
             assert mock.call_args[0][0][0] == 'ip'
-    
+
     def test_execute_ip_addr_add(self):
         """Test ip addr add command."""
         with patch('wilab.network.commands.execute_command') as mock:
@@ -280,7 +280,7 @@ class TestIpWrapper:
 
 class TestSysctlWrapper:
     """Tests for sysctl command wrapper."""
-    
+
     def test_sysctl_read(self):
         """Test reading sysctl value."""
         with patch('wilab.network.commands.execute_command') as mock:
@@ -290,7 +290,7 @@ class TestSysctlWrapper:
             call_args = mock.call_args[0][0]
             assert 'sysctl' in call_args
             assert '-n' in call_args
-    
+
     def test_sysctl_write(self):
         """Test writing sysctl value."""
         with patch('wilab.network.commands.execute_command') as mock:
@@ -304,17 +304,17 @@ class TestSysctlWrapper:
 
 class TestPkillWrapper:
     """Tests for pkill command wrapper."""
-    
+
 class TestCommandError:
     """Tests for CommandError exception."""
-    
+
     def test_command_error_message(self):
         """Test CommandError contains useful message."""
         try:
             raise CommandError("Test error message")
         except CommandError as e:
             assert "Test error message" in str(e)
-    
+
     def test_command_error_from_exception(self):
         """Test CommandError with from clause."""
         try:
@@ -328,20 +328,20 @@ class TestCommandError:
 
 class TestCommandIntegration:
     """Integration tests for command wrappers."""
-    
+
     def test_command_output_captured(self):
         """Test that command output is captured correctly."""
         result = execute_command(['echo', 'test output'])
         assert 'test output' in result
         assert isinstance(result, str)
-    
+
     def test_multiple_commands_sequence(self):
         """Test executing multiple commands in sequence."""
         result1 = execute_command(['echo', 'first'])
         result2 = execute_command(['echo', 'second'])
         assert 'first' in result1
         assert 'second' in result2
-    
+
     def test_command_with_arguments(self):
         """Test command with multiple arguments."""
         result = execute_command(['echo', 'arg1', 'arg2', 'arg3'])
@@ -352,7 +352,7 @@ class TestCommandIntegration:
 
 class TestCommandEdgeCases:
     """Tests for edge cases in command execution."""
-    
+
     def test_empty_command_list(self, monkeypatch):
         """Test handling of empty command list."""
         run = MagicMock()
@@ -360,13 +360,13 @@ class TestCommandEdgeCases:
         with pytest.raises(CommandError, match="Empty command"):
             execute_command([])
         run.assert_not_called()
-    
+
     def test_command_with_pipes(self):
         """Test command with complex arguments."""
         # Note: pipes don't work directly with list form, must use actual pipe
         result = execute_command(['echo', 'test'])
         assert result is not None
-    
+
     def test_command_with_unicode(self):
         """Test command handling unicode output."""
         result = execute_command(['echo', 'test-äöü'])

@@ -50,7 +50,7 @@ def test_a_module_of_the_host_network_is_never_reloaded(modprobe):
     finally:
         del MODULES["wlx4"]
     refused = next(r for r in results if r.module == "iwlwifi")
-    assert not refused.ok and "wlp0" in refused.error
+    assert not refused.ok and refused.error is not None and "wlp0" in refused.error
     assert ["modprobe", "-r", "iwlwifi"] not in modprobe
     assert ["modprobe", "-r", "rtw88_8822bu"] in modprobe
 

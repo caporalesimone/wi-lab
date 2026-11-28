@@ -456,7 +456,7 @@ def start_network(
     | Larger frames | `MAX-AMSDU-7935`, `MAX-MPDU-11454`, `MAX-A-MPDU-LEN-EXP7` | Bigger aggregates: less overhead per packet |
     | Beamformee | `SU-BEAMFORMEE`, `MU-BEAMFORMEE`, `BF-ANTENNA-n` | The client can steer its signal towards the AP |
 
-    `false` announces none of them (only the channel width), the behaviour before 4.1.0:
+    `false` announces none of them (only the channel width), the behaviour before 4.0.0:
     a minimal AP, to see how clients behave without them. 802.11ax (Wi-Fi 6) features
     are always announced as hostapd reads them from the driver. The values above are an
     MT7921U; another antenna announces its own.
@@ -497,9 +497,9 @@ def start_network(
             req.encryption,
         )
     except FieldError as e:
-        raise HTTPException(status_code=422, detail=body_error(e.field, str(e)))
+        raise HTTPException(status_code=422, detail=body_error(e.field, str(e))) from e
     except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+        raise HTTPException(status_code=422, detail=str(e)) from e
     except CommandError as e:
         # The channel list cannot be read (`iw` fails, usually because the antenna
         # just disappeared): not a refusal. The start checks again and treats a

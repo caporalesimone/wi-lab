@@ -1,5 +1,7 @@
 """Tests for NAT and Internet forwarding management."""
 
+from typing import Any
+
 import pytest
 
 from wilab.network.commands import CommandError
@@ -68,7 +70,7 @@ def test_stale_cleanup_logs_failures_and_continues(monkeypatch, caplog):
 def test_nat_rules_use_only_the_selected_network_subnet(monkeypatch):
     import shlex
 
-    calls = []
+    calls: list[Any] = []
     monkeypatch.setattr("wilab.network.nat.execute_sysctl", lambda *args: None)
 
     def iptables(args, **kwargs):
@@ -106,7 +108,7 @@ def test_internet_block_precedes_protection_and_is_removed_on_reenable(monkeypat
     assert calls[0][:3] == ["-I", "FORWARD", "1"]
     assert calls[1][:3] == ["-I", "FORWARD", "1"]
     assert calls[2][:3] == ["-I", "FORWARD", "1"]
-    assert ["-p", "tcp", "-j", "REJECT", "--reject-with", "tcp-reset"] == calls[2][5:11]
+    assert calls[2][5:11] == ["-p", "tcp", "-j", "REJECT", "--reject-with", "tcp-reset"]
     calls.clear()
     nat.enable_nat("wlan1", "b", "192.168.121.0/24")
     protect = next(c for c in calls if "wilab-protect-existing" in c)
@@ -310,7 +312,7 @@ class TestEnableNat:
         """Test enabling NAT with all rules."""
         nat = NatManager(upstream_interface="eth0")
 
-        iptables_calls = []
+        iptables_calls: list[Any] = []
         sysctl_calls = []
 
         monkeypatch.setattr("wilab.network.nat.execute_iptables", _recording_iptables(iptables_calls))
@@ -352,7 +354,7 @@ class TestEnableNat:
         """Test enabling NAT with auto upstream discovery."""
         nat = NatManager(upstream_interface="auto")
 
-        iptables_calls = []
+        iptables_calls: list[Any] = []
 
         # Mock upstream discovery - distinguish between ip route and iptables -C commands
         monkeypatch.setattr(
@@ -394,7 +396,7 @@ class TestDisableNat:
         """Test disabling NAT removes all rules."""
         nat = NatManager(upstream_interface="eth0")
 
-        iptables_calls = []
+        iptables_calls: list[Any] = []
 
         def listing(args):
             if args[-1] == "POSTROUTING":

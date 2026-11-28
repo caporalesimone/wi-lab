@@ -48,3 +48,51 @@ def test_unclean_restart_cleans_shaping_addresses_and_runtime_files(wilab: WiLab
     wilab.reserved.clear()
     again = wilab.reserve(interface=antenna.interface)
     assert wilab.create(again).status_code == 200
+
+
+def _service_is_back(wilab: WiLab, since: float, server: Server) -> bool:
+    return wait_for(lambda: _api_up(wilab, since, server) and len(wilab.interfaces()) >= 1, timeout=90, interval=2)
+
+
+def _two_access_points(wilab: WiLab) -> list[str]:
+    started: list[str] = []
+    for interface in wilab.interfaces()[:2]:
+        antenna = wilab.reserve(interface=interface)
+        assert wilab.create(antenna, ssid=f"wilab-e2e-stop-{len(started)}").status_code == 200
+        started.append(interface)
+    return started
+
+
+@pytest.mark.service_restart
+def test_service_stop_stops_the_access_points_itself(wilab: WiLab, server: Server) -> None:
+    """FS-13 (KillMode=mixed): `systemctl stop` lets Wi-Lab stop its access points; nothing is left."""
+    started = _two_access_points(wilab)
+    assert server.pids("hostapd")
+    before = time.time()
+    server.sudo(["systemctl", "stop", "wi-lab"])
+    try:
+        journal = server.journal(before)
+        assert "Shutting down all networks" in journal and "All networks shut down" in journal
+        assert "timed out" not in journal and "SIGKILL" not in journal
+        assert server.pids("hostapd") == [] and server.pids("dnsmasq") == []
+    finally:
+        server.sudo(["systemctl", "start", "wi-lab"])
+    wilab.reserved.clear()   # the reservations ended with the process
+    assert _service_is_back(wilab, before, server), "service did not come back"
+    for interface in started:
+        assert server.wilab_rules(interface) == [], interface
+
+
+@pytest.mark.service_restart
+def test_service_kill_leaves_no_orphan_and_no_rule(wilab: WiLab, server: Server) -> None:
+    """FS-13: after a SIGKILL of the whole unit, the restart leaves no hostapd, dnsmasq or rule."""
+    started = _two_access_points(wilab)
+    before = time.time()
+    server.sudo(["systemctl", "kill", "--signal=SIGKILL", "wi-lab"])
+    wilab.reserved.clear()
+    assert _service_is_back(wilab, before, server), "service did not come back"
+    assert server.pids("hostapd") == []
+    for interface in started:
+        assert server.dnsmasq_pids(interface) == [], interface
+        assert server.wilab_rules(interface) == [], interface
+    assert wilab.http.get("/status").json()["service"]["health"] == "good"

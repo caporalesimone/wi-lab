@@ -95,7 +95,7 @@ def run_prechecks() -> list[Finding]:
     for check in (_check_root, _check_commands, _check_network_manager, _check_leftover_rules):
         try:
             findings.extend(check())
-        except Exception as exc:  # noqa: BLE001 - a broken check must not stop the service
+        except Exception as exc:
             logger.warning("Startup precheck %s could not run: %s", check.__name__, exc)
     return findings
 

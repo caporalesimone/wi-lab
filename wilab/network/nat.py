@@ -18,11 +18,11 @@ logger = logging.getLogger(__name__)
 
 class NatManager:
     """Manages NAT rules and IP forwarding for Internet access."""
-    
+
     def __init__(self, upstream_interface: str = "auto"):
         """
         Initialize NAT manager.
-        
+
         Args:
             upstream_interface: Interface to use for Internet (e.g., "eth0") or "auto" for autodiscovery
         """
@@ -51,10 +51,10 @@ class NatManager:
     def _discover_upstream_interface(self) -> str:
         """
         Discover upstream interface from default route.
-        
+
         Returns:
             Interface name (e.g., "eth0")
-            
+
         Raises:
             RuntimeError: If no default route found
         """
@@ -63,7 +63,7 @@ class NatManager:
         try:
             # Get default route: ip route show default
             output = execute_command(["ip", "route", "show", "default"])
-            
+
             # Parse output: "default via 192.168.1.1 dev eth0 ..."
             for line in output.strip().split('\n'):
                 if 'default' in line and 'dev' in line:
@@ -76,28 +76,28 @@ class NatManager:
                             log("Upstream interface (default route): %s", interface)
                             self._last_upstream = interface
                         return interface
-            
+
             raise RuntimeError("No default route found")
-        
+
         except Exception as e:
             logger.warning("Failed to discover upstream interface: %s", e)
             raise RuntimeError(f"Cannot determine upstream interface: {e}") from e
-    
+
     def get_upstream_interface(self) -> str:
         """
         Get the upstream interface to use for NAT.
-        
+
         Returns:
             Interface name
         """
         if self.upstream_interface == "auto":
             return self._discover_upstream_interface()
         return self.upstream_interface
-    
+
     def enable_ip_forwarding(self) -> None:
         """
         Enable IPv4 forwarding at kernel level.
-        
+
         Raises:
             RuntimeError: If sysctl command fails
         """
@@ -107,7 +107,7 @@ class NatManager:
         except Exception as e:
             logger.warning("Failed to enable IP forwarding: %s", e)
             raise RuntimeError(f"Cannot enable IP forwarding: {e}") from e
-    
+
     def _rule_exists(self, table: str | None, args: list) -> bool:
         """Whether a rule is installed; raises CommandError when iptables cannot tell (REV-3)."""
         prefix = ["-t", table] if table else []
@@ -235,11 +235,11 @@ class NatManager:
     def enable_nat(self, wifi_interface: str, net_id: str, subnet: str) -> None:
         """
         Enable NAT for a WiFi interface to allow Internet access.
-        
+
         Args:
             wifi_interface: WiFi interface to enable NAT for (e.g., "wlan0")
             net_id: Network identifier for tracking rules (e.g., "ap-01")
-            
+
         Raises:
             RuntimeError: If iptables commands fail
         """
@@ -252,9 +252,9 @@ class NatManager:
         was_nat = net_id in self._nat_networks
         self._upstream_by_network[net_id] = upstream
         self._nat_networks.add(net_id)
-        
+
         logger.info("Enabling NAT for %s: %s -> %s", net_id, wifi_interface, upstream)
-        
+
         try:
             # SAFETY: Check default FORWARD policy first
             # If policy is DROP, we need to be extremely careful with rule order
@@ -288,10 +288,10 @@ class NatManager:
                         logger.debug("FORWARD protection rule already exists")
             except Exception as e:
                 logger.warning("Could not check FORWARD policy: %s", e)
-            
+
             # Enable IP forwarding first
             self.enable_ip_forwarding()
-            
+
             # Add each rule only if it is missing, so this also repairs a partial set (WD-7).
             for table, rule in self._nat_rules(wifi_interface, net_id, subnet, upstream):
                 if not self._rule_exists(table, rule):
@@ -300,7 +300,7 @@ class NatManager:
 
             self.unblock_internet(net_id)
             logger.info("NAT enabled for %s (%s)", net_id, wifi_interface)
-        
+
         except Exception as e:
             logger.warning("Failed to enable NAT for %s (%s): %s", net_id, wifi_interface, e)
             if not was_nat:
@@ -315,11 +315,11 @@ class NatManager:
                     self._nat_networks.discard(net_id)
                     self._upstream_by_network.pop(net_id, None)
             raise RuntimeError(f"Cannot enable NAT: {e}") from e
-    
+
     def disable_nat(self, wifi_interface: str, net_id: str) -> None:
         """
         Disable NAT for a WiFi interface.
-        
+
         Args:
             wifi_interface: WiFi interface to disable NAT for
             net_id: Network identifier to match rules (e.g., "ap-01")
@@ -347,7 +347,7 @@ class NatManager:
             except (CommandError, ValueError) as exc:
                 raise RuntimeError(f"Cannot remove NAT rules for {net_id}: {exc}") from exc
         logger.info("NAT disabled for %s (%s)", net_id, wifi_interface)
-    
+
     def status(self) -> dict:
         """Return minimal iptables status for debugging (nat + forward chains)."""
         nat_rules = None

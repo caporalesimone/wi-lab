@@ -85,3 +85,31 @@ def test_disabled_internet_stays_disabled(wilab: WiLab, server: Server) -> None:
     disabled()
     assert wilab.http.get(f"/access-point/{rid}").json()["restarts"]["ap"] == 0
     assert "repaired in place" not in server.journal(start)
+
+
+def test_put_internet_sets_the_state_and_is_idempotent(wilab: WiLab, server: Server) -> None:
+    """API-7: `PUT .../internet` answers the new state, changes the firewall, and repeats safely."""
+    antenna = wilab.reserve()
+    rid = antenna.reservation_id
+    assert wilab.create(antenna, internet_enabled=False).status_code == 200
+    assert _masquerade_rule(server, antenna.interface) is None
+    url = f"/access-point/{rid}/internet"
+
+    for _ in range(2):   # the same request twice: same answer, same firewall
+        on = wilab.http.put(url, json={"enabled": True})
+        assert (on.status_code, on.json()) == (200, {"enabled": True}), on.text
+        assert _masquerade_rule(server, antenna.interface) is not None
+        assert not [line for line in server.iptables_rules().splitlines() if f"wilab-block-{antenna.interface}" in line]
+    assert wilab.http.get(f"/access-point/{rid}").json()["internet"] == {"enabled": True}
+
+    for _ in range(2):
+        off = wilab.http.put(url, json={"enabled": False})
+        assert (off.status_code, off.json()) == (200, {"enabled": False}), off.text
+        assert _masquerade_rule(server, antenna.interface) is None
+        assert [line for line in server.iptables_rules().splitlines() if f"wilab-block-{antenna.interface}" in line]
+
+    for body in ({"enabled": "true"}, {}, {"enabled": True, "extra": 1}):
+        wrong = wilab.http.put(url, json=body)
+        assert wrong.status_code == 422 and wrong.json()["detail"]["code"] == 422, (body, wrong.text)
+    for action in ("enable", "disable"):   # the 4.0.0 paths are gone
+        assert wilab.http.post(f"/access-point/{rid}/internet/{action}").status_code in (404, 405)

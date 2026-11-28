@@ -181,14 +181,6 @@ class Server:
             ["date", "-d", stamp, "+%s"], capture_output=True, text=True, check=True,
         ).stdout)
 
-    def budget_used(self, interface: str, kind: str) -> int:
-        """Watchdog AP restores (`kind="AP"`) or DHCP restarts (`"DHCP"`) on `interface`
-        in the last hour of this service run. Both budgets are 3 per hour per antenna
-        and live in the service, so earlier tests (or runs) consume them."""
-        marker = {"AP": f"Restoring AP on {interface} (", "DHCP": f"Restarting DHCP on {interface} ("}[kind]
-        since = max(time.time() - 3600, self.service_started_at())
-        return self.journal(since).count(marker)
-
     @contextmanager
     def hold_dhcp_port(self, interface: str, wait: float = 60.0) -> Iterator[None]:
         """Hold UDP port 67 on `interface` so dnsmasq cannot start there (a non-radio failure).
@@ -519,22 +511,27 @@ def parse_utc(stamp: str) -> float:
     return datetime.fromisoformat(stamp).timestamp()
 
 
-WATCHDOG_BUDGET = 3  # AP restores, and DHCP restarts, per hour per antenna
+def budget_left(wilab: WiLab, interface: str, kind: str) -> int:
+    """Watchdog repairs of `kind` (`ap_restores` or `dhcp_restarts`) left now on `interface`.
+
+    Read from `health` of `GET /antennas/{interface}`: the limit comes from `watchdog:`
+    in the service's config.yaml (by driver), never from a number in the tests (FS-24).
+    """
+    budget = wilab.http.get(f"/antennas/{interface}").json()["health"][kind]
+    return int(budget["limit"]) - int(budget["used"])
 
 
 def reserve_with_budget(wilab: WiLab, server: Server, ap: int = 0, dhcp: int = 0) -> Antenna:
-    """Reserve an antenna with `ap` AP restores and `dhcp` DHCP restarts left this hour; else skip.
+    """Reserve an antenna with `ap` AP restores and `dhcp` DHCP restarts left; else skip.
 
-    The watchdog budgets live in the running service and are read from the journal.
+    The budgets live in the running service: earlier tests (or runs) consume them.
+    `server` is kept for the callers; the budgets come from the API.
     """
     for entry in wilab.antennas()["antennas"]:
         interface = entry["interface"]
-        if entry.get("recovery_state"):
+        if entry.get("recovery_state") or entry.get("reservation") is not None:
             continue
-        if (
-            server.budget_used(interface, "AP") + ap <= WATCHDOG_BUDGET
-            and server.budget_used(interface, "DHCP") + dhcp <= WATCHDOG_BUDGET
-        ):
+        if budget_left(wilab, interface, "ap_restores") >= ap and budget_left(wilab, interface, "dhcp_restarts") >= dhcp:
             return wilab.reserve(interface=interface)
     pytest.skip(
         f"no antenna has {ap} AP restores and {dhcp} DHCP restarts left this hour; "

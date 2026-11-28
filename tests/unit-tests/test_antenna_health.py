@@ -5,7 +5,12 @@ from datetime import datetime
 
 from fastapi.testclient import TestClient
 
-from wilab.config import DriverWatchdog, RepairBudget, RepairBudgetOverride, WatchdogConfig
+from wilab.config import (
+    DriverWatchdog,
+    RepairBudget,
+    RepairBudgetOverride,
+    WatchdogConfig,
+)
 from wilab.wifi.watchdog import DeviceWatch
 
 

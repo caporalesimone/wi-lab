@@ -109,6 +109,7 @@ def test_requests_never_repeat_a_cleanup_that_is_backing_off():
         with pytest.raises(NoDeviceAvailableError) as busy:
             store.create(60, **kwargs)
         # Free at the next background attempt, never a time in the past.
+        assert busy.value.next_available_at is not None
         assert 40 < busy.value.next_available_at - time.time() <= 42
     assert cleanup.call_count == 0
 

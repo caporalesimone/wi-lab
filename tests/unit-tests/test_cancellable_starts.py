@@ -7,8 +7,8 @@ from unittest.mock import Mock
 from conftest import active_network, network_body
 from fastapi.testclient import TestClient
 
-from wilab.wifi.hostapd import Probe
 from wilab.wifi import manager as manager_module
+from wilab.wifi.hostapd import Probe
 from wilab.wifi.manager import StartupFailure
 
 # A fake start that ignores the cancel gives up after this long, so a failing test

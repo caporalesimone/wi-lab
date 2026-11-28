@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -95,8 +96,9 @@ class TestReservationManagerCreate:
         mgr.create(120)
         try:
             mgr.create(3600)
-            assert False, "Should have raised"
+            pytest.fail("Should have raised")
         except NoDeviceAvailableError as exc:
+            assert exc.next_available_in is not None and exc.next_available_at is not None
             assert exc.next_available_in > 0
             assert exc.next_available_at > time.time()
 
@@ -106,10 +108,10 @@ class TestReservationManagerCreate:
         mgr.create(60)    # expires in 60s — soonest
         try:
             mgr.create(3600)
-            assert False, "Should have raised"
+            pytest.fail("Should have raised")
         except NoDeviceAvailableError as exc:
             # ETA should be closest to r2's expiry (60s), not r1 (600s)
-            assert exc.next_available_in <= 65
+            assert exc.next_available_in is not None and exc.next_available_in <= 65
 
     def test_eta_of_an_owner_about_to_expire_is_never_negative(self):
         mgr = ReservationManager(registry_of("dev0"))
@@ -126,11 +128,13 @@ class TestReservationManagerCreate:
         before = time.time()
         r = mgr.create(120)
         after = time.time()
+        assert r.expires_at is not None
         assert before + 120 <= r.expires_at <= after + 120
 
     def test_create_reservation_expires_in_positive(self):
         mgr = ReservationManager(registry_of("dev0"))
         r = mgr.create(3600)
+        assert r.expires_in is not None
         assert 3590 <= r.expires_in <= 3600
 
 
@@ -231,6 +235,7 @@ class TestReservationManagerGivenDevice:
         mgr.create(3600, "dev0").expires_at = time.time() - 1
         with pytest.raises(NoDeviceAvailableError) as exc:
             mgr.create(3600, "dev0")
+        assert exc.value.next_available_in is not None
         assert 14 <= exc.value.next_available_in <= 15
 
     @pytest.mark.parametrize("recovering", [True, False])
@@ -292,6 +297,7 @@ class TestReservationLifecycleConcurrency:
         old.expires_at = time.time() - 1
         with pytest.raises(NoDeviceAvailableError) as exc:  # C: 409 / 1005, not 503 / 1004
             mgr.create(60)
+        assert exc.value.next_available_in is not None
         assert 4 <= exc.value.next_available_in <= 5
         failed = False
         assert mgr.create(60).device_id == "dev0"
@@ -401,7 +407,7 @@ class TestReservationLifecycleConcurrency:
         old = active_network(interface="wls16", deadline=time.monotonic() - 1)
         new = active_network(interface="wls16")
         clean_manager.active["wls16"] = new
-        stopped = []
+        stopped: list[Any] = []
         monkeypatch.setattr(clean_manager, "stop_network", stopped.append)
         clean_manager._expire_network("wls16", old, time.time())
         assert stopped == []
@@ -871,6 +877,7 @@ class TestUnlimitedReservation:
         r_timed = mgr.create(600)
         with mgr._lock:
             soonest = mgr._soonest_expiry()
+        assert soonest is not None and r_timed.expires_at is not None
         assert abs(soonest - r_timed.expires_at) < 2
 
     def test_soonest_expiry_all_unlimited(self):
@@ -1310,6 +1317,7 @@ class TestWallClockJumps:
         real = time.time
         monkeypatch.setattr(time, "time", lambda: real() + 7200)   # NTP moves the clock 2 h ahead
         assert not r.is_expired
+        assert r.expires_in is not None
         assert 3590 <= r.expires_in <= 3600
 
     def test_a_backward_jump_does_not_stretch_a_reservation(self, monkeypatch):

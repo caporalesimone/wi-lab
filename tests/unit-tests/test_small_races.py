@@ -64,7 +64,7 @@ def _watch(context, monkeypatch, probes, times, channel=52):
     monkeypatch.setitem(manager.active, device, status)
     monkeypatch.setattr(manager.hostapd_manager, "is_running", Mock(return_value=True))
     clock = {"now": 0.0}
-    answers = iter(zip(times, probes))
+    answers = iter(zip(times, probes, strict=True))
 
     def probe(_device):
         clock["now"], answer = next(answers)
@@ -153,3 +153,32 @@ def test_a_network_started_after_a_clock_step_keeps_the_reservation_deadline(mon
     assert not reservation.is_expired
     # The time left for another start is the reservation's, not the wall clock's.
     assert network_routes._time_left(reservation) > 3500
+
+
+def test_start_network_keeps_the_reservation_deadline_after_a_clock_step(monkeypatch):
+    """Fable FS-3: a start after the wall clock jumped 2 h ahead does not expire at once."""
+    import time
+
+    from conftest import configured_devices
+
+    from wilab.config import load_config
+    from wilab.models import NetworkCreateRequest
+    from wilab.wifi.manager import NetworkManager
+
+    mgr = NetworkManager(load_config(), configured_devices())
+    for target, name, value in (
+        (mgr.dhcp_server, "start", Mock(return_value={})), (mgr.dhcp_server, "stop", Mock()),
+        (mgr.hostapd_manager, "start", Mock()), (mgr.hostapd_manager, "stop", Mock()),
+    ):
+        monkeypatch.setattr(target, name, value)
+    device = mgr.config.antennas[0].device_id
+    shown_expiry = time.time() + 3600            # the wall time fixed when the reservation was made
+    deadline = time.monotonic() + 3600           # the reservation's monotonic deadline
+    real_time = time.time
+    monkeypatch.setattr(time, "time", lambda: real_time() + 7200)   # NTP: 2 h ahead
+    req = NetworkCreateRequest(ssid="fs3", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+    mgr.start_network(device, req, expires_at_timestamp=shown_expiry, deadline=deadline)
+    network = mgr.active[device]
+    assert network.deadline == deadline
+    assert not network.expired(time.monotonic())
+    assert network.expires_in() is not None and network.expires_in() > 3500

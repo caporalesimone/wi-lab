@@ -268,7 +268,7 @@ class TestAntennasAPI:
         assert {"interface": "wls16", "display_name": "bench-antenna-1"} in [
             {k: a[k] for k in ("interface", "display_name")} for a in listed
         ]
-        assert all(list(a)[0] == "interface" for a in listed)
+        assert all(next(iter(a)) == "interface" for a in listed)
 
     def test_unknown_antenna_returns_404(self, client, valid_token):
         for path in ('/api/v2/antennas/wlan99', '/api/v2/antennas/wlan99/capabilities'):

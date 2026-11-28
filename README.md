@@ -79,9 +79,8 @@ To share the current API documentation offline, run
 `python scripts/export_api_docs.py --out api-docs`. The resulting ZIP contains
 OpenAPI JSON, Swagger UI and ReDoc. Pinned renderer assets are downloaded when
 building the bundle; the pages themselves do not require a running service.
-Pull requests and pushes to `main` run backend tests, type-checking and the
-frontend build in CI, and publish the documentation bundle as an artifact.
-`make lint` remains a local check while existing Ruff findings are addressed.
+The CI (`.github/workflows/ci.yml`) is disabled until 5.0.0: it needs a refactoring.
+Run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 Every setting is required: the service does not start if one is missing, so each value is a
 deliberate choice. Only `hostapd_debug_dir` (diagnostics) and the `antennas` section may be left
