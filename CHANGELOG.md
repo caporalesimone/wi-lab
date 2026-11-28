@@ -5,7 +5,7 @@ All notable changes to Wi-Lab are documented in this file.
 How it is written: in each version the sections come in the order Breaking Changes, Features, Bug
 Fixes, Maintenance, CI/CD, Tests, then a pointer to the API documentation. Entries are short and
 written for whoever uses or installs Wi-Lab. The details of the API are not here: they are in
-Swagger and in `docs/`. Every fix adds its line in the same commit.
+Swagger and in `docs/`. Each version shows only the differences from the version before it.
 
 ---
 
@@ -22,11 +22,11 @@ Swagger and in `docs/`. Every fix adds its line in the same commit.
 |---|---:|
 | ⚠️ Breaking changes | 17 |
 | ✨ New features | 24 |
-| 🐛 Bug fixes | 64 |
-| 🔧 Maintenance changes | 27 |
+| 🐛 Bug fixes | 39 |
+| 🔧 Maintenance changes | 28 |
 | 🔄 CI/CD changes | 1 |
 | ✅ Test changes | 8 |
-| 📦 Commits since 3.0.0 | 270 |
+| 📦 Commits since 3.0.0 | 271 |
 
 Counts are the entries of the sections below and `git rev-list --count 3.0.0..HEAD`, as of 2026-11-28.
 
@@ -84,10 +84,12 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 
 ### 🐛 Bug Fixes
 
+Only defects that 3.0.0 had. Defects made and corrected during the development of 4.0.0 are not listed.
+
 **Security**
 
-- The web UI route no longer serves files outside its directory: `//etc/shadow` or `/../config.yaml` exposed any file of the host without authentication. If the API port was reachable from outside the lab, change `auth_token` and `protected_commands_password` (Fable SEC-1).
-- Clients of an access point can no longer reach the Wi-Lab host (API, SSH, other services, also over IPv6). The rules are in place before hostapd starts (Fable SEC-3, FS-14).
+- The web UI route no longer serves files outside its directory: `//etc/shadow` or `/../config.yaml` exposed any file of the host without authentication. If the API port was reachable from outside the lab, change `auth_token` (Fable SEC-1).
+- Clients of an access point can no longer reach the Wi-Lab host (API, SSH, other services, also over IPv6) (Fable SEC-3).
 - Access points are isolated from each other with any `dhcp_base_network`, not only `192.168.*` (Fable NET-3).
 - Each masquerade rule is restricted to the subnet of its access point.
 - Swagger UI no longer shows the token in clear in its cURL command.
@@ -96,74 +98,46 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 
 **Access point start and stop**
 
-- The gateway and DHCP start only after the access point is enabled. A start that fails or times out, also with an unexpected error, is rolled back (Fable REV-1).
-- A start whose NAT or isolation rules cannot be installed fails with its `stage` instead of reporting success (Fable NET-2, NET-4).
-- A firmware timeout during the scan of neighbouring networks (40 and 80 MHz) is a radio failure that the server retries.
-- A create on an antenna that disappeared answers `202` and ends like any lost antenna, not with `500`.
-- A stop that cannot end hostapd answers `503 / 1012` instead of `200`, and keeps the host guard and the isolation rules until a repeated stop succeeds (Fable REV-7).
-- `stop_failed` appears only after the client's own stop failed; on a half-stopped access point, Internet and QoS answer `409 / 1012` (Fable REV-9).
-- A start that ignores a cancel is not forgotten: the stop answers `503 / 1006` until it ends (Fable REV-8).
-- Cancelling a start whose rollback fails no longer quarantines the antenna (Fable REV-2).
-- Releasing a reservation while the watchdog restarts its access point is immediate (Fable REV-6).
-- Isolation rules that cannot be removed at a stop make the stop repeat instead of staying in the firewall (Fable FS-5).
+- The gateway and DHCP start only after the access point is enabled. A start that fails or times out is rolled back.
+- A start whose NAT or isolation rules cannot be installed fails instead of reporting success (Fable NET-2).
+- A stop that cannot end hostapd no longer answers `200` with the process left behind: it answers `503 / 1012`, and the client repeats it.
 - Stopping an access point on a disconnected antenna completes its cleanup (Fable WD-5).
 - After a stop, the radio is left down in managed mode.
-- A new antenna is reset before it can be reserved, not after (Fable FS-9).
 - `wpa3` and `wpa2-wpa3` write `wpa_key_mgmt` and `ieee80211w` only once; the mixed mode requires PMF for WPA3 clients only (Fable HAP-10).
 - 5 GHz channels read before the regulatory domain was applied are no longer refused until a restart (Fable BUG-4).
 - 6 GHz channels are no longer listed as 5 GHz channels.
 - Weather-radar channels 120, 124 and 128 are no longer offered: their 10-minute radar check always failed the start (Fable HAP-9).
 - Every `422` message starts with the path of the refused field (`radio.channel: ...`).
 
-**Watchdog and health**
+**Service and host**
 
-- On a loaded host, slow answers of hostapd no longer restart a healthy access point (Fable WD-10).
-- A firewall check that fails (xtables lock held) no longer counts as a missing rule (Fable REV-3).
-- A failed NAT check no longer hides a missing isolation rule or host guard (Fable FS-7).
-- A restore whose cleanup fails shows `restore_failed` and is retried after 15 s, 30 s, 60 s, without a USB reset (Fable REV-10, FS-12).
-- A radar event on a DFS channel is not a fault: the watchdog waits for the radar check, and `channel` shows the new channel (Fable REV-12).
-- A hung hostapd can no longer block its control connection for ever (Fable FS-8).
-- A firewall reload on the host that removed a host guard no longer quarantines the antenna at the next stop (Fable REV-4).
-- An antenna disconnected for good leaves the pool after about 2 minutes and returns if it comes back (Fable WD-5).
-- An antenna that udev never renames is used after 3 scans, with a warning (Fable BUG-5).
-- The health checks look at Wi-Lab's own processes and rules for each access point, hostapd included (Fable BUG-2).
-- `GET /status` reads checks refreshed every 10 s in the background and never waits for a slow check (Fable FS-4).
-
-**Service, host and configuration**
-
-- Other requests, other antennas and the status stay responsive during a slow start or cleanup. An antenna held for more than 5 s answers `503 / 1006` with `Retry-After` (Fable RACE-1).
+- Other requests, other antennas and the status stay responsive during a slow start or cleanup (Fable RACE-1).
 - A host command stuck in the kernel no longer freezes the API: the operation fails and `GET /status` reports it (Fable STAB-1).
-- If a background loop stalls, the service restarts itself through the systemd watchdog, only when no reservation is active (Fable STAB-1).
+- `GET /status` no longer runs host commands at each call: it reads checks refreshed every 10 s.
+- The health checks look at Wi-Lab's own processes and rules: a rule of Docker no longer hides a missing Wi-Lab rule, and a link that is down is no longer reported up (Fable BUG-2).
 - After an unclean shutdown, startup removes Wi-Lab's stale rules, orphan processes and files, without flushing host chains (Fable STAB-4).
-- `systemctl stop` lets Wi-Lab stop its access points in order, in parallel, within the 60 s timeout (Fable STAB-8, FS-13).
-- A clock jump (NTP, a resumed VM) no longer expires or stretches reservations and access points (Fable STAB-5, FS-3).
-- Runtime files of hostapd and dnsmasq are in `/run/wilab`, readable by root only (Fable STAB-2).
-- Wi-Lab radios are kept away from systemd-networkd from discovery on, also after a USB re-enumeration.
+- `systemctl stop` lets Wi-Lab stop its access points in order, within the 60 s timeout (Fable STAB-8, FS-13).
+- A clock jump (NTP, a resumed VM) no longer expires or stretches reservations and access points (Fable STAB-5).
+- Runtime files of hostapd and dnsmasq move from `/tmp` to `/run/wilab`, readable by root only (Fable STAB-2).
+- Wi-Lab radios are kept away from systemd-networkd from discovery on, also after a USB re-enumeration; 3.0.0 released a radio only at each start.
 - With `upstream_interface: auto`, Wi-Lab follows the default route when it moves, without a restart (Fable STAB-6).
-- `iptables` calls wait up to 5 s for the xtables lock (Fable NET-1).
+- `iptables` calls wait up to 5 s for the xtables lock instead of failing at once (Fable NET-1).
 - The API listens on the configured port instead of always 8080.
-- A wrong `config.yaml` (YAML error, empty `auth_token`, bad `country_code`, `dns_server` or ports) stops the service with a clear message and exit code `78` (Fable BUG-3, FS-6, FS-16).
+- A wrong `config.yaml` (YAML error, empty `auth_token`, bad `country_code`, `dns_server` or ports) stops the service with a clear message (Fable BUG-3, FS-6).
 - An unexpected server error answers `500` without closing the connection.
-- The journal: normal outcomes are no longer errors, and the last 40 lines of `hostapd -d` are written when a start fails, without passwords (Fable NET-5, HAP-8).
-- The installer's API test checks `GET /api/v2/status` and fails the installation if the API does not answer.
+- Normal outcomes are no longer written as errors in the journal (Fable NET-5).
+- The installer's API test checks `GET /api/v2/status`; it called an endpoint that did not exist.
 - `uninstall.sh` removes what a stopped service leaves; `config.yaml` is kept.
 
 **Internet, DHCP and QoS**
 
 - Disabling Internet also resets the connections already open.
-- An Internet change that fails half-way no longer leaves a state different from the reported one (Fable FS-1, FS-2).
-- Internet requests answer `500`, not `404`, for an internal error (Fable REV-11).
 - The DHCP leases of an access point are deleted when it ends (Fable NET-7).
-- `next_available_in` of a `409 / 1005` is rounded up like `GET /status` (Fable REV-11).
 - Active QoS profiles stop when their access point is released or expires.
-- A wrong custom QoS profile is skipped with a warning instead of stopping the service (Fable BUG-9).
-- Inline QoS with conflicting values answers `422` instead of applying only one (Fable NET-11).
-- A QoS step with only `advanced` is no longer removed right after being applied.
 
 **Web UI**
 
-- Create: a cancelled start is no longer "started successfully", a transient error no longer ends the start, and every `404` reason is a sentence (Fable REV-13).
-- A reload keeps the saved reservations unless the server answers `404`; Stop is enabled wherever the server accepts it (Fable REV-14).
+- A reload keeps the saved reservations unless the server answers `404` (Fable REV-14).
 - A connection error no longer suggests a CORS problem (Fable REV-17).
 
 ### 🔧 Maintenance
@@ -193,7 +167,8 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 - Dead code removed, `flush_all_rules` included, which would have emptied the whole NAT table of the host (Fable ARCH-9, BUG-6, REV-17).
 - `wilab/wifi` is a regular Python package (Fable ARCH-12).
 - One `pyproject.toml` configures pytest, ruff and mypy; `make lint` and `make type-check` are clean. `update_version.sh` moves to `scripts/` (Fable ARCH-11).
-- QoS catalogue (experimental) rewritten with realistic values. Same ids.
+- QoS catalogue rewritten with realistic values. Same ids.
+- QoS is marked experimental in Swagger and in `docs/`: it will change in a future version. Do not use it in a stable test setup.
 - Documented the safe recovery of a blocked USB antenna.
 
 ### 🔄 CI/CD
@@ -222,7 +197,9 @@ these documents:
 | Swagger (`/docs` on the server) | The reference of every operation, with schemas, examples and error tables. A client can be generated from `/openapi.json`. |
 | [docs/error-codes.md](docs/error-codes.md) | Every error code and the client action. |
 
-**Not stable in 4.0:** `radio.tx_power_level` (no effect on the MT7921U) and the QoS profiles (experimental). The rest of the API is frozen for the series 4.
+**Not stable in 4.0:** `radio.tx_power_level` (no effect on the MT7921U). The rest of the API is frozen for the series 4, except QoS.
+
+**QoS is experimental.** All of QoS (the API, the profiles and the behavior) will change in a future version. Do not use it in a stable test setup.
 
 ---
 

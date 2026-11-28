@@ -48,7 +48,8 @@ them.
   2026-11-28). `radio.tx_power.reported_dbm` comes from a driver value that is always 3 dBm on
   that chipset: it is not a measurement. Send `4`. No operation changes the power of an access
   point that runs.
-- **QoS profiles** ([QoS](qos.md)) are experimental and not tested.
+- **QoS profiles** ([QoS](qos.md)) are experimental and not tested. All of QoS will change in a
+  future version. Do not use it in a stable test setup.
 
 ## 1. Reservation
 

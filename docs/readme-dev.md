@@ -395,7 +395,8 @@ Do these checks. All must be clean. No CI does them for you: CI (`.github/workfl
 3. `make type-check`.
 4. Make sure that the change has tests.
 5. Make sure that the documents agree with the change.
-6. Add one short line for each fix to the open version of `CHANGELOG.md`.
+6. Add one short line to the open version of `CHANGELOG.md` for each fix of a defect that the
+   last released version has. A defect made during development gets no line.
 
 To change the version, use `scripts/update_version.sh`. The file `VERSION` is the only source of
 the version.

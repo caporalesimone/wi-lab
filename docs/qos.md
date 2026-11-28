@@ -1,7 +1,8 @@
 # QoS profiles
 
-> **WARNING: QoS is experimental in 4.0 and is not stable.** It is not tested. Its API and its
-> behaviour can change in each release. Do not write API client logic that depends on it.
+> **WARNING: QoS is experimental.** All of QoS will change in a future version: its API and its
+> behavior. It is not tested. Do not use it in a stable test setup, and do not write API client
+> logic that depends on it.
 
 QoS simulates the conditions of a real network on the access point of one reservation. You can
 start a **profile** from the catalogue, or you can send **inline QoS parameters** that stay

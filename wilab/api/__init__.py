@@ -70,7 +70,9 @@ Each operation below gives its answers and the client action for each answer.
 - **Answers without data** are `{"detail": "a sentence"}`. Do not parse the sentence.
 - **Stability:** the API of 4.0 is stable, with two exceptions that can change in any
   release. `radio.tx_power_level` and `radio.tx_power`: the MT7921U ignores the level in AP
-  mode and `reported_dbm` is not a measurement. The **QoS Profiles** group: experimental.
+  mode and `reported_dbm` is not a measurement.
+- **QoS is experimental.** All of the **QoS Profiles** group will change in a future version:
+  its API and its behavior. Do not use it in a stable test setup or in API client logic.
 
 ## Errors
 
@@ -168,7 +170,8 @@ OPENAPI_TAGS = [
         "that fails (`runtime_state`), and `restarts` counts its repairs."
     )},
     {"name": "QoS Profiles", "description": (
-        "**Experimental, not stable:** not tested, can change in any release. Traffic shaping "
+        "**Experimental:** QoS will change in a future version, its API and its behavior. Do not "
+        "use it in a stable test setup or in API client logic. It is not tested. Traffic shaping "
         "(bandwidth, delay, loss) on the access point of a reservation, as a sequence of steps. "
         "A profile is lost when the watchdog restarts the access point."
     )},

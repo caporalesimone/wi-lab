@@ -69,8 +69,10 @@ The rules that matter most:
 
 ## Changelog and commits
 
-- Each fix adds one short line to the open version of `CHANGELOG.md`, in the same commit,
-  with its Fable ID in parentheses. Keep each line short and clear. Do not write the details of
+- The open version of `CHANGELOG.md` shows the differences from the last released version
+  only. Each fix of a defect that the released version has adds one short line, in the same
+  commit, with its Fable ID in parentheses. A defect made and corrected during development
+  gets no line. Keep each line short and clear. Do not write the details of
   an API change there: they go in Swagger and in `docs/ap-creation-procedure.md`.
 - Use `scripts/update_version.sh` to change the version.
 - Never commit `copilot.md`, `config.yaml`, tokens or passwords. Never print a token or a

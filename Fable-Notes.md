@@ -50,9 +50,9 @@ Si lavora nell'ordine del capitolo 2: prima la chiusura della 4.0.0, poi un rila
 
 - **CHANGELOG** (regole adottate il 2026-11-27, ARCH-11 E): sezioni nell'ordine Breaking Changes,
   Features, Bug Fixes, Maintenance, CI/CD, Tests, poi il rimando alla documentazione delle API; frasi brevi
-  scritte per chi usa o installa Wi-Lab; test elencati solo se dicono qualcosa di utile; ogni
-  correzione aggiunge una riga nella sezione della versione aperta nello stesso commit, con l'ID tra
-  parentesi; i dettagli delle API non vanno nel CHANGELOG ma in Swagger e in `docs/` (decisione del 2026-11-28); la data si aggiorna
+  scritte per chi usa o installa Wi-Lab; test elencati solo se dicono qualcosa di utile; il CHANGELOG
+  mostra solo le differenze dall'ultima versione rilasciata: una riga, con l'ID tra parentesi, per ogni
+  baco che quella versione aveva, nessuna per i difetti nati e corretti durante lo sviluppo; i dettagli delle API non vanno nel CHANGELOG ma in Swagger e in `docs/` (decisione del 2026-11-28); la data si aggiorna
   quando si modifica una versione già datata. Prima del rilascio aggiornare la tabella Statistics.
 - **Serie 4 congelata (dalla 4.0.0):** una correzione non cambia endpoint, campi, codici, stati,
   validazione né requisiti di installazione. Se li cambia, va nella 5.0.0 (paragrafo 2.7). Unica
@@ -475,7 +475,8 @@ delle API per il rilascio. Nessun bug critico o alto.
 ### 6.1 Corretti nella 4.0.0
 
 FS-1 … FS-16 (tranne FS-15, che è del QoS) e i punti sui testi delle API e sul codice `1001` di FS-22
-sono corretti: una riga ciascuno nel CHANGELOG della 4.0.0. Nessuna correzione è stata ancora provata
+sono corretti. Dal 2026-11-28 il CHANGELOG elenca solo i bachi che la 3.0.0 aveva: le correzioni di
+difetti nati durante lo sviluppo della 4.0.0 non hanno una riga (restano nella storia dei commit). Nessuna correzione è stata ancora provata
 sulla macchina: le prove sono nel paragrafo 4.2.
 
 ### 6.2 Aperti

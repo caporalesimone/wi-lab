@@ -38,6 +38,12 @@ from .recovery_responses import (
 # ---------------------------------------------------------------------------
 
 
+# Shown first in the description of each QoS operation (Swagger).
+QOS_EXPERIMENTAL_NOTE = (
+    "**Experimental.** QoS will change in a future version: its API and its behavior. "
+    "Do not use it in a stable test setup or in API client logic.\n\n"
+)
+
 catalogue_router = APIRouter(prefix="/qos", tags=["QoS Profiles"])
 
 
@@ -47,8 +53,10 @@ catalogue_router = APIRouter(prefix="/qos", tags=["QoS Profiles"])
     summary="List the QoS profiles of the catalogue",
     operation_id="list_qos_profiles",
     description=(
-        "The built-in QoS profiles and the profiles added on the server. Use the `id` of a profile as "
-        "`profile_id` in `POST /reservations/{reservation_id}/qos/profile`. No reservation is necessary."
+        QOS_EXPERIMENTAL_NOTE
+        + "The built-in QoS profiles and the profiles added on the server. Use the `id` of a profile as "
+        "`profile_id` in `POST /reservations/{reservation_id}/qos/profile`. "
+        "No reservation is necessary."
     ),
     responses={
         200: {"description": "The catalogue"},
@@ -147,7 +155,8 @@ def _build_profile_state(interface: str, pm: QosProfileManager) -> QosProfileSta
     summary="Start a QoS profile on the access point",
     operation_id="start_qos_profile",
     description=(
-        "Start a QoS profile from the catalogue **or** provide inline QoS parameters.\n\n"
+        QOS_EXPERIMENTAL_NOTE
+        + "Start a QoS profile from the catalogue **or** provide inline QoS parameters.\n\n"
         "**Option 1 — catalogue profile:**\n"
         '```json\n{ "profile_id": "4g_urban_moving" }\n```\n\n'
         "**Option 2 — inline QoS (auto-generates a `once-hold-last` profile):**\n"
@@ -208,7 +217,8 @@ def start_profile(
     summary="Read the QoS profile state",
     operation_id="get_qos_profile",
     description=(
-        "The profile that runs on the access point of the reservation, with the progress of its steps. "
+        QOS_EXPERIMENTAL_NOTE
+        + "The profile that runs on the access point of the reservation, with the progress of its steps. "
         "`active: false` when no profile runs."
     ),
 )
@@ -257,7 +267,10 @@ def get_profile_state(
     response_model=Message,
     summary="Stop the QoS profile",
     operation_id="stop_qos_profile",
-    description="Stop the profile that runs and remove all traffic shaping from the access point.",
+    description=(
+        QOS_EXPERIMENTAL_NOTE
+        + "Stop the profile that runs and remove all traffic shaping from the access point."
+    ),
 )
 def stop_profile(
     reservation_mgr: ReservationManagerDep,
