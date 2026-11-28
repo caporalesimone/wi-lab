@@ -42,6 +42,13 @@ How QoS works today:
   quality) was torn down right after being applied, because
   `_InterfaceQosState.active` ignored `advanced`. The outage steps depend on it.
 - `docs/qos.md`: catalogue table and a note that values are per direction.
+- 2026-11-28: `GET /api/v2/qos/profiles` needs the Bearer token, like every other operation.
+  The OpenAPI texts of the QoS operations list `1010`, `1011`, `1007` and `1012` with examples,
+  and an unknown `profile_id` as `422` (point 23, except `200` instead of `201`).
+- 2026-11-28: `docs/qos.md` rewritten in ASD-STE100. It now lists `409 / 1012` (point 32), the
+  units and limits of the fields (point 35), that jitter needs a delay (point 7), and the limits
+  of 4.1: success before the first step, a silent end after a failed step, a profile lost at a
+  watchdog restart.
 
 The catalogue is still limited by the engine; the tasks under "Catalogue v2"
 below lift those limits.
@@ -166,6 +173,105 @@ below lift those limits.
 35. The units are not stated (`kbit` = 1000 bit/s), nor the limits of the
     fields (`delay_ms` up to 5000, `corruption_percent` up to 5).
 36. "Custom profile files" asks to write in the package directory (point 28).
+
+## Current Defects (4.1)
+
+These defects are in the 4.1 code. They were in `Fable-Notes.md` until 2026-11-28 (IDs NET-12,
+NET-13, RACE-3, WD-8, FS-15). QoS is not in the scope of 4.x, and a full refactor of QoS is
+planned: thus nobody corrects them in the current code. The refactor must remove each cause.
+The last column is the guarantee that the new design must give, and the test that proves it.
+
+| ID | Severity | Defect | The refactor must guarantee |
+|---|---|---|---|
+| [WD-8](#wd-8) | Medium | A watchdog AP restart removes the profile (same as point 29). | The running profile, also an inline one, is applied again after a restore. |
+| [FS-15](#fs-15) | Medium | A start answers `200 active: true` before the first step is applied (part of point 19). | A start answers success only after the first step is applied. |
+| [NET-13](#net-13) | Low | The stop of a profile can make the stop of the access point fail. | The stop of the access point never depends on the QoS thread. |
+| [NET-12](#net-12) | Low | A race at the end of a `once` profile can remove the rules of the next profile. | The end of a profile and the start of a new one cannot interleave. |
+| [RACE-3](#race-3) | Low | The state of `QosManager` has no lock (same cause as point 25). | All `tc` changes on one interface are serialized. |
+| — | Low | netem has no `limit` (point 6). | The netem queue is sized from the delay and the rate. |
+| — | Low | `jitter_ms` with `delay_ms: 0` is ignored (point 7). | The API refuses it (`422`). |
+
+Machine tests that were planned for these defects (from `Fable-Notes.md`, chapter 4):
+
+- Access point with a running profile, then `kill -9` of hostapd: `restoring_ap`, then the
+  access point runs with the profile active again (WD-8).
+- `kill -9` of the service with access points and QoS active: after the restart, no `tc` rule,
+  IFB device or file of Wi-Lab stays (part of H-06).
+
+<a id="wd-8"></a>
+### WD-8 - A restored access point loses its QoS profile
+
+**Files:** `wilab/wifi/watchdog.py` (`_restore_ap`), `wilab/wifi/manager.py` (`_stop_network`)
+
+**Problem.** A restore is a stop and a start. The stop clears QoS; the start does not apply it
+again. A client that runs a "4G urban" profile for a long test gets a perfect link after a
+restore, and the profile state says "not active". The loss of the captive portal sign-ins is
+documented; the loss of QoS is documented only in `docs/qos.md`.
+
+**How to reproduce.** Unit test: an access point with a running profile, simulate the death of
+hostapd, let the watchdog restore it. `qos_profile_manager.is_active(interface)` is `False`.
+
+**Note for the refactor.** Keep the full `QosProfile` object of the running profile, not only its
+ID: the inline profiles (`<id>:generated_static`) are not in the catalogue. Document whether
+the profile starts again from its first step.
+
+<a id="fs-15"></a>
+### FS-15 - The start answers `200 active: true` before it applies anything
+
+**Files:** `wilab/network/qos_profile.py`, `wilab/api/routes/qos_profile.py`
+
+**Problem.** `start_profile` only starts the thread. If the first `tc` command fails (module
+`sch_netem` or `ifb` missing, interface gone, timeout), the thread logs an `ERROR`, sets
+`active = False` and clears the rules. The client already has the `200` and sees the failure only
+with a later `GET`. For an inline profile, the first step is the full profile. A failed later
+step also ends the profile and removes the shaping, with no message to the client.
+
+**Note for the refactor.** Apply step 0 synchronously in the request, and answer an error if it
+fails. Report a failed later step in the state (point 19).
+
+<a id="net-13"></a>
+### NET-13 - The stop of the profile can make the stop of the access point fail
+
+**Files:** `wilab/network/qos_profile.py` (`stop_profile`), `wilab/wifi/manager.py` (`_stop_network`)
+
+**Problem.** `stop_profile` waits 5 s for the thread. A thread that is in a slow `tc` command
+(a step runs several commands) makes it raise `RuntimeError`, and `_stop_network` reports a failed
+stop. The next attempt succeeds, but through the `503 / 1012` path.
+
+**How to reproduce.** Unit test: a fake `execute_tc` that sleeps 6 s; start a profile, then call
+`stop_network` at once.
+
+**Note for the refactor.** `clear_qos` removes the rules in all cases: the stop of the access point
+must not wait for the thread. The thread must check its stop event after each step, so that it
+never applies a step after the cleanup.
+
+<a id="net-12"></a>
+### NET-12 - Race at the end of a `once` profile
+
+**Files:** `wilab/network/qos_profile.py` (`_run_profile`, the `finally` block)
+
+**Problem.** When a `once` profile ends, the thread first sets itself not active, and **then**
+clears the rules. A new profile that starts in that window is accepted (the old one is not
+active) and the old thread can remove its rules: the state says "profile active" and `tc` is
+empty.
+
+**How to reproduce.** Unit test: a fake `clear_qos` that waits on an `Event`; let a `once` profile
+end, start another one while `clear_qos` waits, then release it.
+
+**Note for the refactor.** Clear first, then set not active, under the same lock that the start
+takes.
+
+<a id="race-3"></a>
+### RACE-3 - The state of `QosManager` has no lock
+
+**Files:** `wilab/network/qos.py`
+
+**Problem.** The profile thread and the stop path both write `_state`. `stop_profile` waits for
+the thread before the cleanup, which covers the usual case; NET-12 and NET-13 are the two gaps.
+The profile thread also runs `tc` without the antenna lock (point 25).
+
+**Note for the refactor.** One lock for each interface, taken by every operation that changes the
+`tc` rules of that interface.
 
 ## Implementation Tasks
 
