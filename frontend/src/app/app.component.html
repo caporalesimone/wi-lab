@@ -3,6 +3,9 @@
     <mat-icon>wifi</mat-icon>
     <span class="toolbar-title">{{ title }}</span>
     <span class="toolbar-spacer"></span>
+    <span *ngIf="uptimeText" class="toolbar-uptime" [matTooltip]="'Server started ' + startedAtText">
+      <mat-icon>schedule</mat-icon> Up {{ uptimeText }}
+    </span>
     <a mat-icon-button href="/docs" target="_blank" matTooltip="Swagger UI — Interactive API docs">
       <mat-icon>description</mat-icon>
     </a>

@@ -2,7 +2,7 @@
 
 import logging
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Path
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ...api.auth import maintenance_router as protected_router
@@ -122,6 +122,7 @@ def _display_name_for(device_id: str, devices: DeviceRegistry) -> str:
     },
 )
 def create_reservation(
+    request: Request,
     devices: DevicesDep,
     req: ReservationCreateRequest = Body(..., openapi_examples={
         "timed": {"summary": "Reserve for two minutes", "value": {"duration_seconds": 120}},
@@ -140,7 +141,8 @@ def create_reservation(
     Without `interface`, the server setting `antenna_selection` chooses the antenna.
 
     The limits of `duration_seconds` are `reservation_policy` of `GET /antennas`.
-    A quarantined antenna is never given.
+    A quarantined antenna is never given. The server keeps the IP address of the API
+    client that sends this request: `GET /antennas` shows it as `reservation.api_client_ip`.
 
     | Answer | Meaning | Client action |
     |---|---|---|
@@ -176,7 +178,7 @@ def create_reservation(
             )
 
     try:
-        r = mgr.create(duration, req.interface)
+        r = mgr.create(duration, req.interface, request.client.host if request.client else None)
     except UnknownDeviceError as exc:
         raise HTTPException(
             status_code=422, detail=f"interface: {exc} is not a managed antenna (see antennas[] of GET /antennas)",

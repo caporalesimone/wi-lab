@@ -23,7 +23,7 @@ from ...api.dependencies import (
 )
 from ...config import AppConfig
 from ...devices import Device, DeviceRegistry
-from ...models import ReservationInfo, RuntimeState
+from ...models import AntennaReservationInfo, RuntimeState
 from ...network.commands import CommandError
 from ...reservation import ReservationManager
 from ...timestamps import format_utc_timestamp
@@ -37,8 +37,12 @@ router = APIRouter(prefix="/antennas", tags=["Antennas"])
 class AntennaState(BaseModel):
     interface: str = Field(..., description="Linux interface name; identifies the antenna in this API")
     display_name: str
-    reservation: ReservationInfo | None = Field(..., description="null when the antenna is not reserved")
+    reservation: AntennaReservationInfo | None = Field(..., description="null when the antenna is not reserved")
     access_point_active: bool
+    reserved_seconds: int = Field(..., description=(
+        "Real time that reservations held the antenna since the service started: the current reservation "
+        "until now, the others until they ended. The requested duration does not count"
+    ))
     recovery_state: Literal["recovering", "unavailable"] | None = Field(
         None, description="Present only while the antenna is quarantined",
     )
@@ -71,9 +75,9 @@ _LIST_EXAMPLES = {
             "reservation_policy": _POLICY_EXAMPLE,
             "antennas": [
                 {"interface": "wlx7419f8176286", "display_name": "antenna-1", "reservation": None,
-                 "access_point_active": False},
+                 "access_point_active": False, "reserved_seconds": 0},
                 {"interface": "wlx7419f817651c", "display_name": "antenna-2", "reservation": None,
-                 "access_point_active": False},
+                 "access_point_active": False, "reserved_seconds": 0},
             ],
         },
     },
@@ -84,9 +88,9 @@ _LIST_EXAMPLES = {
             "reservation_policy": _POLICY_EXAMPLE,
             "antennas": [
                 {"interface": "wlx7419f8176286", "display_name": "antenna-1",
-                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 540}, "access_point_active": True},
+                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 540, "api_client_ip": "192.168.10.100"}, "access_point_active": True, "reserved_seconds": 5400},
                 {"interface": "wlx7419f817651c", "display_name": "antenna-2", "reservation": None,
-                 "access_point_active": False},
+                 "access_point_active": False, "reserved_seconds": 0},
             ],
         },
     },
@@ -97,10 +101,10 @@ _LIST_EXAMPLES = {
             "reservation_policy": _POLICY_EXAMPLE,
             "antennas": [
                 {"interface": "wlx7419f8176286", "display_name": "antenna-1", "reservation": None,
-                 "access_point_active": False, "recovery_state": "unavailable"},
+                 "access_point_active": False, "reserved_seconds": 0, "recovery_state": "unavailable"},
                 {"interface": "wlx7419f817651c", "display_name": "antenna-2",
-                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 54},
-                 "access_point_active": False, "runtime_state": "restoring_ap"},
+                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 54, "api_client_ip": "192.168.10.100"},
+                 "access_point_active": False, "reserved_seconds": 0, "runtime_state": "restoring_ap"},
             ],
         },
     },
@@ -171,8 +175,12 @@ class AntennaDetails(BaseModel):
     interface: str = Field(description="Linux interface name; identifies the antenna in this API")
     display_name: str = Field(description="Name from `antennas` in the configuration, else the interface")
     device: DeviceDetails | None = Field(description="Where the antenna is attached; null if sysfs does not show it")
-    reservation: ReservationInfo | None = Field(description="null when the antenna is not reserved")
+    reservation: AntennaReservationInfo | None = Field(description="null when the antenna is not reserved")
     access_point_active: bool
+    reserved_seconds: int = Field(..., description=(
+        "Real time that reservations held the antenna since the service started: the current reservation "
+        "until now, the others until they ended. The requested duration does not count"
+    ))
     recovery_state: Literal["recovering", "unavailable"] | None = Field(
         None, description="Present only while the antenna is quarantined",
     )
@@ -198,8 +206,8 @@ _DETAILS_EXAMPLES = {
             "interface": "wlx7419f8176286",
             "display_name": "antenna-1",
             "device": {"bus": "usb", "address": "2-1", "driver": "mt7921u"},
-            "reservation": {"expires_at": "2026-11-27T19:11:57Z", "expires_in": 3298},
-            "access_point_active": True,
+            "reservation": {"expires_at": "2026-11-27T19:11:57Z", "expires_in": 3298, "api_client_ip": "192.168.10.100"},
+            "access_point_active": True, "reserved_seconds": 5400,
             "health": {
                 "ap_restores": {"used": 1, "limit": 5, "window_minutes": 60, "frees_at": "2026-11-27T18:42:10Z"},
                 "dhcp_restarts": {"used": 0, "limit": 3, "window_minutes": 60, "frees_at": None},
@@ -215,7 +223,7 @@ _DETAILS_EXAMPLES = {
             "display_name": "antenna-2",
             "device": {"bus": "usb", "address": "2-2", "driver": "mt7921u"},
             "reservation": None,
-            "access_point_active": False,
+            "access_point_active": False, "reserved_seconds": 0,
             "recovery_state": "unavailable",
             "health": {
                 "ap_restores": {"used": 5, "limit": 5, "window_minutes": 60, "frees_at": "2026-11-27T18:55:02Z"},
@@ -290,7 +298,8 @@ def list_antennas(
     get an antenna: another client may take the last free one in between.
 
     Each entry of `antennas` has `reservation` (`null` when free; both fields
-    `null` for an unlimited one) and `access_point_active`. Two fields appear only
+    `null` for an unlimited one), `access_point_active` and `reserved_seconds`
+    (the real time that reservations held it since the service started). Two fields appear only
     when they apply:
 
     - `recovery_state`: `recovering` (USB reset and probe running) or
@@ -373,6 +382,7 @@ def get_antenna(
     entry = _known(devices, interface)
     state, _ = antenna_state(
         manager, entry, reservation_mgr.snapshot(), reservation_mgr.recovery_snapshot(), manager.active.copy(),
+        reservation_mgr.reserved_seconds(),
     )
     device = detect_device(interface)
     return AntennaDetails(

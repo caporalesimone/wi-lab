@@ -539,6 +539,8 @@ antenna, the same `free_antennas`, and `reservation_policy`:
 GET /api/v2/status
 {
   "version": "4.0.0",
+  "started_at": "2026-11-19T08:00:00Z",
+  "uptime_seconds": 50400,
   "service": {
     "health": "degraded",
     "free_antennas": 0,
@@ -559,10 +561,11 @@ GET /api/v2/antennas
   "reservation_policy": {"min_seconds": 60, "max_seconds": 86400, "allow_unlimited": false},
   "antennas": [
     {"interface": "wlx7419f8176286", "display_name": "antenna-1", "reservation": null,
-     "access_point_active": false, "recovery_state": "unavailable"},
+     "access_point_active": false, "reserved_seconds": 0, "recovery_state": "unavailable"},
     {"interface": "wlx7419f817651c", "display_name": "antenna-2",
-     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 540},
-     "access_point_active": true}
+     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 540,
+                     "api_client_ip": "192.168.10.100"},
+     "access_point_active": true, "reserved_seconds": 5400}
   ]
 }
 ```
@@ -576,8 +579,15 @@ problem can take 10 s to show. `checks` of `GET /api/v2/status` has the detail o
 check). It is for operators and monitoring views. An API client needs only `service`.
 
 - Each antenna has `reservation`. It is `null` when no reservation holds the antenna. If not, it
-  is `{expires_at, expires_in}`, with the two values `null` for an unlimited reservation.
+  is `{expires_at, expires_in, api_client_ip}`. `expires_at` and `expires_in` are `null` for an
+  unlimited reservation. `api_client_ip` is the IP address of the API client that made the
+  reservation, as the server saw it. Behind a proxy, it is the address of the proxy.
 - Each antenna has `access_point_active`: an access point runs on it.
+- Each antenna has `reserved_seconds`: the real time that reservations held it since the service
+  started. The current reservation counts until now, the others until they ended. The requested
+  duration does not count: a reservation of one hour released after 10 minutes adds 600 s.
+- `GET /api/v2/status` has `started_at` and `uptime_seconds`: when the service started, and the
+  seconds since then. A restart of the service sets both, and `reserved_seconds`, to zero.
 - A quarantined antenna has `recovery_state`: `recovering` (Wi-Lab resets it and examines it) or
   `unavailable` (no USB reset runs; Wi-Lab examines it again after 30 s, then at longer
   intervals, to a maximum of 15 minutes).

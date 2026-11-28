@@ -446,6 +446,15 @@ class ReservationInfo(BaseModel):
     expires_in: int | None = Field(None, description="Seconds until the reservation, and the access point, end")
 
 
+class AntennaReservationInfo(ReservationInfo):
+    """The reservation of an antenna in `GET /antennas`: also who made it."""
+    api_client_ip: str | None = Field(
+        None, description="IP address of the API client that made the reservation, as the server saw it "
+        "(a proxy shows its own address); null if not known",
+        json_schema_extra={"examples": ["192.168.10.100"]},
+    )
+
+
 class RestartsInfo(BaseModel):
     """Watchdog repairs over the whole reservation; the counters never decrease."""
 

@@ -519,12 +519,15 @@
     "reservation": {
      "anyOf": [
       {
-       "$ref": "#/components/schemas/ReservationInfo"
+       "$ref": "#/components/schemas/AntennaReservationInfo"
       },
       {
        "type": "null"
       }
      ]
+    },
+    "reserved_seconds": {
+     "type": "integer"
     },
     "runtime_state": {
      "anyOf": [
@@ -552,7 +555,8 @@
     "display_name",
     "health",
     "interface",
-    "reservation"
+    "reservation",
+    "reserved_seconds"
    ],
    "type": "object"
   },
@@ -607,6 +611,42 @@
    ],
    "type": "object"
   },
+  "AntennaReservationInfo": {
+   "properties": {
+    "api_client_ip": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "expires_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "format": "date-time"
+    },
+    "expires_in": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "type": "object"
+  },
   "AntennaState": {
    "properties": {
     "access_point_active": {
@@ -635,12 +675,15 @@
     "reservation": {
      "anyOf": [
       {
-       "$ref": "#/components/schemas/ReservationInfo"
+       "$ref": "#/components/schemas/AntennaReservationInfo"
       },
       {
        "type": "null"
       }
      ]
+    },
+    "reserved_seconds": {
+     "type": "integer"
     },
     "runtime_state": {
      "anyOf": [
@@ -666,7 +709,8 @@
     "access_point_active",
     "display_name",
     "interface",
-    "reservation"
+    "reservation",
+    "reserved_seconds"
    ],
    "type": "object"
   },
@@ -2035,6 +2079,12 @@
     "service": {
      "$ref": "#/components/schemas/ServiceState"
     },
+    "started_at": {
+     "type": "string"
+    },
+    "uptime_seconds": {
+     "type": "integer"
+    },
     "version": {
      "type": "string"
     }
@@ -2044,6 +2094,8 @@
     "checked_at",
     "checks",
     "service",
+    "started_at",
+    "uptime_seconds",
     "version"
    ],
    "type": "object"

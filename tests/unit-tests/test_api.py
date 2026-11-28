@@ -81,7 +81,7 @@ class TestStatusEndpoint:
         data = resp.json()
         total = len(client.get('/api/v2/antennas', headers={'Authorization': valid_token}).json()['antennas'])
         assert data['service'] == {'health': 'good', 'free_antennas': total, 'degraded_reasons': [], 'restart_required': None}
-        assert list(data) == ['version', 'service', 'checked_at', 'check_interval_seconds', 'checks']
+        assert list(data) == ['version', 'started_at', 'uptime_seconds', 'service', 'checked_at', 'check_interval_seconds', 'checks']
 
     def test_free_antennas_counts_what_a_reserve_would_get(self, client, valid_token, context):
         """A reserved antenna, even without a network, and a quarantined one are not free."""
@@ -1162,7 +1162,7 @@ class TestUnlimitedReservationAPI:
         assert resp.status_code == 200
         data = resp.json()
         reserved_net = [n for n in data['antennas'] if n['reservation'] is not None]
-        assert reserved_net[0]['reservation'] == {'expires_at': None, 'expires_in': None}
+        assert reserved_net[0]['reservation'] == {'expires_at': None, 'expires_in': None, 'api_client_ip': 'testclient'}
 
 
 def test_unexpected_error_is_answered_without_dropping_the_connection(caplog):
@@ -1285,3 +1285,29 @@ def test_tx_power_endpoints_are_removed(client, valid_token):
     resp = client.post('/api/v2/access-point/deadbeef/tx-power', headers={'Authorization': valid_token},
                        json={'tx_power_level': 2})
     assert resp.status_code in (404, 405)
+
+
+class TestApiClientIp:
+    """The IP address of the API client that reserved an antenna is in GET /antennas."""
+
+    def test_antennas_show_the_ip_of_the_api_client(self, client, valid_token, reservation_id):
+        antennas = client.get('/api/v2/antennas', headers={'Authorization': valid_token}).json()['antennas']
+        reserved = [a for a in antennas if a['reservation'] is not None]
+        assert [a['reservation']['api_client_ip'] for a in reserved] == ['testclient']
+        one = client.get(f"/api/v2/antennas/{reserved[0]['interface']}", headers={'Authorization': valid_token})
+        assert one.json()['reservation']['api_client_ip'] == 'testclient'
+
+    def test_the_access_point_answer_does_not_change(self, client, valid_token, reservation_id):
+        """Only the antenna objects have the IP: the reservation of the access point answer stays as it was."""
+        from wilab.models import ReservationInfo
+
+        assert 'api_client_ip' not in ReservationInfo.model_fields
+        resp = client.get(f'/api/v2/reservations/{reservation_id}', headers={'Authorization': valid_token})
+        assert 'api_client_ip' not in resp.json()
+
+    def test_the_reservation_keeps_the_ip(self):
+        from conftest import registry_of
+
+        mgr = ReservationManager(registry_of('wlan0'))
+        assert mgr.create(60, api_client_ip='10.0.0.7').api_client_ip == '10.0.0.7'
+        assert ReservationManager(registry_of('wlan0')).create(60).api_client_ip is None

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from ... import health as health_module
-from ... import heartbeat
+from ... import heartbeat, uptime
 from ...api.auth import require_token
 from ...api.dependencies import get_manager, get_reservation_manager
 from ...devices import Device
@@ -76,6 +76,8 @@ class ServiceState(BaseModel):
 
 class SystemStatus(BaseModel):
     version: str
+    started_at: str = Field(..., description="When the service started (UTC, RFC 3339)")
+    uptime_seconds: int = Field(..., description="Seconds since the service started")
     service: ServiceState
     checked_at: str | None = Field(..., description=(
         "Last run of the background checks that run host commands (UTC, RFC 3339); null before the first"
@@ -104,6 +106,7 @@ class SystemStatus(BaseModel):
                     "summary": "good - both antennas free",
                     "value": {
                         "version": "4.0.0",
+                        "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "good", "free_antennas": 2, "degraded_reasons": [], "restart_required": None},
                         **_CHECKS_FIELDS_EXAMPLE,
                     },
@@ -112,6 +115,7 @@ class SystemStatus(BaseModel):
                     "summary": "good - one antenna reserved with an access point, one free",
                     "value": {
                         "version": "4.0.0",
+                        "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "good", "free_antennas": 1, "degraded_reasons": [], "restart_required": None},
                         **_CHECKS_FIELDS_EXAMPLE,
                     },
@@ -120,6 +124,7 @@ class SystemStatus(BaseModel):
                     "summary": "degraded - one antenna quarantined, an access point in repair",
                     "value": {
                         "version": "4.0.0",
+                        "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "degraded", "free_antennas": 0, "degraded_reasons": [
                             {"code": "antenna_quarantined", "interface": "wlan0",
                              "message": "Antenna quarantined (unavailable)"},
@@ -207,6 +212,8 @@ def system_status(
     view = assess(manager, reservation_mgr)
     return {
         "version": __version__,
+        "started_at": format_utc_timestamp(int(uptime.started_at())),
+        "uptime_seconds": uptime.uptime_seconds(),
         "service": view["service"],
         "checked_at": view["checked_at"],
         "check_interval_seconds": int(health_module.CHECK_INTERVAL),
@@ -234,7 +241,7 @@ def _reason(code: str, interface: str | None = None, **values: Any) -> dict[str,
 
 def antenna_state(
     manager: NetworkManager, n: Device, reservations: dict[str, Any], recovery: dict[str, bool],
-    active: Any,
+    active: Any, reserved_seconds: dict[str, int],
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """One antenna's entry of `antennas[]` (also `GET /antennas/{interface}`) and its degraded reasons.
 
@@ -248,8 +255,10 @@ def antenna_state(
     entry["reservation"] = None if reservation is None else {
         "expires_at": format_utc_timestamp(reservation.expires_at),
         "expires_in": reservation.expires_in,
+        "api_client_ip": reservation.api_client_ip,
     }
     entry["access_point_active"] = n.device_id in active
+    entry["reserved_seconds"] = reserved_seconds.get(n.device_id, 0)
     if reservation is not None and (runtime_state := manager.watchdog.state(reservation)):
         entry["runtime_state"] = runtime_state
         reasons.append(_reason("access_point_being_repaired", n.interface, state=runtime_state))
@@ -289,8 +298,9 @@ def assess(manager: NetworkManager, reservation_mgr: ReservationManager) -> dict
     reservations = reservation_mgr.snapshot()
     recovery = reservation_mgr.recovery_snapshot()
     cleanup_failures = manager.cleanup_failures()
+    reserved_seconds = reservation_mgr.reserved_seconds()
     for n in manager.devices.all():
-        entry, found = antenna_state(manager, n, reservations, recovery, snapshot)
+        entry, found = antenna_state(manager, n, reservations, recovery, snapshot, reserved_seconds)
         reasons.extend(found)
         if count := cleanup_failures.get(n.device_id):
             # The release answered 200; the background sweep repeats the cleanup (WD-6).

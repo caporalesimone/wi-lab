@@ -49,6 +49,8 @@ export interface AntennaCapabilities {
 export interface StatusReservation {
   expires_at: string | null;
   expires_in: number | null;
+  /** IP address of the API client that made the reservation; null if not known. */
+  api_client_ip?: string | null;
 }
 
 export interface InterfaceInfo {
@@ -81,6 +83,10 @@ export interface ServiceState {
 /** GET /status: version, service health and the detail of the health checks. */
 export interface StatusResponse {
   version: string;
+  /** When the service started (UTC, RFC 3339). */
+  started_at?: string;
+  /** Seconds since the service started. */
+  uptime_seconds?: number;
   service: ServiceState;
   checked_at?: string | null;
   check_interval_seconds?: number;

@@ -13,7 +13,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .devices import DeviceRegistry
 
@@ -81,6 +81,15 @@ class Reservation:
     dhcp_restarts: int = 0
     last_restart_at: float | None = None
     last_restart_reason: str | None = None
+    # IP address of the API client that made the reservation (None if unknown).
+    api_client_ip: str | None = None
+    # Monotonic time of the start: the time held counts from here.
+    started: float = field(default_factory=lambda: time.monotonic())
+
+    def held_seconds(self, now: float) -> float:
+        """Real time held until *now*: never after the expiry, whatever was requested."""
+        end = now if self.deadline is None else min(now, self.deadline)
+        return max(0.0, end - self.started)
 
     def record_restart(self, kind: str, reason: str) -> None:
         """Count a watchdog repair: `ap` (clients disconnected) or `dhcp`."""
@@ -156,6 +165,8 @@ class ReservationManager:
         # round_robin: device -> sequence number of its last reservation (not a time:
         # a clock step cannot change the order).
         self._last_used: dict[str, int] = {}
+        # Seconds that ended reservations held each device, since the service started.
+        self._held_total: dict[str, float] = {}
         self._uses = 0
         self._reservations: dict[str, Reservation] = {}   # reservation_id -> Reservation
         self._device_to_rid: dict[str, str] = {}           # device_id -> reservation_id
@@ -177,7 +188,9 @@ class ReservationManager:
     # Public API
     # ------------------------------------------------------------------
 
-    def create(self, duration_seconds: int, device_id: str | None = None) -> Reservation:
+    def create(
+        self, duration_seconds: int, device_id: str | None = None, api_client_ip: str | None = None,
+    ) -> Reservation:
         """Reserve *device_id*, or a free device chosen by the selection when it is None.
 
         Raises:
@@ -187,23 +200,23 @@ class ReservationManager:
             DeviceRecoveryUnavailable: the devices (or *device_id*) are quarantined.
         """
         if device_id is not None:
-            return self._create_on(device_id, duration_seconds)
+            return self._create_on(device_id, duration_seconds, api_client_ip)
         with self._lock:
             device_id = self._choose_free()
             if device_id is not None:
-                return self._reserve(device_id, duration_seconds)
+                return self._reserve(device_id, duration_seconds, api_client_ip)
 
         # A failed cleanup keeps its device held; the background sweep repeats it.
         self._purge_expired(background=True)
         with self._lock:
             device_id = self._choose_free()
             if device_id is not None:
-                return self._reserve(device_id, duration_seconds)
+                return self._reserve(device_id, duration_seconds, api_client_ip)
             if any(self._blocked.values()) or len(self._blocked) == len(self._devices):
                 raise DeviceRecoveryUnavailable(any(self._blocked.values()))
             raise NoDeviceAvailableError(self._soonest_expiry())
 
-    def _create_on(self, device_id: str, duration_seconds: int) -> Reservation:
+    def _create_on(self, device_id: str, duration_seconds: int, api_client_ip: str | None) -> Reservation:
         """Reserve one given device; an expired owner is cleaned up first."""
         with self._lock:
             if device_id not in self._devices:
@@ -214,7 +227,7 @@ class ReservationManager:
                     raise DeviceRecoveryUnavailable(self._blocked[device_id])
                 owner_id = self._device_to_rid.get(device_id)
                 if owner_id is None:
-                    return self._reserve(device_id, duration_seconds)
+                    return self._reserve(device_id, duration_seconds, api_client_ip)
                 owner = self._reservations[owner_id]
                 if not owner.is_expired:
                     raise NoDeviceAvailableError(owner.expires_at)
@@ -276,7 +289,7 @@ class ReservationManager:
             return not recovering and all(r.is_expired for r in reservations)
         return False
 
-    def _reserve(self, device_id: str, duration_seconds: int) -> Reservation:
+    def _reserve(self, device_id: str, duration_seconds: int, api_client_ip: str | None = None) -> Reservation:
         reservation_id = secrets.token_hex(RESERVATION_TOKEN_BYTES)
         while reservation_id in self._reservations:
             reservation_id = secrets.token_hex(RESERVATION_TOKEN_BYTES)
@@ -287,12 +300,16 @@ class ReservationManager:
             duration_seconds=duration_seconds,
             created_at=now,
             deadline=None if duration_seconds == 0 else time.monotonic() + duration_seconds,
+            api_client_ip=api_client_ip,
         )
         self._reservations[reservation_id] = reservation
         self._device_to_rid[device_id] = reservation_id
         self._uses += 1
         self._last_used[device_id] = self._uses
-        logger.info("Reservation created for device %s (duration %ds)", device_id, duration_seconds)
+        logger.info(
+            "Reservation created for device %s (duration %ds, API client %s)",
+            device_id, duration_seconds, api_client_ip or "unknown",
+        )
         return reservation
 
     def get(self, reservation_id: str) -> Reservation | None:
@@ -376,6 +393,20 @@ class ReservationManager:
             count += self._delete(reservation)
         return count
 
+    def reserved_seconds(self) -> dict[str, int]:
+        """For each device: the real time reservations held it since the service started.
+
+        Ended reservations count until they ended, the current one until now. The
+        requested duration does not count: a reservation of one hour released after
+        ten minutes adds ten minutes. A device never reserved is not in the result.
+        """
+        now = time.monotonic()
+        with self._lock:
+            total = dict(self._held_total)
+            for r in self._reservations.values():
+                total[r.device_id] = total.get(r.device_id, 0.0) + r.held_seconds(now)
+        return {device: int(seconds) for device, seconds in total.items()}
+
     def snapshot(self) -> dict[str, Reservation]:
         """Report occupied devices, including those still awaiting cleanup."""
         with self._lock:
@@ -438,6 +469,9 @@ class ReservationManager:
         r = self._reservations.pop(reservation_id, None)
         if r:
             self._device_to_rid.pop(r.device_id, None)
+            self._held_total[r.device_id] = (
+                self._held_total.get(r.device_id, 0.0) + r.held_seconds(time.monotonic())
+            )
             self._end(reservation_id, reason)
 
     def _release(self, reservation: Reservation, reason: str) -> None:

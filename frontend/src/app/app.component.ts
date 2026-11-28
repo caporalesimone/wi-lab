@@ -25,6 +25,19 @@ import {
   AntennaListResponse, NoDeviceAvailableError, RestartRequired, StatusResponse } from './models/network.models';
 import { ApiError, RecoveryCode, apiErrorToast, retryAfterSeconds } from './services/recovery-response';
 
+/** Uptime with only the units that are not zero: "22d 23h 14m 22s", "3d 5s", "45s". */
+export function formatUptime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const parts: [number, string][] = [
+    [Math.floor(total / 86400), 'd'],
+    [Math.floor((total % 86400) / 3600), 'h'],
+    [Math.floor((total % 3600) / 60), 'm'],
+    [total % 60, 's'],
+  ];
+  const shown = parts.filter(([value]) => value > 0).map(([value, unit]) => `${value}${unit}`);
+  return shown.length ? shown.join(' ') : '0s';
+}
+
 /** Unified view-model for each interface card. */
 export interface InterfaceSlot {
   display_name: string;
@@ -33,6 +46,8 @@ export interface InterfaceSlot {
   occupiedByOther: boolean;
   /** Remaining seconds for other user's timed reservation, null if unlimited or not occupied */
   otherReservationSeconds: number | null;
+  /** IP address of the API client that holds another user's reservation, null if not known */
+  otherReservationIp: string | null;
   recoveryState?: RecoveryState;
   runtimeState?: RuntimeState | null;
   /** Set when this client owns the reservation */
@@ -60,6 +75,12 @@ export interface InterfaceSlot {
 export class AppComponent implements OnInit, OnDestroy {
   title = 'Wi-Lab Network Management';
   version: string | null = null;
+  /** Server uptime for the toolbar ("3d 4h"), and the start time for its tooltip. */
+  uptimeText: string | null = null;
+  startedAtText = '';
+  /** Uptime of the last status and when it arrived: the toolbar counts the seconds between two statuses. */
+  private uptimeBase: { seconds: number; at: number } | null = null;
+  private uptimeTimer: ReturnType<typeof setInterval> | null = null;
   loading = true;
   error: string | null = null;
   lockIcon = 'lock';
@@ -114,6 +135,10 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.statusTimer !== null) {
       clearInterval(this.statusTimer);
       this.statusTimer = null;
+    }
+    if (this.uptimeTimer !== null) {
+      clearInterval(this.uptimeTimer);
+      this.uptimeTimer = null;
     }
   }
 
@@ -234,7 +259,16 @@ export class AppComponent implements OnInit, OnDestroy {
     return forkJoin({ status: this.apiService.getStatus(), antennas: this.apiService.getAntennas() });
   }
 
+  private tickUptime(): void {
+    this.uptimeText = this.uptimeBase === null
+      ? null : formatUptime(this.uptimeBase.seconds + (Date.now() - this.uptimeBase.at) / 1000);
+  }
+
   private showDegradedReasons(status: StatusResponse, list: AntennaListResponse): void {
+    this.uptimeBase = status.uptime_seconds == null ? null : { seconds: status.uptime_seconds, at: Date.now() };
+    this.tickUptime();
+    if (this.uptimeTimer === null) this.uptimeTimer = setInterval(() => this.tickUptime(), 1000);
+    this.startedAtText = status.started_at ? new Date(status.started_at).toLocaleString() : '';
     const names = new Map(list.antennas.map(a => [a.interface, a.display_name]));
     this.degradedReasons = (status.service?.degraded_reasons ?? []).map(r =>
       r.interface ? `${names.get(r.interface) ?? r.interface}: ${r.message}` : r.message);
@@ -249,6 +283,7 @@ export class AppComponent implements OnInit, OnDestroy {
         interface: n.interface,
         occupiedByOther: !myRes && n.reservation !== null,
         otherReservationSeconds: myRes ? null : n.reservation?.expires_in ?? null,
+        otherReservationIp: myRes ? null : n.reservation?.api_client_ip ?? null,
         recoveryState: n.recovery_state,
         runtimeState: n.runtime_state ?? null,
         myReservation: myRes,

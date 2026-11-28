@@ -279,7 +279,7 @@ class TestAntennasAPI:
         from wilab.wifi.discovery import DeviceInfo
         monkeypatch.setattr(antennas, "detect_device", lambda i: DeviceInfo("usb", "2-1", "mt7921u"))
         antenna = client.get('/api/v2/antennas/wls16', headers={'Authorization': valid_token}).json()
-        assert list(antenna) == ["interface", "display_name", "device", "reservation", "access_point_active", "health"]
+        assert list(antenna) == ["interface", "display_name", "device", "reservation", "access_point_active", "reserved_seconds", "health"]
         assert antenna["device"] == {"bus": "usb", "address": "2-1", "driver": "mt7921u"}
         assert antenna["reservation"] is None and antenna["access_point_active"] is False
         data = client.get('/api/v2/antennas/wls16/capabilities', headers={'Authorization': valid_token}).json()

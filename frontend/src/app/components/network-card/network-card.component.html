@@ -213,7 +213,8 @@
   <mat-card-content *ngIf="isOccupied">
     <div class="placeholder-message occupied">
       <mat-icon>lock</mat-icon>
-      <p>Reserved by another user.</p>
+      <p *ngIf="slot.otherReservationIp; else anotherUser">Reserved by <code>{{ slot.otherReservationIp }}</code></p>
+      <ng-template #anotherUser><p>Reserved by another user.</p></ng-template>
     </div>
   </mat-card-content>
 </mat-card>

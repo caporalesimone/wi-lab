@@ -12,6 +12,17 @@
   flex: 1 1 auto;
 }
 
+.toolbar-uptime {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+  font-size: 14px;
+  opacity: 0.9;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+}
+
 .toolbar-divider {
   width: 1px;
   height: 24px;

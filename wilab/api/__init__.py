@@ -16,7 +16,7 @@ from fastapi.responses import (
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .. import log
+from .. import log, uptime
 from ..config import AppConfig, load_config
 from ..reservation import DeviceBusyError
 from ..version import __version__
@@ -195,6 +195,7 @@ async def lifespan(app: FastAPI):
     # The context was built with the app (no thread yet): start it in its fixed
     # order, and stop it at shutdown (ARCH-5).
     context: AppContext = app.state.context
+    uptime.mark_started()
     context.start()
     yield
     context.stop()
