@@ -25,6 +25,10 @@ RestartPreventExitStatus=78
 RuntimeDirectory=wilab
 RuntimeDirectoryMode=0700
 TimeoutStartSec=60s
+# SIGTERM to Wi-Lab only (FS-13): it stops hostapd and dnsmasq itself, in order,
+# with their rules and addresses. systemd sends SIGKILL to what is left after
+# Wi-Lab exits; the next start cleans up what such a kill leaves.
+KillMode=mixed
 # Stop budget: 10 s for running requests, up to 10 s for discovery, up to 20 s
 # to release every antenna in parallel (STAB-8).
 TimeoutStopSec=60s

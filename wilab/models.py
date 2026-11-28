@@ -21,7 +21,7 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class NetworkCreateRequest(BaseModel):
-    ssid: str = Field(description="Network name: 1 to 32 bytes in UTF-8, no control characters")
+    ssid: str = Field(description="Wi-Fi network name (SSID): 1 to 32 bytes in UTF-8, no control characters")
     channel: int
     password: str | None = Field(
         None,
@@ -248,7 +248,7 @@ class NetworkStatus(BaseModel):
         None, description="Expiration timestamp in UTC (RFC 3339 with a Z suffix), null if unlimited",
         json_schema_extra={"format": "date-time", "examples": ["2026-11-19T23:00:00Z"]},
     )
-    expires_in: int | None = Field(None, description="Seconds until the reservation expires and the network stops; null without expiry")
+    expires_in: int | None = Field(None, description="Seconds until the reservation expires and the access point stops; null without expiry")
     dhcp: dict | None = Field(None, description="DHCP server configuration details")
     clients_connected: int | None = Field(None, description="Number of clients currently connected")
     clients: list[ClientInfo] | None = Field(None, description="List of connected clients")
@@ -408,7 +408,7 @@ class RadioInfo(BaseModel):
 
 class SecurityInfo(BaseModel):
     encryption: str = Field(json_schema_extra={"enum": _ENCRYPTIONS})
-    password: str | None = Field(None, description="Network password; null for open networks")
+    password: str | None = Field(None, description="Wi-Fi password; null for `open`")
 
 
 class WifiInfo(BaseModel):
@@ -443,7 +443,7 @@ class ReservationInfo(BaseModel):
         None, description="Expiration timestamp in UTC (RFC 3339 with a Z suffix), null if unlimited",
         json_schema_extra={"format": "date-time", "examples": ["2026-11-19T23:00:00Z"]},
     )
-    expires_in: int | None = Field(None, description="Seconds until the reservation, and the network, end")
+    expires_in: int | None = Field(None, description="Seconds until the reservation, and the access point, end")
 
 
 class RestartsInfo(BaseModel):

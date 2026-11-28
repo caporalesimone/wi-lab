@@ -1,4 +1,4 @@
-# Fable Notes - lavoro aperto su Wi-Lab
+# Fable Notes - lavoro aperto e piano dei rilasci di Wi-Lab
 
 Solo ciò che serve per lavorare sui punti ancora aperti. Quello che è fatto è nel codice, nei test,
 nel [CHANGELOG](CHANGELOG.md) e in [docs/](docs/): qui non si ripete.
@@ -8,39 +8,38 @@ nel [CHANGELOG](CHANGELOG.md) e in [docs/](docs/): qui non si ripete.
 
 ### 1.1 Da dove ripartire (stato del 2026-11-28)
 
-- Versione in corso: **4.1.0**, non rilasciata. Branch `fix/reservation-lifecycle`, mai spinto.
-- **Obiettivo: congelare il comportamento della 4.1.0** per poter iniziare il client. Dopo il
-  congelamento si fanno solo correzioni che non cambiano il contratto (capitolo 2).
+- Versione in corso: **4.1.0**, non rilasciata, **in chiusura**. Branch `fix/reservation-lifecycle`,
+  mai spinto. La prossima è la **4.2.0**.
+- **Obiettivo: chiudere in fretta la serie 4.** Il contratto delle API è congelato con la 4.1.0. La
+  serie 4 ha ancora al massimo quattro rilasci di stabilizzazione (4.2 … 4.5) e uno dedicato al QoS
+  (4.6). Tutto ciò che cambia il comportamento visto dal client, o che è meno importante, è nella
+  roadmap della serie 5. Il piano è il [capitolo 2](#cap-2).
 - **Macchina:** Ubuntu Server 26.04.1, kernel 7.0.0-44, unica macchina, fa da server e da sviluppo.
   NetworkManager disinstallato, `wpa_supplicant` mascherato, `ens18` di systemd-networkd, radio
-  `unmanaged`. Due antenne `mt7921u`. La unit systemd installata è quella nuova
-  (`RestartPreventExitStatus=78`, `TimeoutStopSec=60s`). Wi-Lab è escluso da needrestart.
-- **Lavoro del 2026-11-28 (committato, servizio riavviato alle 14:08 con questo codice):**
-  revisione delle API per il rilascio (Swagger riscritto, schema d'errore con nome, `operationId`
-  stabili), documenti di `docs/` riscritti in ASD-STE100 e verificati sul
-  codice, `docs/swagger.md` confluito in `docs/ap-creation-procedure.md`, `CLAUDE.md` creato, scansione
-  del codice ([capitolo 6](#cap-6)) con 11 correzioni. Verifiche: 1162 unit verdi, `make lint` e
-  `make type-check` puliti. **Non eseguiti:** nessun e2e, nessun long run, nessuna prova sulla
-  macchina delle correzioni di oggi; frontend non toccato.
+  `unmanaged`. Due antenne `mt7921u`. La unit systemd installata è quella del template
+  (`KillMode=mixed`, reinstallata il 2026-11-28). Wi-Lab è escluso da needrestart.
+- **Stato del codice (2026-11-28):** tutto il lavoro è committato e attivo. Servizio riavviato alle
+  15:00 con la unit nuova, frontend ripubblicato (dialogo di prenotazione con scelta dell'antenna).
+  Verifiche: 1172 unit verdi, spec del frontend verdi, `make lint` e `make type-check` puliti. **Non
+  eseguiti:** nessun e2e, nessun long run, nessuna prova sulla macchina delle correzioni di oggi.
 - **Ultimi e2e (2026-11-27, sul codice di ieri):** 65 passed, 2 xfail, 11 skipped; long run di 2 ore:
   1332 reti, 0 avvii falliti.
 
-In quest'ordine:
-
-1. **Blocco A** (paragrafo 2.1): i punti ad alta priorità della scansione, poi RELEASE-API.
-2. **Blocco B** (paragrafo 2.2), nelle 4.1.x.
-3. Le prove sulla macchina del capitolo 4 quando c'è qualcuno vicino alla macchina o una VM di prova.
+Si lavora nell'ordine del capitolo 2: prima la chiusura della 4.1.0, poi un rilascio alla volta.
 
 ### 1.2 Regole
 
 - **CHANGELOG** (regole adottate il 2026-11-27, ARCH-11 E): sezioni nell'ordine Breaking Changes,
   Features, Bug Fixes, Maintenance, CI/CD, Tests, poi il capitolo di migrazione delle API; frasi brevi
   scritte per chi usa o installa Wi-Lab; test elencati solo se dicono qualcosa di utile; ogni
-  correzione aggiunge una riga nella sezione `[4.1.0]` nello stesso commit, con l'ID tra parentesi;
-  ciò che cambia per i client va anche nel capitolo "API changes from 4.0.0"; la data si aggiorna
+  correzione aggiunge una riga nella sezione della versione aperta nello stesso commit, con l'ID tra
+  parentesi; ciò che cambia per i client va anche nel capitolo di migrazione delle API; la data si aggiorna
   quando si modifica una versione già datata. Prima del rilascio aggiornare la tabella Statistics.
-- **Dopo il congelamento** una correzione non cambia endpoint, campi, codici, stati, validazione né
-  requisiti di installazione. Se li cambia, va nella versione successiva.
+- **Serie 4 congelata (dalla 4.1.0):** una correzione non cambia endpoint, campi, codici, stati,
+  validazione né requisiti di installazione. Se li cambia, va nella 5.0.0 (paragrafo 2.7). Unica
+  eccezione: le rotte del QoS, sperimentali, che la 4.6.0 può rivedere.
+- **Un rilascio della serie 4 è piccolo:** contiene solo i punti della sua tabella nel capitolo 2. Un
+  punto nuovo va nel primo rilascio non ancora chiuso, oppure nella serie 5 se non è urgente.
 - **Una scheda chiusa si toglie da qui** (capitolo 2, capitolo 3 e la sua riga nel capitolo 4): resta
   nel CHANGELOG e nel codice. Una scheda fatta in parte ha un riquadro **Stato** che dice solo cosa manca.
 - **Verifiche a ogni correzione:** `make test-local-quick`, `make lint` (zero errori: le regole sono
@@ -76,8 +75,12 @@ Prese (non vanno ridiscusse):
   Nell'esempio `drivers` è commentato.
 - **`health` in `GET /antennas/{interface}` (2026-11-27):** budget usati e limite del driver, quando si
   libera il prossimo, quarantene e ultimo reset USB, dall'avvio del servizio. Non in `GET /antennas`.
-- **Frontend:** riscritto in un container Docker separato, Wi-Lab solo API, niente CORS; account da
-  decidere. Tutto in [TODOs/frontend/](TODOs/frontend/) (container, nuova applicazione, account; ciò che era REV-15 è in [missing-functions.md](TODOs/frontend/missing-functions.md)).
+- **Piano dei rilasci (2026-11-28):** al massimo quattro rilasci di stabilizzazione nella serie 4
+  (4.2 … 4.5), più la 4.6 dedicata al QoS; i cambi di comportamento e i lavori meno urgenti nella
+  serie 5, che è una roadmap ([capitolo 2](#cap-2)).
+- **Frontend:** rifatto nella 5.0.0, ancora da pensare. Le idee raccolte finora sono in
+  [TODOs/frontend/](TODOs/frontend/) (container, nuova applicazione, account; ciò che era REV-15 è in
+  [missing-functions.md](TODOs/frontend/missing-functions.md)). Nella serie 4 il frontend non si tocca.
 - **HAP-5 non confermata (2026-11-27):** su 4.378 avvii nel journal del 26-27/11, quelli in parallelo con
   l'altra antenna falliscono come quelli isolati (±1 s: 5,0 % contro 7,1 %; ±3 s: 6,5 % contro 5,8 %).
   Gli avvii non si serializzano. Il 6 % di primi tentativi falliti sono i segfault di hostapd 2.11
@@ -87,16 +90,18 @@ Prese (non vanno ridiscusse):
   Il controllo serve per driver che contano i beacon (Realtek): va in
   [TODOs/reliability/beacon-check.md](TODOs/reliability/beacon-check.md), con un'opzione per driver.
 - **Tipi stretti; TX power non stabile nella 4.1.0:** come nel CHANGELOG (capitolo API).
-- **QoS fuori dalla 4.x (2026-11-28):** sperimentale, è previsto un refactor completo. Tutto ciò che
-  lo riguarda, difetti aperti compresi, è in [TODOs/testing/qos-v2.md](TODOs/testing/qos-v2.md):
-  qui non si annota più nulla del QoS.
+- **QoS (2026-11-28):** sperimentale fino alla 4.6.0, che lo rende rilasciabile così com'è; il refactor
+  completo è nella serie 5 (paragrafi 2.6 e 2.8). Tutto ciò che lo riguarda, difetti aperti compresi,
+  è in [TODOs/testing/qos-v2.md](TODOs/testing/qos-v2.md): qui non si annota nulla del QoS.
 - **TX power (2026-11-28):** gli endpoint `.../txpower` sono stati tolti. L'MT7921U in modalità AP ignora
   il livello (sempre circa 18 dBm), `iw` riporta sempre 3 dBm, e cambiarlo su un AP attivo ha staccato
   l'adattatore e bloccato la VM. Resta `radio.tx_power_level` nel create, dichiarato non stabile.
 - **Configurazione:** tutti i campi obbligatori tranne `hostapd_debug_dir` e `antennas`;
   `protected_commands_password` e `cors_origins` obbligatori ma possono essere `null`.
-- **STAB-7:** lockfile con pip; uv eventualmente dopo la 4.1.0.
-- **API-7 e "estendere una reservation":** rimandati ([TODOs/api/patch-access-point.md](TODOs/api/patch-access-point.md), [TODOs/reservations/extend.md](TODOs/reservations/extend.md)).
+- **STAB-7:** lockfile con pip; uv eventualmente nella serie 5.
+- **API-7 (2026-11-28):** `PUT /access-point/{reservation_id}/internet` con `{"enabled": ...}` al posto di
+  `internet/enable` e `internet/disable`, già nella 4.1.0 (prima del congelamento).
+- **Estendere una reservation:** nella serie 5 ([TODOs/reservations/extend.md](TODOs/reservations/extend.md)).
 
 Gravità: **Critica** sicurezza o perdita del servizio · **Alta** una rete o un adattatore resta rotto
 senza che il client lo sappia · **Media** comportamento sbagliato in un caso realistico · **Bassa**
@@ -106,54 +111,127 @@ noto di uno strumento esterno · **Ipotesi** da provare sulla macchina prima di 
 ---
 
 <a id="cap-2"></a>
-## 2. Punti aperti
+## 2. Piano dei rilasci
 
-La 4.1.0 deve fissare il comportamento che il client vede: endpoint, campi, codici, stati, validazione e
-requisiti di installazione.
+| Rilascio | Tema | Cambia il contratto? |
+|---|---|---|
+| [4.1.0](#rel-410) | Chiusura: congelamento delle API (in corso) | Sì, è il congelamento |
+| [4.2.0](#rel-420) | Watchdog e arresto del servizio | No |
+| [4.3.0](#rel-430) | Firewall e host verificati | No |
+| [4.4.0](#rel-440) | Journal, diagnostica e strumenti | No |
+| [4.5.0](#rel-450) | Prova di accettazione | No |
+| [4.6.0](#rel-460) | QoS reso rilasciabile | Solo le rotte del QoS |
+| [5.0.0](#rel-500) | Cambi di comportamento e nuova interfaccia web | Sì |
+| [5.x.0](#rel-5x0) | Refactor completo del QoS | Sì (QoS) |
 
-- **Blocco A (2.1):** cambia qualcosa che il client o chi installa vede. Va chiuso prima di congelare.
-- **Blocco B (2.2):** stabilizzazione, pulizia e prestazioni, senza cambiare il contratto: nelle 4.1.x.
+La serie 4 ha **al massimo** i rilasci 4.2 … 4.5 più la 4.6: se un rilascio resta vuoto si salta, non
+se ne aggiungono altri. La serie 5 è una roadmap: l'ordine e il contenuto si decidono quando la serie 4
+è chiusa.
 
-### 2.1 Blocco A: da chiudere per la 4.1.0
+<a id="rel-410"></a>
+### 2.1 4.1.0 - Chiusura (in corso)
 
-| Ordine | Id | Gravità | Cosa fare | Perché prima del congelamento |
-|:---:|---|---|---|---|
-| A1 | [FS-12](#fs-12) | Media | **Alta priorità.** Un ripristino del watchdog la cui pulizia fallisce si ripete ogni 5 s, gonfia `restarts.ap`, consuma il budget e finisce in quarantena con reset USB. | `restarts.ap` è un valore su cui il client fa confronti; la quarantena toglie l'antenna. |
-| A2 | [FS-13](#fs-13) | Media | **Alta priorità.** `KillMode=mixed` nella unit: oggi `systemctl stop` uccide hostapd e dnsmasq prima che il servizio inizi il proprio arresto. | Cambia la unit installata (requisito di installazione). |
-| A3 | [FS-14](#fs-14) | Media | **Alta priorità.** Host guard e isolamento installati dopo che l'AP serve già i client: spostarli prima di hostapd. | Cambia l'ordine degli stadi e quindi i valori possibili di `error.stage` nel tempo. |
-| A4 | [FS-22](#fs-22) | Bassa | **Alta priorità, da decidere.** Ultime incongruenze del contratto: `POST /reservations` risponde `200` e non `201`; testi delle API con "adapter"/"network"; codice `1001` ancora nell'enum; budget di retry consigliati al client. | Dopo il congelamento non si possono più cambiare. |
-| A5 | [FS-16](#fs-16) | Bassa | Uscita `78` per un `config.yaml` sbagliato, invece del riavvio ogni 10 s. | Cambia il comportamento visto da chi installa. |
-| A6 | RELEASE-API | — | **Ultima attività: è il congelamento.** Fatto il 2026-11-28: revisione di endpoint, parametri, codici, `detail.code`, `Retry-After`, esempi, Swagger, `docs/ap-creation-procedure.md`, `docs/error-codes.md`, capitolo API del CHANGELOG. **Manca:** riavviare il servizio con il codice di oggi, e2e completi (standard, lunghi, riavvio, USB), long run, tabella Statistics (commit), `requirements.lock`, rilettura dello Swagger nel browser. | Da qui in poi il contratto non cambia. |
+Il lavoro è fatto; manca solo ciò che serve per rilasciare.
 
-### 2.2 Blocco B: dopo la 4.1.0, solo stabilizzazione
+| Ordine | Cosa fare |
+|:---:|---|
+| 1 | Prova FS-13 del paragrafo 4.2 (`KillMode=mixed` con due reti attive). |
+| 2 | E2E completi con conferma (standard, lunghi, riavvio, USB) e long run di 2 ore. |
+| 3 | Rilettura dello Swagger (`/docs`) nel browser. |
+| 4 | Tabella Statistics del CHANGELOG, data del rilascio, `requirements.lock`. |
 
-Nessuno di questi punti cambia endpoint, campi o codici documentati. Se lavorandoci si scopre che uno li
-cambia, si ferma e si rimanda alla versione successiva.
+**Massimi di retry consigliati al client** (`docs/ap-creation-procedure.md` §3.1 e §3.4: 30 ripetizioni
+per `1006`, 12 per `503 / 1012`, 60 per `1002`, 3 dopo una risposta persa; timeout HTTP di 30 s, 60 s
+per stop e release): sono raccomandazioni, non limiti del server. Restano come sono, salvo indicazione
+diversa di chi scrive il client; cambiarli non tocca il contratto.
 
-| Ordine | Id | Gravità | Cosa fare |
-|:---:|---|---|---|
-| B1 | [NET-14](#net-14) | Media | Provare con un client vero le tre garanzie del firewall (pulizia all'avvio, NAT solo dalla subnet, Internet disattivato che taglia le connessioni aperte). Nel codice dalla 4.0.0. |
-| B2 | [ARCH-11](#arch-11) | Bassa | Cosa resta da portare da `feature/device-capabilities`: CI (riepilogo, pulizia delle run, documentazione nelle release, frontend), `swagger.html` autonomo, suggerimento sul driver nei crash. |
-| B3 | [HAP-7](#hap-7) | Bassa | Verificare se l'output debug di hostapd influisce sulla stabilità a lungo termine. |
-| B4 | [API-7](#api-7) | Bassa | `PATCH .../network` o `PUT` per Internet e TX power. **Rimandato** ([TODOs/api/patch-access-point.md](TODOs/api/patch-access-point.md)). |
-| B5 | [Fable Scan](#cap-6) | Bassa | I punti aperti a bassa priorità della scansione del 2026-11-28: FS-17 … FS-21, FS-23, FS-24. |
+<a id="rel-420"></a>
+### 2.2 4.2.0 - Watchdog e arresto del servizio
 
-**TX power (fuori dal congelamento):**
+Ciò che può lasciare una rete rotta o lenta a ripartire quando il driver o hostapd si bloccano.
 
-| Ordine | Id | Gravità | Cosa fare |
-|:---:|---|---|---|
-| T1 | [HAP-6](#hap-6) | Media | Il comando TX power viene ancora inviato una volta dopo ogni avvio, a un driver che lo ignora: verificare se peggiora la stabilità; se sì, non inviarlo. |
+| Id | Gravità | Cosa fare |
+|---|---|---|
+| [FS-17](#fs-17) | Media | Il watchdog non deve restare senza lock mentre i `GET` aspettano un `iw` bloccato. Prima riprodurlo. |
+| [FS-20](#fs-20) | Bassa | Un ripristino su canale DFS non deve dare `loop_stalled`. |
+| [FS-18](#fs-18) | Bassa | Togliere l'attesa fino a 2 s a ogni stop di un AP. |
+| Prove | — | Sulla macchina, per le correzioni della 4.1.0 mai viste dal vivo: FS-1 e FS-2 (lock xtables), STAB-8, STAB-5 (paragrafo 4.2). |
+
+<a id="rel-430"></a>
+### 2.3 4.3.0 - Firewall e host verificati
+
+Le garanzie del firewall viste funzionare con un client vero, e i casi limite dell'host.
+
+| Id | Gravità | Cosa fare |
+|---|---|---|
+| [NET-14](#net-14) | Media | Provare con un client vero le tre garanzie del firewall; aggiungere all'e2e del riavvio sporco il controllo delle regole iptables. |
+| [FS-23](#fs-23) | Bassa | Riprodurre e chiudere i casi non confermati: regole di blocco dopo una pulizia d'avvio fallita, host senza IPv6, link simbolici in `/tmp`, comandi del precheck. |
+| Prove | — | "Telefono" e H-06 (paragrafi 4.1 e 4.2). |
+
+<a id="rel-440"></a>
+### 2.4 4.4.0 - Journal, diagnostica e strumenti
+
+Ciò che serve a chi deve capire un guasto.
+
+| Id | Gravità | Cosa fare |
+|---|---|---|
+| [FS-21](#fs-21) | Bassa | Priorità del journal su ogni riga di un traceback (`journalctl -p err` deve mostrarli). |
+| [FS-24](#fs-24) | Bassa | Strumenti rimasti indietro: `diagnose-ap.py`, `issue_txpower_diagnosis.sh`, budget fisso negli e2e, helper e marker non usati, `lint-fix`, `update_version.sh`. |
+| [ARCH-11](#arch-11) D2 | Bassa | Suggerimento sul driver (`make reload-drivers`) nel messaggio di un hostapd ucciso da un segnale. |
+| [NM-1](#nm-1) | Bassa | Prova dei rami dell'installer che disattivano NetworkManager (serve una VM). |
+| Prove | — | ARCH-11 D1 (`make reload-drivers`), BUG-5, WD-5 (paragrafo 4.2). |
+
+<a id="rel-450"></a>
+### 2.5 4.5.0 - Prova di accettazione
+
+L'ultimo rilascio di stabilizzazione: dopo, la serie 4 riceve solo la 4.6.0.
+
+| Id | Gravità | Cosa fare |
+|---|---|---|
+| H-12 | — | **Prova di accettazione della serie 4:** una rete attiva per 7 giorni con un client che ogni minuto si collega, ottiene un indirizzo e raggiunge Internet (paragrafo 4.1). |
+
+<a id="rel-460"></a>
+### 2.6 4.6.0 - QoS reso rilasciabile
+
+Rilascio dedicato al QoS. **Non è il QoS v2:** è una patch che rende il QoS di oggi rilasciabile e
+utilizzabile così com'è, togliendogli l'etichetta di sperimentale. Contiene tutte le correzioni dei
+difetti noti e, con ogni probabilità, una revisione delle sue rotte API (l'unico cambio di contratto
+ammesso nella serie 4, perché il QoS è dichiarato non stabile). Il contenuto si definisce quando ci si
+arriva, a partire da [TODOs/testing/qos-v2.md](TODOs/testing/qos-v2.md).
+
+<a id="rel-500"></a>
+### 2.7 5.0.0 - Cambi di comportamento e nuova interfaccia web (roadmap)
+
+Qui va tutto ciò che cambia quello che un client vede, e ciò che nella serie 4 non è urgente.
+
+| Id | Cosa fare | Perché non nella serie 4 |
+|---|---|---|
+| CI | **Attività propedeutica, da ridefinire:** la CI e i rilasci (`.github/workflows/`) prima del resto della serie 5. Le proposte raccolte finora sono il blocco B e C2 di [ARCH-11](#arch-11) (riepilogo della run, pulizia delle run delle PR, documentazione API nei rilasci con `swagger.html` autonomo, spec e immagine del frontend); vanno riviste, non prese come sono. | Nella serie 4 la CI resta com'è. |
+| UI | **Refactor dell'interfaccia web.** Ancora da pensare; le idee raccolte sono in [TODOs/frontend/](TODOs/frontend/). | Lavoro grande, da progettare. |
+| [FS-22](#fs-22) | `POST /reservations` risponde `201` invece di `200`. | Cambia un codice di stato. |
+| [FS-19](#fs-19) | Un timeout di un comando sulla radio è un guasto radio (retry del server, quarantena), non `start_failed`. | Cambia l'esito che il client legge per lo stesso guasto. |
+| [HAP-6](#hap-6) | Non inviare più il comando TX power ai driver che lo ignorano; decidere il destino di `radio.tx_power_level`. | Tocca un campo del create. |
+| [HAP-7](#hap-7) | Leggere gli eventi di hostapd dal socket di controllo invece che da `hostapd -d`. | Riscrittura senza un guasto dimostrato; prima l'esperimento H-07. |
+| [ARCH-11](#arch-11) D3 | Capability delle antenne in `config.yaml` e `required_capabilities` nella reservation. | Cambia il corpo della reservation. |
+| TODOs | Le funzioni nuove già proposte in [TODOs/](TODOs/) (estendere una reservation, eventi, multi-SSID, …). | Funzioni nuove, non stabilizzazione. |
+
+<a id="rel-5x0"></a>
+### 2.8 5.x.0 - Refactor completo del QoS (roadmap)
+
+Un rilascio della serie 5, senza numero per ora, dedicato al refactor completo del QoS: motore, API,
+catalogo e documentazione. La proposta è [TODOs/testing/qos-v2.md](TODOs/testing/qos-v2.md).
 
 ---
 
 <a id="cap-3"></a>
 ## 3. Schede
 
-Nell'ordine del capitolo 2. Ogni scheda ha la stessa struttura: **Problema**, **Come si riproduce**,
+Nell'ordine dei rilasci del capitolo 2; le schede della scansione del 2026-11-28 (FS) sono nel
+[capitolo 6](#cap-6). Ogni scheda ha la stessa struttura: **Problema**, **Come si riproduce**,
 **Come correggerlo**. I percorsi dei file sono relativi alla radice del repository.
 
 <a id="net-14"></a>
-### B1. NET-14 - Garanzie del firewall da provare con un client vero
+### NET-14 (4.3.0) - Garanzie del firewall da provare con un client vero
 
 **Gravità:** Media · **Confidenza:** Confermato (codice e test unit, 2026-11-27) · **File:**
 [wilab/network/nat.py](wilab/network/nat.py), [wilab/network/captive.py](wilab/network/captive.py),
@@ -185,15 +263,15 @@ cercare un'altra regola `ACCEPT ... ESTABLISHED` inserita in cima a FORWARD da u
 ---
 
 <a id="arch-11"></a>
-### B2. ARCH-11 - Cosa portare dal branch `feature/device-capabilities`
+### ARCH-11 (4.4.0, 5.0.0) - Cosa portare dal branch `feature/device-capabilities`
 
 **Gravità:** Bassa · **Confidenza:** Confermato (`git show feature/device-capabilities:<file>`) ·
 **File:** radice del repository, `.github/workflows/`, `scripts/`
 
 > **Stato (2026-11-28):** Fatti A1 (`CLAUDE.md`, con la regola ASD-STE100), A2, A3, A4, A5, C1
 > (descrizioni dei gruppi e introduzione dello Swagger riscritte, senza foglio di stile), D1, E; D4 era
-> già coperto; D5 è diventato [NET-14](#net-14). **Restano** A6, il blocco B (CI), C2, D2, D3: ognuna
-> da accettare o rifiutare.
+> già coperto; D5 è diventato [NET-14](#net-14). **Restano:** D2 nella 4.4.0; D3 nella 5.0.0; il blocco B e
+> C2 sono l'attività CI della 5.0.0, da ridefinire. A6 è rifiutata.
 
 `feature/device-capabilities` non verrà unito: è nato prima di questo branch (49 commit da `67508ca`).
 Si sceglie cosa riportare, una voce alla volta; nessuna cambia il contratto delle API, tranne dove è
@@ -208,9 +286,9 @@ scritto.
 | A3 | Regole di ruff fissate. | ✅ 2026-11-27 | `E4`, `E7`, `E9`, `F` più `G004` (log senza f-string, ARCH-10). Zero errori; `make lint` è in CI. |
 | A4 | `update_version.sh` in `scripts/`, `run-tests.sh` tolto. | ✅ 2026-11-27 | Citazioni aggiornate (docs, istruzioni). |
 | A5 | Report di copertura. | ✅ 2026-11-27 | Proposta "local": in `make test-local` e in CI, non in `make test-local-quick`. |
-| A6 | Test indipendenti dal sistema operativo (anche Windows). | Proposta: **no** | Il codice usa `/proc`, `/sys`, `/run` e comandi Linux; il servizio gira solo su Ubuntu. |
+| A6 | Test indipendenti dal sistema operativo (anche Windows). | **No** | Il codice usa `/proc`, `/sys`, `/run` e comandi Linux; il servizio gira solo su Ubuntu. |
 
-**B. CI e rilasci** (`.github/workflows/`)
+**B. CI e rilasci** (`.github/workflows/`): nella 5.0.0, attività propedeutica da ridefinire
 
 Oggi `ci.yml` ha due job, su ogni pull request e su `main`:
 
@@ -224,26 +302,26 @@ Non ci sono workflow di rilascio. L'altro branch aveva in più:
 
 | # | Proposta | Cosa cambia qui | Costo e dipendenze | Stato |
 |---|---|---|---|---|
-| B1 | **Riepilogo della run** (`scripts/ci_summary.py`, 140 righe con i suoi test): test passati e falliti (da `--junitxml`) e copertura in Markdown nella pagina della run (`$GITHUB_STEP_SUMMARY`), invece di cercarli nel log. | Job backend: `pytest --junitxml=junit.xml`, poi `ci_summary.py junit` e `coverage report --format=markdown`; job frontend: lo stesso per le spec. | Piccolo. Lo script va portato con i suoi test; per il frontend serve prima che le spec producano un file di risultati (oggi Node `--test` stampa TAP: `--test-reporter=junit`). | Da decidere |
-| B2 | **Pulizia delle run delle pull request** (`scripts/cleanup_pr_runs.py`): a ogni run di una PR tiene le 3 più recenti di quella PR e cancella le altre con i loro artifact. Mai le run di `main`, dei rilasci e manuali; niente cron. | Nuovo job `cleanup-runs` dopo gli altri, solo su `pull_request` dello stesso repository, con `permissions: actions: write`. | Piccolo. Serve solo se le PR accumulano molte run (spazio degli artifact). | Da decidere |
-| B3 | **Documentazione API nei rilasci** (`release-docs.yml`): alla pubblicazione di una release GitHub allega `wi-lab-api-docs-<versione>.zip` (`openapi.json`, `swagger.html`, `redoc.html` che si aprono senza server); manuale con `workflow_dispatch`. Nella CI l'artifact prende il nome dalla versione e dura 90 giorni. | Nuovo workflow con `permissions: contents: write`; nella CI cambia solo il nome dell'artifact. | Piccolo; ha senso dal primo rilascio fatto con GitHub Releases (la 4.1.0). Va con C2 se il `swagger.html` deve essere autonomo. | Da decidere |
-| B4 | **Frontend in CI**: spec e build del container. | Job frontend: `make frontend-test` (oggi solo build). Con il nuovo frontend ([TODOs/frontend/docker-container.md](TODOs/frontend/docker-container.md)): build dell'immagine su ogni PR, pubblicazione su `ghcr.io` ai tag. | Le spec subito (minuti di Docker in più). L'immagine dipende dal container del nuovo frontend: il TODO lo prevede già. | Spec: da decidere; immagine: con il nuovo frontend |
+| B1 | **Riepilogo della run** (`scripts/ci_summary.py`, 140 righe con i suoi test): test passati e falliti (da `--junitxml`) e copertura in Markdown nella pagina della run (`$GITHUB_STEP_SUMMARY`), invece di cercarli nel log. | Job backend: `pytest --junitxml=junit.xml`, poi `ci_summary.py junit` e `coverage report --format=markdown`; job frontend: lo stesso per le spec. | Piccolo. Lo script va portato con i suoi test; per il frontend serve prima che le spec producano un file di risultati (oggi Node `--test` stampa TAP: `--test-reporter=junit`). | 5.0.0 (CI) |
+| B2 | **Pulizia delle run delle pull request** (`scripts/cleanup_pr_runs.py`): a ogni run di una PR tiene le 3 più recenti di quella PR e cancella le altre con i loro artifact. Mai le run di `main`, dei rilasci e manuali; niente cron. | Nuovo job `cleanup-runs` dopo gli altri, solo su `pull_request` dello stesso repository, con `permissions: actions: write`. | Piccolo. Serve solo se le PR accumulano molte run (spazio degli artifact). | 5.0.0 (CI) |
+| B3 | **Documentazione API nei rilasci** (`release-docs.yml`): alla pubblicazione di una release GitHub allega `wi-lab-api-docs-<versione>.zip` (`openapi.json`, `swagger.html`, `redoc.html` che si aprono senza server); manuale con `workflow_dispatch`. Nella CI l'artifact prende il nome dalla versione e dura 90 giorni. | Nuovo workflow con `permissions: contents: write`; nella CI cambia solo il nome dell'artifact. | Piccolo; ha senso dal primo rilascio fatto con GitHub Releases (la 4.1.0). Va con C2 se il `swagger.html` deve essere autonomo. | 5.0.0 (CI) |
+| B4 | **Frontend in CI**: spec e build del container. | Job frontend: `make frontend-test` (oggi solo build). Con il nuovo frontend ([TODOs/frontend/docker-container.md](TODOs/frontend/docker-container.md)): build dell'immagine su ogni PR, pubblicazione su `ghcr.io` ai tag. | Le spec subito (minuti di Docker in più). L'immagine dipende dal container del nuovo frontend: il TODO lo prevede già. | 5.0.0 (CI) |
 
 **C. Documentazione delle API**
 
 | # | Proposta | Stato |
 |---|---|---|
 | C1 | `OPENAPI_TAGS` con una descrizione per gruppo e `System` primo. | ✅ 2026-11-28 (senza `docs_style.py`: non serve) |
-| C2 | `swagger.html` esportato autonomo, con i riferimenti allo schema già risolti. | Da decidere |
+| C2 | `swagger.html` esportato autonomo, con i riferimenti allo schema già risolti. | 5.0.0 (CI) |
 
 **D. Correzioni e funzioni dell'altro branch**
 
 | # | Proposta | Stato |
 |---|---|---|
 | D1 | `make reload-drivers` e `scripts/reload-drivers.sh`. | ✅ 2026-11-27, adattato: le antenne sono quelle della discovery, mai il driver dell'interfaccia di rete dell'host, rifiutato a servizio attivo (codice 3). Non provato sulla macchina (serve fermare il servizio). |
-| D2 | Un hostapd ucciso da un segnale riportato come crash con un suggerimento sul driver (`122215e`). | Da decidere. Qui `HostapdSegfault` esiste; manca il suggerimento nel messaggio (ora può citare `make reload-drivers`). |
-| D3 | Capability in `config.yaml` e `required_capabilities` nella reservation. | No nella 4.1: cambio di API; qui le antenne si scelgono con `GET /antennas/{interface}`. |
-| D4 | Avviso "TX power non garantito". | Già coperto: TX power dichiarato in debug (gruppo T). |
+| D2 | Un hostapd ucciso da un segnale riportato come crash con un suggerimento sul driver (`122215e`). | 4.4.0. Qui `HostapdSegfault` esiste; manca il suggerimento nel messaggio (ora può citare `make reload-drivers`). |
+| D3 | Capability in `config.yaml` e `required_capabilities` nella reservation. | 5.0.0: cambio di API; oggi le antenne si scelgono con `GET /antennas/{interface}`. |
+| D4 | Avviso "TX power non garantito". | Già coperto: TX power dichiarato non stabile. |
 
 **E. Regole sul CHANGELOG:** ✅ adottate il 2026-11-27 (paragrafo 1.2) e applicate a tutto il file.
 L'altro branch usa CRLF; qui `.gitattributes` impone LF: si tiene LF.
@@ -251,7 +329,7 @@ L'altro branch usa CRLF; qui `.gitattributes` impone LF: si tiene LF.
 ---
 
 <a id="hap-7"></a>
-### B3. HAP-7 - Ipotesi: `hostapd -d` per tutta la vita dell'AP
+### HAP-7 (5.0.0) - Ipotesi: `hostapd -d` per tutta la vita dell'AP
 
 **Gravità:** Bassa · **Confidenza:** Ipotesi · **File:** [wilab/wifi/hostapd.py:247](wilab/wifi/hostapd.py#L247)
 
@@ -270,32 +348,8 @@ utile, soprattutto con HAP-8.
 
 ---
 
-<a id="api-7"></a>
-### B4. API-7 - Azioni modellate come percorsi
-
-**Gravità:** Bassa · **Confidenza:** Confermato · **File:** [wilab/api/routes/internet.py](wilab/api/routes/internet.py)
-
-**Problema.** `POST /internet/enable` e `POST /internet/disable` sono due endpoint per un booleano.
-
-**Come si riproduce.** Leggere l'elenco dei percorsi.
-
-**Come correggerlo.** Aggiungere il nuovo endpoint (non breaking) e poi togliere i vecchi (breaking). Decisione del 2026-11-25: rimandato, annotato in [TODOs/api/patch-access-point.md](TODOs/api/patch-access-point.md).
-
-```python
-class InternetRequest(BaseModel):
-    enabled: bool
-
-@router.put("/{reservation_id}/internet")
-def set_internet(body: InternetRequest, ...):
-    with hold_reservation(reservation_mgr, reservation):
-        status = (manager.enable_internet if body.enabled else manager.disable_internet)(reservation.device_id)
-        return {"internet_enabled": status.internet_enabled}
-```
-
----
-
 <a id="hap-6"></a>
-### T1. HAP-6 - Ipotesi: il TX power viene cambiato subito dopo l'avvio
+### HAP-6 (5.0.0) - Ipotesi: il TX power viene cambiato subito dopo l'avvio
 
 **Gravità:** Media · **Confidenza:** Ipotesi · **File:** [wilab/wifi/txpower.py](wilab/wifi/txpower.py), [wilab/wifi/startup.py](wilab/wifi/startup.py)
 
@@ -329,49 +383,50 @@ persona o una VM di prova.
 
 Da eseguire una volta per confermare i punti "Ipotesi", poi a ogni cambio di kernel, driver o adattatore.
 
-| Id | Prova | Conferma |
-|---|---|---|
-| H-05 | 24 ore con e senza comando TX power; contare i timeout del firmware nel log del kernel. | HAP-6 |
-| H-06 | `kill -9` del servizio con reti attive; verificare file, indirizzi e subnet dopo il riavvio. | NET-9, NET-14 |
-| H-07 | 24 ore con e senza `hostapd -d` sullo stesso traffico; confrontare `restarts.ap`. | HAP-7 |
-| H-11 | `systemd-tmpfiles --cat-config` e rete attiva oltre il limite di età. | STAB-2 |
-| H-12 | Rete attiva per 7 giorni con un client che ogni minuto si collega, ottiene un indirizzo, raggiunge Internet e registra l'esito. | obiettivo generale |
+| Id | Prova | Conferma | Rilascio |
+|---|---|---|---|
+| H-06 | `kill -9` del servizio con reti attive; verificare file, indirizzi, subnet e regole dopo il riavvio. | NET-9, NET-14 | 4.3.0 |
+| H-11 | `systemd-tmpfiles --cat-config` e rete attiva oltre il limite di età. | STAB-2 | 4.3.0 |
+| H-12 | Rete attiva per 7 giorni con un client che ogni minuto si collega, ottiene un indirizzo, raggiunge Internet e registra l'esito. | obiettivo generale | 4.5.0 |
+| H-05 | 24 ore con e senza comando TX power; contare i timeout del firmware nel log del kernel. | HAP-6 | 5.0.0 |
+| H-07 | 24 ore con e senza `hostapd -d` sullo stesso traffico; confrontare `restarts.ap`. | HAP-7 | 5.0.0 |
 
-H-12 è la prova di accettazione: nessuna correzione vale se una rete non resta su per una settimana.
+H-12 è la prova di accettazione della serie 4: nessuna correzione vale se una rete non resta su per
+una settimana.
 
 ### 4.2 Prove sulla macchina: root o intervento fisico (con conferma, sistema libero)
 
 Le eseguo io con `sudo`; telefono e ricollegamento fisico di un'antenna richiedono una persona vicino
 alla macchina. Il distacco simulato con un AP attivo può bloccare la VM (23/11).
 
-| ID | Intervento | Esito atteso |
-|---|---|---|
-| NET-14 | Client vero: download e `ssh` aperti, poi Internet disattivato; `kill -9` del servizio e regole dopo il riavvio. | Scheda [NET-14](#net-14). |
-| WD-5 | Antenna scollegata per più di 2 minuti senza reservation, poi ricollegata (stesso nome e, se capita, un altro). | La voce sparisce da `/status` dopo circa 2 minuti, `degraded` finisce; l'antenna ricollegata torna come nuova. |
-| WD-5 (AP attivo) | `WILAB_E2E=1 WILAB_E2E_USB=1 WILAB_E2E_USB_ACTIVE_AP=1 .venv/bin/pytest tests/e2e-tests/test_e2e_device_loss.py::test_antenna_gone_with_active_network`, mai eseguito. | Può bloccare la VM e staccare la USB (23/11): serve chi la ricollega. |
-| STAB-8 | Due reti attive; `time systemctl stop wi-lab`. | Arresto in meno di 60 s, nessun "stop-sigterm timed out" nel journal. |
-| STAB-5 | Spostare l'orologio della VM di +2 h con una reservation attiva. | La reservation non scade in anticipo. |
-| BUG-5 | Collegare un'antenna nuova a servizio avviato. | Compare in `/status` entro 30 s, oppure il motivo dello scarto è nel journal. |
-| ARCH-11 D1 | `make stop`, `make reload-drivers`, `make start`. | `OK mt7921u: reloaded (...)`; le due antenne tornano nella discovery. |
-| FS-13 | Dopo `KillMode=mixed`: due reti attive, `systemctl stop wi-lab`, poi `systemctl kill -s KILL wi-lab`. | Nel journal `Shutting down all networks` prima di `AP-DISABLED`; nessun hostapd o dnsmasq orfano dopo il kill. |
-| FS-1, FS-2 | Con una rete attiva tenere il lock xtables (`flock /run/xtables.lock sleep 20`) e chiamare `internet/disable`, poi `internet/enable`. | `500`, nessuna regola `wilab-block-` isolata in `iptables -S FORWARD`, lo stato non cambia; la ripetizione dopo il lock riesce. |
-| Telefono | SSID `Caffè ☕` e `my"net\` visibili; rete nascosta non ASCII; password di 8 e 63 caratteri; `wpa2-wpa3` con client WPA3 e WPA2 e `wpa1`; velocità a 20, 40 e 80 MHz sui 5 GHz con un client Wi-Fi 5 e uno Wi-Fi 6; `nslookup`; `/docs` e `ssh` verso il gateway rifiutati; isolamento tra reti; captive portal su `http://<gateway>:8081/`. | Connessione e DHCP funzionanti; host non raggiungibile dalla rete di test. |
+| ID | Intervento | Esito atteso | Rilascio |
+|---|---|---|---|
+| FS-13 | Dopo `KillMode=mixed`: due reti attive, `systemctl stop wi-lab`, poi `systemctl kill -s KILL wi-lab`. | Nel journal `Shutting down all networks` prima di `AP-DISABLED`; nessun hostapd o dnsmasq orfano dopo il kill. | 4.1.0 |
+| FS-1, FS-2 | Con una rete attiva tenere il lock xtables (`flock /run/xtables.lock sleep 20`) e chiamare `internet/disable`, poi `internet/enable`. | `500`, nessuna regola `wilab-block-` isolata in `iptables -S FORWARD`, lo stato non cambia; la ripetizione dopo il lock riesce. | 4.2.0 |
+| STAB-8 | Due reti attive; `time systemctl stop wi-lab`. | Arresto in meno di 60 s, nessun "stop-sigterm timed out" nel journal. | 4.2.0 |
+| STAB-5 | Spostare l'orologio della VM di +2 h con una reservation attiva; creare una rete dopo il salto. | La reservation non scade in anticipo e la rete creata dopo resta attiva (FS-3). | 4.2.0 |
+| NET-14 | Client vero: download e `ssh` aperti, poi Internet disattivato; `kill -9` del servizio e regole dopo il riavvio. | Scheda [NET-14](#net-14). | 4.3.0 |
+| Telefono | SSID `Caffè ☕` e `my"net\` visibili; rete nascosta non ASCII; password di 8 e 63 caratteri; `wpa2-wpa3` con client WPA3 e WPA2 e `wpa1`; velocità a 20, 40 e 80 MHz sui 5 GHz con un client Wi-Fi 5 e uno Wi-Fi 6; `nslookup`; `/docs` e `ssh` verso il gateway rifiutati; isolamento tra reti; captive portal su `http://<gateway>:8081/`. | Connessione e DHCP funzionanti; host non raggiungibile dalla rete di test. | 4.3.0 |
+| ARCH-11 D1 | `make stop`, `make reload-drivers`, `make start`. | `OK mt7921u: reloaded (...)`; le due antenne tornano nella discovery. | 4.4.0 |
+| BUG-5 | Collegare un'antenna nuova a servizio avviato. | Compare in `/status` entro 30 s, oppure il motivo dello scarto è nel journal. | 4.4.0 |
+| WD-5 | Antenna scollegata per più di 2 minuti senza reservation, poi ricollegata (stesso nome e, se capita, un altro). | La voce sparisce da `/status` dopo circa 2 minuti, `degraded` finisce; l'antenna ricollegata torna come nuova. | 4.4.0 |
+| WD-5 (AP attivo) | `WILAB_E2E=1 WILAB_E2E_USB=1 WILAB_E2E_USB_ACTIVE_AP=1 .venv/bin/pytest tests/e2e-tests/test_e2e_device_loss.py::test_antenna_gone_with_active_network`, mai eseguito. | Può bloccare la VM e staccare la USB (23/11): serve chi la ricollega. | 4.4.0 |
 
 ### 4.3 Run sulla macchina via API (tester)
 
 - **Monitoraggio continuo in ogni run:** `GET /api/v2/status` ogni 10-30 s (`status`, ogni voce di
   `degraded_reasons`, `recovery_state` e `runtime_state` delle antenne); `restarts` di
   `GET .../network` prima e dopo ogni test: ogni aumento corrisponde a un `restoring_ap` visto.
-- **Long run** (`WILAB_LONG_RUN=1 .venv/bin/pytest tests/long-run -s`, 2 ore): da rieseguire prima del
-  rilascio; ora finisce con il confronto di memoria, descrittori e thread del servizio (PERF-7).
-- **HAP-6, HAP-7:** run lunghe identiche con la configurazione cambiata tra una run e l'altra;
+- **Long run** (`WILAB_LONG_RUN=1 .venv/bin/pytest tests/long-run -s`, 2 ore): da rieseguire prima di
+  ogni rilascio; ora finisce con il confronto di memoria, descrittori e thread del servizio (PERF-7).
+- **HAP-6, HAP-7 (5.0.0):** run lunghe identiche con la configurazione cambiata tra una run e l'altra;
   confronto di `404 reservation_invalidated` e `restarts.ap`.
 
 ---
 
 <a id="cap-5"></a>
 <a id="nm-1"></a>
-## 5. NM-1 - Prova dei rami dell'installer che disattivano NetworkManager
+## 5. NM-1 (4.4.0) - Prova dei rami dell'installer che disattivano NetworkManager
 
 **Stato (2026-11-27):** fatto nel codice e verificato su questa macchina (stadi 06 e 07 senza domande,
 "Startup prechecks passed", nessun `nmcli`, riavvio della macchina con le radio `unmanaged` e nessuna
@@ -398,147 +453,45 @@ wpa_supplicant` prima della prova e la pulizia dopo. Lì:
 
 Scansione di tutto il codice (`wilab/`, `main.py`, `scripts/`, unit systemd) in cerca di bug e di
 punti deboli verso driver Wi-Fi, hostapd, dnsmasq e comandi dell'host instabili, più la revisione
-delle API per il rilascio. Nessun bug critico o alto. Le correzioni semplici sono state fatte subito
-(6.1); il resto è nella tabella 6.2, con le schede in fondo (6.3).
+delle API per il rilascio. Nessun bug critico o alto.
 
-Verifiche dopo le correzioni: 1162 unit verdi, `make lint` e `make type-check` puliti. **Nessuna
-correzione è stata provata sulla macchina** (servizio non riavviato, nessun e2e).
+### 6.1 Corretti nella 4.1.0
 
-### 6.1 Corretti il 2026-11-28
-
-| Id | Gravità | Cosa era | File |
-|---|---|---|---|
-| FS-1 | Media | Un `internet/disable` fallito a metà lasciava una sola regola `DROP`: traffico tagliato, stato "enabled", e ogni disable successivo rispondeva `500` fino al delete della rete. Ora la parte inserita viene tolta e il disable ripetuto installa il blocco intero. | `wilab/network/nat.py` |
-| FS-2 | Media | Un `internet/enable` fallito restava in `_nat_networks`: entro 30 s il watchdog completava le regole e dava Internet con lo stato "disabled". Ora un enable fallito toglie le sue regole e non resta tracciato. | `wilab/network/nat.py` |
-| FS-3 | Media | Buco di STAB-5: una rete creata o ripristinata dopo un salto in avanti dell'orologio scadeva subito, con la reservation ancora valida. Ora l'avvio usa la scadenza monotòna della reservation, e così `_time_left` del create. | `wilab/wifi/manager.py`, `wilab/wifi/watchdog.py`, `wilab/api/routes/network.py` |
-| FS-4 | Media | Controlli di salute: il risultato nasceva già vecchio (timbrato prima dei comandi) e ogni lettore di un risultato vecchio lo ricalcolava in coda agli altri, bloccando `/status` proprio con l'host in difficoltà. Ora si timbra dopo e un lettore non aspetta un ricalcolo in corso. `HostapdManager.is_running` non solleva più `KeyError` durante uno stop. | `wilab/health.py`, `wilab/wifi/hostapd.py` |
-| FS-5 | Bassa | `IsolationManager.remove_network` ignorava un `-D` fallito e dimenticava la subnet: regole `wilab-isolation` restavano nel firewall fino al riavvio. Ora solo "regola assente" è ignorato; il resto fa ripetere lo stop. | `wilab/network/isolation.py` |
-| FS-6 | Bassa | Un `config.yaml` con errore di sintassi YAML o non leggibile finiva in un traceback. Ora esce con un messaggio chiaro. (Il codice di uscita è [FS-16](#fs-16).) | `wilab/config.py` |
-| FS-7 | Bassa | In `verify_network` un controllo NAT fallito (nessuna default route, lock xtables) nascondeva i controlli di isolamento e host guard. Ora sono indipendenti. | `wilab/wifi/manager.py` |
-| FS-8 | Bassa | `ControlSocket.request` inviava prima di impostare il timeout: con hostapd bloccato e coda piena il thread restava fermo. | `wilab/wifi/hostapd_ctrl.py` |
-| FS-9 | Bassa | La discovery aggiungeva un'antenna al pool e solo dopo ne resettava la radio: un create arrivato nel mezzo si vedeva abbattere l'AP. Ora il reset viene prima. | `wilab/api/discovery.py` |
-| FS-10 | Bassa | `SubnetAllocator.allocate` eseguiva `ip route` sotto il proprio lock, e un ritiro di antenna lo aspettava tenendo il lock delle reservation. | `wilab/network/subnet_allocator.py` |
-| FS-11 | Bassa | Allo stop del servizio `watchdog.stopping` veniva impostato solo dopo l'attesa di uvicorn e della discovery (fino a 20 s): il watchdog poteva ripristinare un AP appena ucciso da systemd. Ora è la prima cosa. Il resto è [FS-13](#fs-13). | `wilab/api/context.py` |
-| API | — | `404` con `reason: not_found` su un percorso con reservation (ora `500`); `{{reservation_id}}` con doppie graffe in tre esempi; `operationId` generati da FastAPI; nessuno schema per le risposte `{"detail": "..."}`; schema d'errore anonimo ripetuto in ogni operazione; `422` documentato su operazioni senza corpo; riferimenti agli endpoint TX power rimossi; `reported_channel_width` al posto di `radio.channel_width.reported`. | `wilab/api/`, `wilab/models.py` |
+FS-1 … FS-16 (tranne FS-15, che è del QoS) e i punti sui testi delle API e sul codice `1001` di FS-22
+sono corretti: una riga ciascuno nel CHANGELOG della 4.1.0. Nessuna correzione è stata ancora provata
+sulla macchina: le prove sono nel paragrafo 4.2.
 
 ### 6.2 Aperti
 
-Priorità **Alta** = da chiudere prima del congelamento (sono anche nel Blocco A, paragrafo 2.1).
-
-| Id | Priorità | Gravità | Confidenza | Cosa fare |
+| Id | Rilascio | Gravità | Confidenza | Cosa fare |
 |---|---|---|---|---|
-| [FS-12](#fs-12) | **Alta** | Media | Confermato (riprodotto) | Watchdog: un ripristino con pulizia fallita non deve ripetersi ogni 5 s né contare come riavvio. |
-| [FS-13](#fs-13) | **Alta** | Media | Confermato (journal) / Probabile | `KillMode=mixed` nella unit systemd. |
-| [FS-14](#fs-14) | **Alta** | Media | Confermato | Host guard e isolamento prima di hostapd. |
-| [FS-22](#fs-22) | **Alta** | Bassa | Confermato | Decidere le ultime incongruenze del contratto delle API. |
-| [FS-16](#fs-16) | Media | Bassa | Confermato | Uscita `78` per errori di configurazione. |
-| [FS-17](#fs-17) | Bassa | Media | Ipotesi | Il watchdog può restare senza lock mentre i `GET` aspettano un `iw` bloccato. |
-| [FS-18](#fs-18) | Bassa | Bassa | Confermato (misurato) | Ogni stop di un AP aspetta fino a 2 s in `HostapdMonitor.close()`. |
-| [FS-19](#fs-19) | Bassa | Bassa | Confermato | Timeout di comandi sulla radio classificati come errori di configurazione. |
-| [FS-20](#fs-20) | Bassa | Bassa | Confermato (calcolo) | Un ripristino su canale DFS può superare `STALE_AFTER` e dare `loop_stalled`. |
-| [FS-21](#fs-21) | Bassa | Bassa | Confermato | Traceback e messaggi su più righe perdono la priorità nel journal. |
-| [FS-23](#fs-23) | Bassa | Bassa | Ipotesi | Casi non confermati: regole di blocco dopo una pulizia d'avvio fallita, host senza IPv6, link simbolici in `/tmp`, comandi del precheck. |
-| [FS-24](#fs-24) | Bassa | Bassa | Confermato | Strumenti rimasti indietro: `diagnose-ap.py`, `issue_txpower_diagnosis.sh`, budget fisso negli e2e, helper e marker non usati. |
+| [FS-17](#fs-17) | 4.2.0 | Media | Ipotesi | Il watchdog può restare senza lock mentre i `GET` aspettano un `iw` bloccato. |
+| [FS-18](#fs-18) | 4.2.0 | Bassa | Confermato (misurato) | Ogni stop di un AP aspetta fino a 2 s in `HostapdMonitor.close()`. |
+| [FS-20](#fs-20) | 4.2.0 | Bassa | Confermato (calcolo) | Un ripristino su canale DFS può superare `STALE_AFTER` e dare `loop_stalled`. |
+| [FS-23](#fs-23) | 4.3.0 | Bassa | Ipotesi | Casi non confermati: regole di blocco dopo una pulizia d'avvio fallita, host senza IPv6, link simbolici in `/tmp`, comandi del precheck. |
+| [FS-21](#fs-21) | 4.4.0 | Bassa | Confermato | Traceback e messaggi su più righe perdono la priorità nel journal. |
+| [FS-24](#fs-24) | 4.4.0 | Bassa | Confermato | Strumenti rimasti indietro: `diagnose-ap.py`, `issue_txpower_diagnosis.sh`, budget fisso negli e2e, helper e marker non usati. |
+| [FS-19](#fs-19) | 5.0.0 | Bassa | Confermato | Timeout di comandi sulla radio classificati come errori di configurazione. |
+| [FS-22](#fs-22) | 5.0.0 | Bassa | Confermato | `POST /reservations` risponde `200` e non `201`. |
 
 ### 6.3 Schede
 
-<a id="fs-12"></a>
-#### FS-12 - Watchdog: un ripristino con pulizia fallita si ripete ogni 5 s
-
-**Priorità:** Alta · **Gravità:** Media · **Confidenza:** Confermato (riprodotto con la fixture `faulty` di
-`test_watchdog.py`) · **File:** [wilab/wifi/watchdog.py](wilab/wifi/watchdog.py) (`_tick`, `_restart`,
-`_restore_ap`, `_owe`, `_retry_pending`), [wilab/wifi/manager.py](wilab/wifi/manager.py) (`_stop_network`)
-
-**Problema.** hostapd muore e `release_device` fallisce con l'antenna presente (lock xtables, hostapd
-bloccato nel kernel). `_restore_ap` chiama `_owe`, che dovrebbe riprovare dopo 15 s e, al secondo
-fallimento, mettere in quarantena senza reset USB (REV-10). Ma uno stop fallito lascia la rete in
-`manager.active`, e al giro dopo `_tick` scarta il ripristino dovuto (`status is not None` vale "la
-rete è tornata") e rifà tutto da capo. In più `_restart` chiama `reservation.record_restart("ap")`
-prima del ripristino e `watch.restores.append` dopo, anche quando non è stato ripristinato nulla.
-
-**Effetto.** Nessun backoff: uno smontaggio ogni 5 s. `restarts.ap` cresce di 1 a giro (il client lo
-confronta prima e dopo un test). Il budget si consuma con pulizie fallite; quando la pulizia
-riesce il budget è finito e l'antenna va in quarantena con `radio_fault=True`, cioè con il reset USB
-che REV-10 voleva evitare. Il ramo "seconda pulizia fallita" di `_retry_pending` non viene mai raggiunto.
-
-**Come si riproduce.** Test: `release_device` che solleva sempre, 8 giri da 5 s: `ap_restarts == 8`,
-`len(watch.restores) == 8`. Al primo giro con pulizia riuscita: quarantena, `start_network` mai chiamato.
-I test esistenti chiamano `_restore_ap` e `_retry_pending` direttamente e non vedono `_tick`.
-
-**Come correggerlo.** Ricordare in `_Pending` la rete fallita e scartare il ripristino dovuto solo se
-`status is not None and status is not pending.network`. Spostare `record_restart` e
-`restores.append` dopo un `release_device` riuscito (o saltarli quando `_restore_ap` finisce in `_owe`
-o annullato). Aggiungere un test che passa da `tick`. Tocca la macchina a stati: dopo, `test_soak.py`
-e gli e2e del watchdog.
-
-<a id="fs-13"></a>
-#### FS-13 - `systemctl stop` uccide hostapd e dnsmasq prima dell'arresto del servizio
-
-**Priorità:** Alta · **Gravità:** Media · **Confidenza:** Confermato dal journal (stop del 2026-11-28
-00:02:09: `AP-DISABLED` 26 ms prima di `Shutting down all networks`); il ripristino del watchdog in
-quella finestra è Probabile · **File:** [install/systemd/wi-lab.service.template](install/systemd/wi-lab.service.template)
-
-**Problema.** Senza `KillMode=`, systemd manda SIGTERM a tutto il cgroup insieme: hostapd e dnsmasq
-muoiono mentre il servizio non ha ancora iniziato il proprio arresto ordinato (regole, indirizzi, file).
-La parte nel codice è fatta (FS-11: `watchdog.stopping` impostato per primo).
-
-**Come correggerlo.** `KillMode=mixed` nella sezione `[Service]`: SIGTERM solo al processo principale,
-che ferma i figli nell'ordine giusto; alla fine systemd manda SIGKILL a ciò che resta. È una modifica
-della unit installata: va annotata nel CHANGELOG come "Reinstall the systemd unit" e provata sulla
-macchina (riga FS-13 del paragrafo 4.2), compreso `systemctl kill -s KILL wi-lab`, dove i figli
-orfani devono essere ripuliti dall'avvio successivo (`cleanup_runtime`).
-
-<a id="fs-14"></a>
-#### FS-14 - Host guard e isolamento arrivano dopo che l'AP serve i client
-
-**Priorità:** Alta · **Gravità:** Media (sicurezza, finestra di 0,5-1 s a ogni avvio e a ogni
-ripristino) · **Confidenza:** Confermato · **File:** [wilab/wifi/startup.py](wilab/wifi/startup.py)
-
-**Problema.** L'ordine degli stadi è blocco Internet (se disattivato) → hostapd → gateway → dnsmasq →
-captive portal → NAT → isolamento → host guard. Un client che si riassocia subito, o con indirizzo
-statico, raggiunge l'API e SSH sull'indirizzo del gateway finché non arriva la guard, e le altre subnet
-finché non arriva l'isolamento (con policy FORWARD `ACCEPT`). Lo stop fa il contrario di proposito
-(tiene entrambe finché hostapd può girare, REV-7). `docs/networking.md` ora descrive l'ordine reale.
-
-**Come correggerlo.** Spostare "isolate network" e "protect host" prima di "start AP", come già fatto
-per il blocco Internet: funzionano con l'interfaccia giù, la porta del portale viene dalla
-configurazione, e il rollback le toglie con `release_device`. Aggiornare i test che controllano
-l'ordine degli stadi, la tabella degli stadi in `docs/architecture.md` e `docs/networking.md` §5.
-
 <a id="fs-22"></a>
-#### FS-22 - Ultime incongruenze del contratto delle API (da decidere)
+#### FS-22 (5.0.0) - `POST /reservations` risponde `200` e non `201`
 
-**Priorità:** Alta (dopo il congelamento non si cambiano più) · **Gravità:** Bassa · **Confidenza:**
-Confermato · **File:** [wilab/api/](wilab/api/)
+**Gravità:** Bassa · **Confidenza:** Confermato · **File:** [wilab/api/routes/reservation.py](wilab/api/routes/reservation.py)
 
-Ognuna è una decisione, non un bug. Le proposte sono mie.
+**Problema.** `POST /reservations` crea una risorsa e risponde `200`, mentre il create dell'AP risponde
+`202`. Nella serie 4 resta `200`: è documentato e usato dal frontend e dai test.
 
-| # | Incongruenza | Proposta |
-|---|---|---|
-| 1 | `POST /reservations` crea una risorsa e risponde `200`; il create dell'AP risponde `202`. | Lasciare `200` (documentato, usato da frontend e test) oppure passare a `201` ora. Proposta: lasciare. |
-| 2 | I testi delle API (descrizioni, messaggi d'errore, esempi) usano ancora "adapter", "device" e "network" dove `CLAUDE.md` fissa "antenna" e "access point" (per esempio il messaggio di `1006`: "Another operation on this adapter…"). I messaggi sono "solo per la visualizzazione", ma alcuni test li confrontano. | Un passaggio unico su `wilab/api/` e sui test che confrontano i messaggi. I nomi dei `reason` (`device_busy`, `no_device_available`) restano: sono contratto. |
-| 3 | `ApiErrorCode.RETRY_LATER = 1001` è nell'enum ma non viene mai risposto (va contro "niente residui"). `1004` è già stato tolto. | Toglierlo dall'enum e lasciarlo solo nella tabella "Reserved codes" di `docs/error-codes.md` (adeguare `test_error_codes.py`). |
-| 4 | `docs/ap-creation-procedure.md` §3.1 dà al client dei massimi di ripetizione (30 volte per `1006`, 12 per `503 / 1012`, 60 per `1002`, 3 dopo una risposta persa) e timeout HTTP (30 s; 60 s per stop e release). Sono raccomandazioni scritte durante la revisione, non limiti del server. | Confermarli o cambiarli prima di scrivere il client. |
-| 5 | `internet/enable` e `internet/disable` sono due percorsi per un booleano ([API-7](#api-7), rimandato). | Resta rimandato. |
-
-<a id="fs-16"></a>
-#### FS-16 - Un `config.yaml` sbagliato fa riavviare il servizio ogni 10 s
-
-**Priorità:** Media · **Gravità:** Bassa · **Confidenza:** Confermato · **File:** [main.py](main.py),
-[wilab/config.py](wilab/config.py), unit systemd (`RestartPreventExitStatus=78`)
-
-**Problema.** Ogni errore di configurazione è `SystemExit(<testo>)`, cioè codice 1: con
-`Restart=always` la unit riparte per sempre, mentre il codice 78 esiste proprio per gli errori che un
-riavvio non risolve. (Il traceback sugli errori YAML è corretto: FS-6.)
-
-**Come correggerlo.** In `main()`: intercettare il `SystemExit` di `load_config` con messaggio di
-testo, scriverlo a `CRITICAL` e uscire con `EXIT_PRECHECK_FAILED` (78). Adeguare
-`docs/troubleshooting.md` e una riga di CHANGELOG. È visibile a chi installa: prima del congelamento.
+**Come correggerlo.** Nella 5.0.0 rispondere `201`, con il capitolo di migrazione. Le altre due voci
+della scheda originale sono altrove: i massimi di retry consigliati al client nel paragrafo 2.1;
+`internet/enable|disable` è diventato `PUT .../internet` nella 4.1.0 (API-7).
 
 <a id="fs-17"></a>
-#### FS-17 - Ipotesi: il watchdog resta senza lock mentre i `GET` aspettano `iw`
+#### FS-17 (4.2.0) - Ipotesi: il watchdog resta senza lock mentre i `GET` aspettano `iw`
 
-**Priorità:** Bassa · **Gravità:** Media · **Confidenza:** Ipotesi · **File:** [wilab/wifi/watchdog.py](wilab/wifi/watchdog.py)
+**Gravità:** Media · **Confidenza:** Ipotesi · **File:** [wilab/wifi/watchdog.py](wilab/wifi/watchdog.py)
 (`tick`: `lock.acquire(blocking=False)`), [wilab/wifi/manager.py](wilab/wifi/manager.py) (`get_status`)
 
 **Problema.** `GET /access-point/{id}` esegue fino a tre comandi `iw` sotto il lock dell'antenna; con un
@@ -551,9 +504,9 @@ letture di larghezza di canale e TX power come già fa l'elenco dei client (PERF
 riprodotto: test con `iw` finto lento e un thread che interroga.
 
 <a id="fs-18"></a>
-#### FS-18 - Ogni stop di un AP aspetta fino a 2 s in `HostapdMonitor.close()`
+#### FS-18 (4.2.0) - Ogni stop di un AP aspetta fino a 2 s in `HostapdMonitor.close()`
 
-**Priorità:** Bassa · **Gravità:** Bassa · **Confidenza:** Confermato (misurato: 0,8-1,9 s) · **File:**
+**Gravità:** Bassa · **Confidenza:** Confermato (misurato: 0,8-1,9 s) · **File:**
 [wilab/wifi/hostapd_ctrl.py](wilab/wifi/hostapd_ctrl.py)
 
 **Problema.** `close()` chiude i socket e poi fa `join`: il thread è fermo in `receive(PING_INTERVAL)` e
@@ -564,9 +517,9 @@ ripristino tengono il lock dell'antenna circa 1 s in più.
 eventi, o un datagramma a sé stesso). Verificare con gli e2e di start/stop.
 
 <a id="fs-19"></a>
-#### FS-19 - Timeout di comandi sulla radio riportati come errori di configurazione
+#### FS-19 (5.0.0) - Timeout di comandi sulla radio riportati come errori di configurazione
 
-**Priorità:** Bassa · **Gravità:** Bassa · **Confidenza:** Confermato · **File:** [wilab/wifi/interface.py](wilab/wifi/interface.py),
+**Gravità:** Bassa · **Confidenza:** Confermato · **File:** [wilab/wifi/interface.py](wilab/wifi/interface.py),
 [wilab/wifi/startup.py](wilab/wifi/startup.py)
 
 **Problema.** `validate_interface_exists` trasforma ogni `CommandError` (anche `CommandTimeout` e
@@ -575,12 +528,14 @@ messaggio falso. Anche un timeout di `ip addr add` (stadio `gateway`) è `CONFIG
 blocco del driver tre righe dopo, dentro `hostapd.start`, è un guasto radio con retry e quarantena.
 
 **Come correggerlo.** Trattare `CommandTimeout`/`CommandStuck` su un comando rivolto all'interfaccia
-radio come `TRANSIENT_RADIO` nei due punti.
+radio come `TRANSIENT_RADIO` nei due punti. Il client vede un esito diverso per lo stesso guasto
+(retry del server e, se falliscono tutti, `404 reservation_invalidated` invece di `start_failed`): per
+questo è nella 5.0.0.
 
 <a id="fs-20"></a>
-#### FS-20 - Un ripristino su canale DFS può superare `STALE_AFTER`
+#### FS-20 (4.2.0) - Un ripristino su canale DFS può superare `STALE_AFTER`
 
-**Priorità:** Bassa · **Gravità:** Bassa · **Confidenza:** Confermato (calcolo) · **File:** [wilab/heartbeat.py](wilab/heartbeat.py),
+**Gravità:** Bassa · **Confidenza:** Confermato (calcolo) · **File:** [wilab/heartbeat.py](wilab/heartbeat.py),
 [wilab/wifi/watchdog.py](wilab/wifi/watchdog.py)
 
 **Problema.** Il watchdog ripristina con `allow_internal_retry=True` dentro `tick()`: su DFS fino a
@@ -590,9 +545,9 @@ ha un `ERROR` per un ripristino legittimo.
 **Come correggerlo.** Battere il heartbeat da dentro il ripristino, a ogni tentativo.
 
 <a id="fs-21"></a>
-#### FS-21 - Traceback e messaggi su più righe perdono la priorità nel journal
+#### FS-21 (4.4.0) - Traceback e messaggi su più righe perdono la priorità nel journal
 
-**Priorità:** Bassa · **Gravità:** Bassa · **Confidenza:** Confermato (`journalctl -u wi-lab -p err | grep -c Traceback` dà 0, contro 32 senza `-p`) · **File:** [wilab/log.py](wilab/log.py)
+**Gravità:** Bassa · **Confidenza:** Confermato (`journalctl -u wi-lab -p err | grep -c Traceback` dà 0, contro 32 senza `-p`) · **File:** [wilab/log.py](wilab/log.py)
 
 **Problema.** Il prefisso `<N>` è messo una volta per record e journald divide sulle righe: le righe
 dopo la prima non hanno priorità.
@@ -600,9 +555,9 @@ dopo la prima non hanno priorità.
 **Come correggerlo.** Un `Formatter` che mette il prefisso a ogni riga quando scrive nel journal.
 
 <a id="fs-23"></a>
-#### FS-23 - Casi plausibili non confermati
+#### FS-23 (4.3.0) - Casi plausibili non confermati
 
-**Priorità:** Bassa · **Confidenza:** Ipotesi (ognuno da riprodurre prima di toccare il codice)
+**Confidenza:** Ipotesi (ognuno da riprodurre prima di toccare il codice)
 
 - **Regole di blocco dopo una pulizia d'avvio fallita** (`nat.py`, `remove_stale_rules` avvisa
   soltanto): una regola `wilab-block-<if>` sopravvissuta bloccherebbe una nuova rete con Internet
@@ -617,9 +572,9 @@ dopo la prima non hanno priorità.
   Ubuntu Server).
 
 <a id="fs-24"></a>
-#### FS-24 - Strumenti e test rimasti indietro
+#### FS-24 (4.4.0) - Strumenti e test rimasti indietro
 
-**Priorità:** Bassa · **Confidenza:** Confermato
+**Confidenza:** Confermato
 
 - `diagnostics/diagnose-ap.py` legge `networks[].net_id` da `config.yaml`, che ora ha `antennas:`:
   fallisce. Da riscrivere o togliere.

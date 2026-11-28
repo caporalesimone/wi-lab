@@ -552,7 +552,7 @@ def test_verify_moves_the_rules_of_a_running_network(moving_route):
 
 
 def test_verify_leaves_a_network_with_internet_disabled_alone(moving_route):
-    """The watchdog check must not give Internet back after `internet/disable`."""
+    """The watchdog check must not give Internet back after `PUT ./internet` with `enabled: false`."""
     _route, fw = moving_route
     nat = NatManager("auto")
     nat.enable_nat("wlan0", "wlan0", "192.168.120.0/24")

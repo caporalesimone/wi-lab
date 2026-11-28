@@ -147,6 +147,20 @@ class StartAttempt:
                     mgr.nat_manager.block_internet(interface, device_id)
             except RuntimeError as exc:
                 raise CommandError(str(exc)) from exc
+        # The host itself is off limits to AP clients (SEC-3), and the other
+        # networks too (NET-2). Both are in place before hostapd starts: a client
+        # that associates at once never finds them missing (FS-14). Neither rule
+        # needs the interface to be up, and a rollback removes them (the guard is
+        # tracked before its rules, the isolation by the assigned subnet).
+        self.stage = "protect host"
+        with mgr._firewall_lock:
+            mgr.host_guard.add(
+                interface, device_id, mgr.config.captive_portal_port if req.captive_portal else None,
+            )
+        self.stage = "isolate network"
+        with mgr._firewall_lock:
+            mgr.isolation_manager.add_network(subnet)
+        logger.info("Isolation rules applied for %s (%s)", device_id, subnet)
         self.stage = "start AP"
         mgr.hostapd_manager.start(
             net_id=device_id,
@@ -198,19 +212,6 @@ class StartAttempt:
             except RuntimeError as exc:
                 raise CommandError(str(exc)) from exc
             logger.info("NAT enabled for %s", device_id)
-        self.stage = "isolate network"
-        with mgr._firewall_lock:
-            mgr.isolation_manager.add_network(subnet)
-        logger.info("Isolation rules applied for %s (%s)", device_id, subnet)
-        # The host itself is off limits to AP clients (SEC-3); part of the
-        # startup like NAT and isolation, so it is never silently missing.
-        self.stage = "protect host"
-        running_portal = mgr.captive_portals.get(device_id)
-        with mgr._firewall_lock:
-            mgr.host_guard.add(
-                interface, device_id,
-                running_portal.port if running_portal is not None else None,
-            )
 
 
 def _failure(message: str, stage: str, kind: FailureKind) -> StartupFailure:

@@ -25,8 +25,15 @@ def main():
     # ⚠️ WARNING: Running with network_mode=host impacts the host system
     log_host_impact_warning()
     
-    # Load configuration (exits with descriptive error on failure)
-    config = load_config()
+    # A wrong config.yaml is fixed by a person, not by a restart: exit 78 like a
+    # failed precheck, so the unit stops instead of restarting every 10 s (FS-16).
+    try:
+        config = load_config()
+    except SystemExit as exc:
+        if isinstance(exc.code, str):
+            logger.critical("%s", exc.code)
+            raise SystemExit(EXIT_PRECHECK_FAILED) from exc
+        raise
     # Until here the level is INFO: the startup lines above are always written.
     log.set_level(log.level_of(config.log_level))
     logger.info("Configuration loaded from %s (log level %s)",

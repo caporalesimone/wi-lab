@@ -215,7 +215,8 @@ Wi-Lab starts **without antennas**. A discovery service starts with the API. It 
 antennas and continues to look for new antennas during the full life of the process.
 
 **Startup prechecks** ([wilab/precheck.py](../wilab/precheck.py)) run before the service loads
-the configuration. A `fatal` result stops the service with exit code `78`. The unit has
+the configuration. A `fatal` result stops the service with exit code `78`. A `config.yaml` that
+is not valid also stops it with exit code `78`, with the cause in a `CRITICAL` line. The unit has
 `RestartPreventExitStatus=78`, thus systemd leaves it `failed` with the cause in the journal and
 does not restart it. A `warning` goes to the journal and the service starts. If there is no
 result, the journal shows `Startup prechecks passed`.
@@ -577,6 +578,8 @@ sequenceDiagram
     opt internet disabled
         NM->>FW: stage internet_block: block Internet
     end
+    NM->>FW: stage host_guard: add the host guard chain
+    NM->>FW: stage isolation: add the isolation rules, all or nothing
     NM->>HA: stage hostapd: start(ssid, channel, band, encryption, ...)
     HA->>HA: write hostapd.conf (ssid2 in hex) in a private directory with the control socket
     HA->>OS: ip link down, iw set type managed, ip addr flush
@@ -593,8 +596,6 @@ sequenceDiagram
     opt internet enabled
         NM->>FW: stage nat: enable NAT
     end
-    NM->>FW: stage isolation: add the isolation rules, all or nothing
-    NM->>FW: stage host_guard: add the host guard chain
     alt a stage failed
         NM->>NM: release_device rollback
         NM->>NM: internal retry (a maximum of 3 starts), or raise StartupFailure
@@ -610,13 +611,17 @@ The stage order is the order in `StartAttempt.run()` (`wilab/wifi/startup.py`). 
 | Order | Stage (`error.stage`) | What it does | Condition |
 |---|---|---|---|
 | 1 | `internet_block` | Adds the rules that block Internet for this interface. | Only when Internet is disabled |
-| 2 | `hostapd` | Prepares the interface, starts hostapd, waits for `ENABLED`. | Always |
-| 3 | `gateway` | Adds the gateway address to the interface. | Always |
-| 4 | `dhcp` | Starts dnsmasq. | Always |
-| 5 | `captive_portal` | Installs the portal chains and starts the portal web server. | Only with `captive_portal.enabled` |
-| 6 | `nat` | Adds the NAT rules to the upstream interface. | Only when Internet is enabled |
-| 7 | `isolation` | Adds the isolation rules between the access points. | Always |
-| 8 | `host_guard` | Adds the chain that keeps the clients away from the host. | Always |
+| 2 | `host_guard` | Adds the chain that keeps the clients away from the host. | Always |
+| 3 | `isolation` | Adds the isolation rules between the access points. | Always |
+| 4 | `hostapd` | Prepares the interface, starts hostapd, waits for `ENABLED`. | Always |
+| 5 | `gateway` | Adds the gateway address to the interface. | Always |
+| 6 | `dhcp` | Starts dnsmasq. | Always |
+| 7 | `captive_portal` | Installs the portal chains and starts the portal web server. | Only with `captive_portal.enabled` |
+| 8 | `nat` | Adds the NAT rules to the upstream interface. | Only when Internet is enabled |
+
+The firewall rules that protect the host and the other access points (stages 1 to 3) are in
+place before hostapd starts. Thus a client that connects immediately never finds them missing
+(Fable FS-14). These rules do not need the interface to be up.
 
 One more value, `interface`, comes from the checks before the first stage: the interface is
 not usable or `iw` cannot read its channels. NAT, isolation and host guard are part of the
@@ -960,7 +965,7 @@ sequenceDiagram
         end
     end
     alt access point ready
-        NM->>FW: gateway address, dnsmasq, captive portal, NAT (if Internet), isolation, host guard
+        NM->>FW: host guard, isolation (before hostapd), then gateway address, dnsmasq, captive portal, NAT (if Internet)
         alt one of them fails
             NM->>NM: rollback of the full access point
             Note over J: job kept as start_failed with error 1013 and stage, reservation kept
@@ -1415,11 +1420,14 @@ sequenceDiagram
 A failed stop of an expired access point never raises an error in a request. It goes to the
 cleanup backoff of [section 4](#4-reservation-lifecycle) (Fable REV-12).
 
-**Shutdown.** On `SIGTERM` from systemd, Uvicorn gives the requests that run 10 s
+**Shutdown.** The unit has `KillMode=mixed`: systemd sends `SIGTERM` only to Wi-Lab, not to
+hostapd and dnsmasq, and sends `SIGKILL` to the processes that are left after Wi-Lab exits
+(Fable FS-13). On `SIGTERM`, Uvicorn gives the requests that run 10 s
 (`timeout_graceful_shutdown`). Then the lifespan calls `AppContext.stop()`, which does these
 steps in this order:
 
-1. It stops the pings to systemd and the health checks, and sends `STOPPING=1`.
+1. It stops the pings to systemd and the health checks, tells the watchdog to stop (it must not
+   restore an access point that the shutdown removes), and sends `STOPPING=1`.
 2. It stops device discovery and waits a maximum of 10 s for its thread.
 3. It calls `NetworkManager.shutdown_all()`:
    1. It stops the recovery worker, the re-probe loop, the watchdog and the expiry loop.

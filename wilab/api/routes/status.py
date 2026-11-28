@@ -38,9 +38,9 @@ _CHECKS_FIELDS_EXAMPLE = {
 
 RESTART_MESSAGES = {
     (True, False): "Security updates were installed on the host: restart Wi-Lab "
-                   "(systemctl restart wi-lab) when no network is in use",
-    (False, True): "Security updates were installed on the host: reboot it when no network is in use",
-    (True, True): "Security updates were installed on the host: reboot it when no network is in use",
+                   "(systemctl restart wi-lab) when no access point is in use",
+    (False, True): "Security updates were installed on the host: reboot it when no access point is in use",
+    (True, True): "Security updates were installed on the host: reboot it when no access point is in use",
 }
 
 
@@ -94,7 +94,7 @@ class SystemStatus(BaseModel):
             "description": (
                 "Health and allocation snapshot. `service.health` is `good` or `degraded`, "
                 "`service.free_antennas` how many antennas a reservation would get now; "
-                "`degraded` lists why in `service.degraded_reasons` (quarantined antenna, network "
+                "`degraded` lists why in `service.degraded_reasons` (quarantined antenna, access point "
                 "being repaired, dead hostapd or dnsmasq, missing NAT rule, "
                 "stuck host command, stalled loop); `checks` gives the detail of every check. The "
                 "antennas one by one are in `GET /antennas`."
@@ -109,7 +109,7 @@ class SystemStatus(BaseModel):
                     },
                 },
                 "one_reserved": {
-                    "summary": "good - one antenna reserved with a network, one free",
+                    "summary": "good - one antenna reserved with an access point, one free",
                     "value": {
                         "version": "4.1.0",
                         "service": {"health": "good", "free_antennas": 1, "degraded_reasons": [], "restart_required": None},
@@ -117,14 +117,14 @@ class SystemStatus(BaseModel):
                     },
                 },
                 "degraded_quarantine": {
-                    "summary": "degraded - one adapter quarantined, another being repaired",
+                    "summary": "degraded - one antenna quarantined, an access point in repair",
                     "value": {
                         "version": "4.1.0",
                         "service": {"health": "degraded", "free_antennas": 0, "degraded_reasons": [
                             {"code": "antenna_quarantined", "interface": "wlan0",
                              "message": "Antenna quarantined (unavailable)"},
                             {"code": "access_point_being_repaired", "interface": "wlan1",
-                             "message": "Network being repaired by the watchdog (restoring_ap)"},
+                             "message": "Access point in repair by the watchdog (restoring_ap)"},
                         ], "restart_required": {
                             "service": True, "system": False, "since": "2026-11-27T06:39:50Z",
                             "message": RESTART_MESSAGES[(True, False)],
@@ -217,11 +217,11 @@ def system_status(
 # Stable codes of `degraded_reasons`.
 REASON_MESSAGES = {
     "antenna_quarantined": "Antenna quarantined ({state})",
-    "access_point_being_repaired": "Network being repaired by the watchdog ({state})",
+    "access_point_being_repaired": "Access point in repair by the watchdog ({state})",
     "hostapd_not_running": "hostapd is not running",
     "dnsmasq_not_running": "dnsmasq (DHCP) is not running",
     "nat_rule_missing": "NAT rule missing: no Internet access",
-    "command_stuck": "{count} host command(s) stuck in the kernel; the adapter may need a reset",
+    "command_stuck": "{count} host command(s) stuck in the kernel; the antenna may need a reset",
     "loop_stalled": "Background loop stalled: {loops}",
     "access_point_stop_incomplete": "A stop did not complete (hostapd stuck in the kernel); the owner repeats DELETE /access-point/{{reservation_id}}",
     "cleanup_failed": "Cleanup failed {count} time(s) in a row; the antenna stays held, next attempt in {wait} s",

@@ -9,7 +9,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { NetworkCardComponent } from './components/network-card/network-card.component';
-import { ReservationDialogComponent } from './components/reservation-dialog/reservation-dialog.component';
+import { AntennaChoice, ReservationDialogComponent } from './components/reservation-dialog/reservation-dialog.component';
 import { ConfirmReleaseAllDialogComponent } from './components/confirm-release-all-dialog/confirm-release-all-dialog.component';
 import { TokenDialogComponent } from './components/token-dialog/token-dialog.component';
 import { forkJoin } from 'rxjs';
@@ -77,6 +77,8 @@ export class AppComponent implements OnInit, OnDestroy {
 
   /** Error info when all devices are busy */
   capacityError: NoDeviceAvailableError | null = null;
+  /** The antenna asked in the reservation that answered 409 / 1005; null: any free antenna. */
+  capacityInterface: string | null = null;
   capacityCountdown = 0;
   reservationPending = false;
   releaseAllPending = false;
@@ -263,11 +265,13 @@ export class AppComponent implements OnInit, OnDestroy {
     this.capacityError = null;
     this.clearCapacityTimer();
     const dialogRef = this.dialog.open(ReservationDialogComponent, {
-      width: '450px',
+      width: '520px',
+      maxWidth: '95vw',
       data: {
         allowUnlimited: this.allowUnlimitedReservation,
         minSeconds: this.reservationPolicy.min_seconds,
-        maxSeconds: this.reservationPolicy.max_seconds
+        maxSeconds: this.reservationPolicy.max_seconds,
+        antennas: this.antennaChoices()
       }
     });
 
@@ -275,6 +279,15 @@ export class AppComponent implements OnInit, OnDestroy {
       if (result) {
         this.createReservation(result);
       }
+    });
+  }
+
+  /** The antennas for the reservation dialog, from the last GET /antennas (the server still decides). */
+  private antennaChoices(): AntennaChoice[] {
+    return this.slots.map(slot => {
+      const note = slot.recoveryState ? 'quarantined'
+        : (slot.myReservation || slot.occupiedByOther) ? 'reserved' : '';
+      return { interface: slot.interface, display_name: slot.display_name, available: note === '', note };
     });
   }
 
@@ -300,6 +313,7 @@ export class AppComponent implements OnInit, OnDestroy {
         if (raw?.status === 409 && detail?.code === RecoveryCode.NoDeviceAvailable &&
             (typeof detail.next_available_in === 'number' || detail.next_available_in === null)) {
           this.capacityError = detail as NoDeviceAvailableError;
+          this.capacityInterface = req.interface ?? null;
           if (typeof detail.next_available_in === 'number') {
             this.startCapacityTimer(detail.next_available_in);
           }
@@ -310,7 +324,9 @@ export class AppComponent implements OnInit, OnDestroy {
           const unavailable = raw?.status === 503 && detail?.code === RecoveryCode.DeviceUnavailable;
           if (unavailable) this.refreshStatus();
           const message = unavailable
-            ? 'No devices can be reserved: the antennas are unavailable and no recovery is running.'
+            ? (req.interface
+              ? `Antenna ${req.interface} is quarantined: reserve without choosing an antenna, or choose another one.`
+              : 'No devices can be reserved: the antennas are unavailable and no recovery is running.')
             : 'Reservation failed';
           this.snackBar.open(apiErrorToast(message, err), 'Close', {
             duration: 10000,

@@ -128,7 +128,7 @@ reasons. These four values are stable.
 | Create the access point | Send the same body again (`202` or `200`), or poll the access point. The same body never starts a second access point. |
 | Stop the access point | Repeat it. `409 / 1007` means that the first request stopped it. |
 | Release | Repeat it. `404` with `reservation_released` means that the first request released it. |
-| Internet enable or disable | Repeat it: the operation is idempotent. |
+| Set the Internet access (`PUT`) | Repeat it: the operation is idempotent. |
 
 6. **Polling:** the access point every 1 s to 2 s during a start or a repair; `GET /status`
    every 10 s to 30 s. `GET /status` and `GET /antennas` run no host command.

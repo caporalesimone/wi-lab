@@ -84,10 +84,10 @@ STOP_RETRY_PAUSE = 2.0
 _STOP_RESPONSE_503 = {
     **DEVICE_BUSY_RESPONSE,
     "description": (
-        "`detail.code: 1006` (`device_busy`): the adapter is busy, nothing was changed; repeat "
+        "`detail.code: 1006` (`device_busy`): the antenna is busy, nothing was changed; repeat "
         "after `Retry-After` (2 s). `detail.code: 1012` (`stop_incomplete`): the stop did not "
         "complete even after the server repeated it for 15 s (hostapd stuck in the kernel after "
-        "a driver firmware timeout). The network is half stopped: `GET /access-point/{reservation_id}` reports "
+        "a driver firmware timeout). The access point is half stopped: `GET /access-point/{reservation_id}` reports "
         "`runtime_state: stop_failed` and the watchdog leaves it alone. Repeat the DELETE after "
         "`Retry-After` (5 s)."
     ),
@@ -147,15 +147,15 @@ _CREATE_RESPONSES: dict = {
     503: {
         **DEVICE_BUSY_RESPONSE,
         "description": (
-            "`detail.code: 1006` (`device_busy`), only for the same body on a network already "
-            "running (the `200` case): reading the network waited 5 s for another operation on "
-            "the adapter. Nothing was changed; repeat the same create after `Retry-After` (2 s). "
+            "`detail.code: 1006` (`device_busy`), only for the same body on an access point that "
+            "already runs (the `200` case): the read waited 5 s for another operation on "
+            "the antenna. Nothing was changed; repeat the same create after `Retry-After` (2 s). "
             "A create that starts an access point answers `202` immediately and never `1006`."
         ),
     },
     202: {
         "description": (
-            "Start accepted: the network with `active: false` and `runtime_state: starting` "
+            "Start accepted: the access point with `active: false` and `runtime_state: starting` "
             "(the same schema as `GET /access-point/{reservation_id}`). Poll `GET /access-point/{reservation_id}` every 1-2 s. "
             "Also the answer to the same body while that start is running."
         ),
@@ -163,8 +163,8 @@ _CREATE_RESPONSES: dict = {
     },
     200: {
         "description": (
-            "The same body on a network that is already running with exactly these settings "
-            "(for example a create repeated after a lost answer): the network, nothing is restarted."
+            "The same body on an access point that already runs with exactly these settings "
+            "(for example a create repeated after a lost answer): the access point, nothing is restarted."
         ),
         "model": NetworkResponse,
         "content": {"application/json": {"example": {**_ACTIVE_EXAMPLE, "clients": []}}},
@@ -174,7 +174,7 @@ _CREATE_RESPONSES: dict = {
     }}},
     409: {
         "description": (
-            "A network with different settings runs or is starting (1008; the same body "
+            "An access point with different settings runs or starts (1008; the same body "
             "answers 202 or 200), a watchdog repair in progress (1009), or the last stop did "
             "not complete (1012: repeat DELETE /access-point/{reservation_id}, then the create)."
         ),
@@ -265,7 +265,7 @@ _CREATE_RESPONSES: dict = {
 
 _CREATE_BODY_EXAMPLES: dict = {
     "wpa2_network": {
-        "summary": "2.4 GHz WPA2 network, every optional field at its default",
+        "summary": "2.4 GHz WPA2 access point, every optional field at its default",
         "description": "Required: radio.band, radio.channel, radio.tx_power_level, "
         "wifi.ssid, wifi.security.encryption, and wifi.security.password unless the "
         "encryption is open. Optional, shown with their defaults: radio.channel_width, "
@@ -285,7 +285,7 @@ _CREATE_BODY_EXAMPLES: dict = {
     },
     },
     "wifi5_80mhz": {
-        "summary": "5 GHz Wi-Fi 5 network at 80 MHz",
+        "summary": "5 GHz Wi-Fi 5 access point at 80 MHz",
         "description": "Channels 36-48 as one 80 MHz channel, 802.11ac. Needs an antenna "
         "whose GET /antennas/{interface}/capabilities lists 80 MHz for wifi_generation 5 on 5ghz.",
         "value": {
@@ -302,7 +302,7 @@ _CREATE_BODY_EXAMPLES: dict = {
     },
     },
     "wifi6_only": {
-        "summary": "5 GHz Wi-Fi 6 network that refuses older clients",
+        "summary": "5 GHz Wi-Fi 6 access point that refuses older clients",
         "description": "802.11ax only: `enable_generation_fallback: false` refuses Wi-Fi 5 and Wi-Fi 4 "
         "clients at association. Needs an antenna whose GET /antennas/{interface}/capabilities "
         "lists wifi_generation 6 on 5ghz.",
@@ -320,7 +320,7 @@ _CREATE_BODY_EXAMPLES: dict = {
     },
     },
     "wpa1_legacy": {
-        "summary": "Legacy WPA (TKIP) network for old clients",
+        "summary": "Legacy WPA (TKIP) access point for old clients",
         "description": "Insecure, 802.11a/g only (20 MHz, at most 54 Mbit/s). Accepted "
         "only on antennas whose GET /antennas/{interface}/capabilities lists wpa1 in encryptions.",
         "value": {
@@ -337,7 +337,7 @@ _CREATE_BODY_EXAMPLES: dict = {
     },
     },
     "captive_portal_network": {
-        "summary": "Network behind a simulated captive portal",
+        "summary": "Access point behind a simulated captive portal",
         "description": "Clients are redirected to the portal page until they press Sign in. "
         "Only the client that signs in is released; with internet.enabled it then reaches "
         "the Internet.",
@@ -377,14 +377,14 @@ def start_network(
     channel_mgr: ChannelManager = Depends(get_channel_manager),
 ):
     """
-    Create and start a WiFi network in AP (access point) mode, **asynchronously**.
+    Create and start the access point of the reservation, **asynchronously**.
 
     The request is checked at once: `422` (invalid body or a setting the antenna
     does not support), `404` (the reservation ID is gone, see `detail.reason`),
-    `409 / 1008` (a network with other settings runs or is starting), `409 / 1012`
+    `409 / 1008` (an access point with other settings runs or starts), `409 / 1012`
     (the last stop did not complete: repeat `DELETE /access-point/{reservation_id}`, then the create),
-    `409 / 1009` (the watchdog is repairing the network).
-    Otherwise the answer is **`202`** with the network in `runtime_state:
+    `409 / 1009` (the watchdog repairs the access point).
+    Otherwise the answer is **`202`** with the access point in `runtime_state:
     starting`, and the start runs in the background. **Poll `GET /access-point/{reservation_id}`**
     every 1-2 s until one of these outcomes:
 
@@ -421,7 +421,7 @@ def start_network(
     presses **Sign in**, its DNS queries resolve to the gateway, its HTTP requests
     are redirected to the portal and other forwarded traffic, including HTTPS, is
     rejected. Sign-in releases only that client (MAC and IP); there is no API to
-    sign a client in. Afterwards the network's `internet.enabled` setting applies.
+    sign a client in. After the sign-in, `internet.enabled` of the access point applies.
     Sign-ins are cleared when the AP stops or is restored by the watchdog. A
     portal startup failure is rolled back like any other startup error
     (`start_failed`, `error.stage: captive_portal`).
@@ -446,7 +446,7 @@ def start_network(
     make it faster and steadier, and a client uses one only if both sides announce it.
     With `true` the AP announces those its antenna declares (read from `iw phy`, written
     as hostapd `ht_capab` and `vht_capab`), never more, so hostapd accepts them on any
-    adapter:
+    antenna:
 
     | Feature | hostapd flags | Effect |
     |---|---|---|
@@ -459,7 +459,7 @@ def start_network(
     `false` announces none of them (only the channel width), the behaviour before 4.1.0:
     a minimal AP, to see how clients behave without them. 802.11ax (Wi-Fi 6) features
     are always announced as hostapd reads them from the driver. The values above are an
-    MT7921U; another adapter announces its own.
+    MT7921U; another antenna announces its own.
     """
     req = body.to_request()
     device_id = reservation.device_id
@@ -804,14 +804,14 @@ _GET_RESPONSES: dict = {
     503: DEVICE_BUSY_RESPONSE,
     200: {
         "description": (
-            "Network status in sections: `reservation`, `radio`, `wifi`, `ip`, `internet`, "
-            "`captive_portal` and `clients`. While the network is not running, or while the "
+            "Access point state in sections: `reservation`, `radio`, `wifi`, `ip`, `internet`, "
+            "`captive_portal` and `clients`. While the access point is not up, or while the "
             "watchdog restores it, only `interface`, `active`, `runtime_state`, "
             "`reservation` and `restarts` are set and the sections are null."
         ),
         "content": {"application/json": {"examples": {
             "active": {
-                "summary": "Active 5 GHz network at 80 MHz with Internet and two clients",
+                "summary": "5 GHz access point at 80 MHz with Internet and two clients",
                 "value": _ACTIVE_EXAMPLE,
             },
             "restoring_ap": {"value": {
@@ -837,7 +837,7 @@ _GET_RESPONSES: dict = {
             },
             },
             "captive_portal": {
-                "summary": "Active network with a captive portal",
+                "summary": "Access point with a captive portal",
                 "value": {
                     "interface": "wlan0", "active": True, "runtime_state": None,
                     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3540},

@@ -711,3 +711,29 @@ def test_a_shorter_window_forgets_restores_sooner(monkeypatch, context):
     ))
     # Every restore is 6 minutes apart: never more than 2 inside a 10-minute window.
     assert _setup(context, monkeypatch, [0.0, 360.0, 720.0, 1080.0, 1440.0]) == [False] * 5
+
+
+def test_a_failed_cleanup_is_retried_with_backoff_not_at_every_tick(monkeypatch, faulty):
+    """Fable FS-12: the network left by a failed cleanup does not cancel the owed restore.
+
+    Before, the next tick dropped the owed restore (the network was still in
+    `active`) and restarted from the beginning: a teardown every 5 s, `restarts.ap`
+    +1 at each tick, the budget used up, then a quarantine with a USB reset.
+    """
+    manager, reservations, reservation, device, schedule = faulty
+    monkeypatch.setattr(manager.hostapd_manager, "is_running", lambda _d: False)
+    monkeypatch.setattr(manager.hostapd_manager, "report_exit", lambda _d: None)
+    monkeypatch.setattr(watchdog_module, "interface_present", lambda _i: True)
+    release = Mock(side_effect=RuntimeError("iptables busy"))
+    monkeypatch.setattr(manager, "release_device", release)
+    start = Mock()
+    monkeypatch.setattr(manager, "start_network", start)
+    # Ticks every 5 s for 10 s: all before the owed retry (15 s).
+    _run_ticks(monkeypatch, manager, reservations, device, [1000.0, 1005.0, 1010.0])
+    assert release.call_count == 1                 # one teardown, not one for each tick
+    assert reservation.ap_restarts == 1            # one restart for one failure
+    assert manager.watchdog.state(reservation) == "restore_failed"
+    assert device in manager.watchdog._pending
+    start.assert_not_called()
+    schedule.assert_not_called()
+    assert reservations.get(reservation.reservation_id) is reservation

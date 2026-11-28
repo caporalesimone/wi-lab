@@ -96,7 +96,7 @@ sudo iptables -S | grep wilab-cp
 | | |
 |---|---|
 | **What** | One chain `wilab-in-<interface>` in the IPv4 and the IPv6 `filter` tables. The first rule of `INPUT` jumps to it for the packets that arrive on the interface of the access point (comment `wilab-guard-<interface>`). |
-| **When** | Each access point. The host guard is the last stage of the start (see below). |
+| **When** | Each access point. Wi-Lab installs the host guard before hostapd starts (see below). |
 | **Reversible** | Yes. Wi-Lab removes the chain when the access point stops. When the service starts, it removes the chains of the last run. |
 
 Effect: the clients of the access point cannot connect to the Wi-Lab host (Fable SEC-3). This
@@ -112,21 +112,21 @@ The host guard has no effect on the forwarded traffic (Internet, isolation).
 **The order of the start.** Wi-Lab does the stages of a start in this sequence:
 
 1. If the Internet is disabled: the Internet block (`wilab-block-<interface>`).
-2. hostapd: the access point transmits.
-3. The gateway address on the interface.
-4. dnsmasq (DHCP).
-5. The captive portal, if the request enables it.
-6. NAT, if the Internet is enabled.
-7. The isolation rules.
-8. The host guard.
+2. The host guard.
+3. The isolation rules.
+4. hostapd: the access point transmits.
+5. The gateway address on the interface.
+6. dnsmasq (DHCP).
+7. The captive portal, if the request enables it.
+8. NAT, if the Internet is enabled.
 
-Thus Wi-Lab installs the isolation rules and the host guard after the access point transmits. A
-client that connects during stages 2 to 7 is not yet behind the host guard, and not yet isolated
-from the other access points. This interval is short, but it is not zero. `GET /access-point/{reservation_id}` shows the access point as started only after
-stage 8.
+Thus the host guard and the isolation rules are in place before the access point transmits. A
+client that connects immediately cannot connect to the host or to the other access points
+(Fable FS-14). `GET /access-point/{reservation_id}` shows the access point as started only after
+the last stage.
 
 - If a stage fails, the start fails: Wi-Lab stops the access point and removes what the stages
-  installed. A failure of stage 8 has the message "Failed to protect host". The answer shows the
+  installed. A failure of the host guard stage has the message "Failed to protect host". The answer shows the
   stage in `error.stage` (see [AP creation procedure](ap-creation-procedure.md)).
 - If the jump rule disappears while the access point runs, the watchdog restarts the access
   point.
@@ -222,7 +222,7 @@ Rules:
 - The clients of the same access point can communicate with each other, as on each Wi-Fi network.
 - The clients cannot connect to the Wi-Lab host (host guard, section 5). Thus they cannot go
   through the host to a different subnet.
-- Wi-Lab installs the isolation rules and the host guard after the access point transmits (see
+- Wi-Lab installs the isolation rules and the host guard before the access point transmits (see
   the order of the start in section 5).
 
 ### Specific rules

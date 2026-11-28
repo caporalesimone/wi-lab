@@ -65,6 +65,14 @@ exit code `78`. systemd does not start it again. Do these steps:
 1. Run the installer again. It installs the missing commands.
 2. Run `sudo systemctl restart wi-lab`.
 
+If the log shows a `CRITICAL` line about the configuration (for example `Configuration validation
+failed`, `is not valid YAML` or `cannot be read`), the service also stopped with exit code `78`.
+Do these steps:
+
+1. Correct `config.yaml`. To find the errors, run
+   `.venv/bin/python main.py --validate-config --config config.yaml`.
+2. Run `sudo systemctl restart wi-lab`.
+
 ### Issue 1b: `WARNING ... Startup precheck network_manager` or `... wpa_supplicant`
 
 NetworkManager or `wpa_supplicant` can take an antenna back and stop its access point.

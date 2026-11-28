@@ -48,9 +48,9 @@ def test_every_operation_with_a_reservation_id_answers_404_with_the_exact_reason
         # The paths the review found uncovered must be in the list, or it is derived wrongly
         # (there is no plain `/qos` operation on a reservation any more, only `/qos/profile`).
         paths = {path for _, path in operations}
-        assert {"/api/v2/access-point/{reservation_id}/internet/disable",
+        assert {"/api/v2/access-point/{reservation_id}/internet",
                 "/api/v2/reservations/{reservation_id}/qos/profile"} <= paths
-        assert ("POST", "/api/v2/access-point/{reservation_id}/internet/enable") in operations
+        assert ("PUT", "/api/v2/access-point/{reservation_id}/internet") in operations
         reservations = context.reservations
 
         def reserve():

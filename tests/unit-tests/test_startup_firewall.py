@@ -110,3 +110,28 @@ def test_api_reports_start_failed_and_keeps_the_reservation(monkeypatch, context
         assert "enable Internet" in network["error"]["message"]
         assert network["active"] is False
         assert client.get(f"/api/v2/reservations/{rid}", headers=headers).status_code == 200
+
+
+def test_host_guard_and_isolation_are_in_place_before_hostapd_starts(monkeypatch):
+    """Fable FS-14: a client that associates at once never finds the host unprotected."""
+    from unittest.mock import Mock
+
+    from wilab.wifi.hostapd import HostapdCancelled
+
+    mgr = NetworkManager(load_config(), configured_devices())
+    device = mgr.config.antennas[0].device_id
+    events: list[str] = []
+    monkeypatch.setattr(mgr.host_guard, "add", lambda *a, **k: events.append("guard"))
+    monkeypatch.setattr(mgr.isolation_manager, "add_network", lambda *a, **k: events.append("isolation"))
+
+    def hostapd_start(**_kwargs):
+        events.append("hostapd")
+        raise HostapdCancelled("stop here")
+
+    monkeypatch.setattr(mgr.hostapd_manager, "start", Mock(side_effect=hostapd_start))
+    monkeypatch.setattr(mgr, "release_device", lambda _d: None)
+    from wilab.wifi.manager import StartupFailure
+
+    with pytest.raises(StartupFailure):
+        mgr.start_network(device, _request(), cancelled=lambda: True)
+    assert events[:3] == ["guard", "isolation", "hostapd"]

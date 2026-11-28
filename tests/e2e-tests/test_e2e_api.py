@@ -177,7 +177,7 @@ def test_actions_without_a_network_share_one_status_code(wilab: WiLab) -> None:
     profiles = wilab.http.get("/qos/profiles").json()
     first_profile = profiles[0]["id"] if isinstance(profiles, list) and profiles else "none"
     codes = {
-        "internet/enable": wilab.http.post(f"/access-point/{rid}/internet/enable").status_code,
+        "internet": wilab.http.put(f"/access-point/{rid}/internet", json={"enabled": True}).status_code,
         "qos/profile": wilab.http.post(
             f"/reservations/{rid}/qos/profile", json={"profile_id": first_profile},
         ).status_code,

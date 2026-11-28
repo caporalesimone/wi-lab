@@ -46,8 +46,8 @@ def _cycle(client, headers, url):
     _created, network = create_network(client, headers, ap(url), BODY)
     assert network.status_code == 200 and network.json()["active"], network.text
     assert client.get(ap(url), headers=headers).status_code == 200
-    assert client.post(ap(url, "/internet/disable"), headers=headers).status_code == 200
-    assert client.post(ap(url, "/internet/enable"), headers=headers).status_code == 200
+    assert client.put(ap(url, "/internet"), headers=headers, json={"enabled": False}).json() == {"enabled": False}
+    assert client.put(ap(url, "/internet"), headers=headers, json={"enabled": True}).json() == {"enabled": True}
     assert client.delete(ap(url), headers=headers).status_code == 200
 
 

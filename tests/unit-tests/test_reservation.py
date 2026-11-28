@@ -621,7 +621,7 @@ class TestReservationAPICreate:
         assert resp.status_code == 409
         data = resp.json()["detail"]
         assert data["code"] == 1005
-        assert data["message"] == "No device available"
+        assert data["message"] == "No antenna available"
         assert data["next_available_at"].endswith("Z")
         assert data["next_available_at"] == first.json()["expires_at"]
         assert "next_available_in" in data
@@ -1149,7 +1149,7 @@ class TestGoneReasons:
     @pytest.mark.parametrize(("method", "suffix"), [
         ("get", "/reservations/{rid}"), ("delete", "/reservations/{rid}"), ("get", "/access-point/{rid}"),
         ("post", "/access-point/{rid}"), ("delete", "/access-point/{rid}"),
-        ("post", "/access-point/{rid}/internet/enable"),
+        ("put", "/access-point/{rid}/internet"),
     ])
     def test_every_endpoint_with_an_id_answers_the_reason(self, client, valid_token, method, suffix):
         headers = {"Authorization": valid_token}

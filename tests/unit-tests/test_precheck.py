@@ -124,3 +124,25 @@ def test_main_starts_with_only_warnings(monkeypatch, config):
 
 def test_unit_does_not_restart_on_78():
     assert "RestartPreventExitStatus=78" in Path("install/systemd/wi-lab.service.template").read_text()
+
+
+def test_unit_stops_wilab_before_its_children():
+    """Fable FS-13: systemd must not kill hostapd and dnsmasq before Wi-Lab's ordered stop."""
+    assert "KillMode=mixed" in Path("install/systemd/wi-lab.service.template").read_text()
+
+
+def test_a_wrong_config_exits_78_with_the_reason_logged(monkeypatch, caplog):
+    """Fable FS-16: the unit does not restart every 10 s on a config error."""
+    import logging
+
+    def wrong():
+        raise SystemExit("Configuration validation failed:\nmin_timeout: field required")
+
+    monkeypatch.setattr(main, "run_prechecks", lambda: [])
+    monkeypatch.setattr(main, "log_host_impact_warning", lambda: None)
+    monkeypatch.setattr(main, "load_config", wrong)
+    monkeypatch.setattr(main, "create_app", lambda *args: pytest.fail("create_app must not run"))
+    with caplog.at_level(logging.CRITICAL), pytest.raises(SystemExit) as exc:
+        main.main()
+    assert exc.value.code == 78
+    assert any("min_timeout" in r.getMessage() and r.levelno == logging.CRITICAL for r in caplog.records)

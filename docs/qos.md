@@ -383,4 +383,4 @@ to do are in [Error codes](error-codes.md).
 | 422 / 422 | start | The `profile_id` is not in the catalogue | `"profile_id: profile 'xyz' not found in catalogue"` |
 | 422 / 422 | start | The body has `profile_id` and inline parameters together | `"Cannot specify both 'profile_id' and inline QoS parameters"` |
 | 422 / 422 | start | The body is empty | `"Must specify either 'profile_id' or at least one QoS parameter"` |
-| 503 / 1006 | start, read, stop | A different operation holds the antenna. Repeat the request after `Retry-After` (2 s) | `"Another operation on this adapter is still running; retry after Retry-After"` |
+| 503 / 1006 | start, read, stop | A different operation holds the antenna. Repeat the request after `Retry-After` (2 s) | `"Another operation on this antenna still runs; repeat after Retry-After"` |

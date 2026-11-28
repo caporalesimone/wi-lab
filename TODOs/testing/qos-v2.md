@@ -177,11 +177,18 @@ below lift those limits.
 ## Current Defects (4.1)
 
 These defects are in the 4.1 code. They were in `Fable-Notes.md` until 2026-11-28 (IDs NET-12,
-NET-13, RACE-3, WD-8, FS-15). QoS is not in the scope of 4.x, and a full refactor of QoS is
-planned: thus nobody corrects them in the current code. The refactor must remove each cause.
-The last column is the guarantee that the new design must give, and the test that proves it.
+NET-13, RACE-3, WD-8, FS-15).
 
-| ID | Severity | Defect | The refactor must guarantee |
+Release plan (`Fable-Notes.md`, chapter 2):
+
+- **4.6.0** is a patch release for QoS. It makes the QoS of today releasable and usable as it
+  is: it corrects these defects and probably revises the QoS routes. It is not QoS v2.
+- **5.x.0** is the full refactor of QoS (this proposal).
+
+The last column of the table is the guarantee that the code must give after the correction,
+in 4.6.0 and in the refactor.
+
+| ID | Severity | Defect | Guarantee after the correction |
 |---|---|---|---|
 | [WD-8](#wd-8) | Medium | A watchdog AP restart removes the profile (same as point 29). | The running profile, also an inline one, is applied again after a restore. |
 | [FS-15](#fs-15) | Medium | A start answers `200 active: true` before the first step is applied (part of point 19). | A start answers success only after the first step is applied. |
@@ -211,7 +218,7 @@ documented; the loss of QoS is documented only in `docs/qos.md`.
 **How to reproduce.** Unit test: an access point with a running profile, simulate the death of
 hostapd, let the watchdog restore it. `qos_profile_manager.is_active(interface)` is `False`.
 
-**Note for the refactor.** Keep the full `QosProfile` object of the running profile, not only its
+**Note for the correction.** Keep the full `QosProfile` object of the running profile, not only its
 ID: the inline profiles (`<id>:generated_static`) are not in the catalogue. Document whether
 the profile starts again from its first step.
 
@@ -226,7 +233,7 @@ the profile starts again from its first step.
 with a later `GET`. For an inline profile, the first step is the full profile. A failed later
 step also ends the profile and removes the shaping, with no message to the client.
 
-**Note for the refactor.** Apply step 0 synchronously in the request, and answer an error if it
+**Note for the correction.** Apply step 0 synchronously in the request, and answer an error if it
 fails. Report a failed later step in the state (point 19).
 
 <a id="net-13"></a>
@@ -241,7 +248,7 @@ stop. The next attempt succeeds, but through the `503 / 1012` path.
 **How to reproduce.** Unit test: a fake `execute_tc` that sleeps 6 s; start a profile, then call
 `stop_network` at once.
 
-**Note for the refactor.** `clear_qos` removes the rules in all cases: the stop of the access point
+**Note for the correction.** `clear_qos` removes the rules in all cases: the stop of the access point
 must not wait for the thread. The thread must check its stop event after each step, so that it
 never applies a step after the cleanup.
 
@@ -258,7 +265,7 @@ empty.
 **How to reproduce.** Unit test: a fake `clear_qos` that waits on an `Event`; let a `once` profile
 end, start another one while `clear_qos` waits, then release it.
 
-**Note for the refactor.** Clear first, then set not active, under the same lock that the start
+**Note for the correction.** Clear first, then set not active, under the same lock that the start
 takes.
 
 <a id="race-3"></a>
@@ -270,7 +277,7 @@ takes.
 the thread before the cleanup, which covers the usual case; NET-12 and NET-13 are the two gaps.
 The profile thread also runs `tc` without the antenna lock (point 25).
 
-**Note for the refactor.** One lock for each interface, taken by every operation that changes the
+**Note for the correction.** One lock for each interface, taken by every operation that changes the
 `tc` rules of that interface.
 
 ## Implementation Tasks

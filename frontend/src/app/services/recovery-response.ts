@@ -69,7 +69,7 @@ export function retryAfterSeconds(error: HttpErrorResponse, status: number, code
 }
 
 /**
- * Repeat a request answered 503 / 1006 (adapter busy) after its Retry-After,
+ * Repeat a request answered 503 / 1006 (antenna busy) after its Retry-After,
  * at most `count` times. Every endpoint except the create can return it.
  */
 export function retryWhenBusy<T>(count = 3, codes: RecoveryCode[] = [RecoveryCode.DeviceBusy]): MonoTypeOperatorFunction<T> {

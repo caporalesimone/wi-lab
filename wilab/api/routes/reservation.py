@@ -101,18 +101,18 @@ def _display_name_for(device_id: str, devices: DeviceRegistry) -> str:
         )},
         409: {
             "description": (
-                "No adapter available, or the requested `interface` is reserved. An adapter "
+                "No antenna available, or the requested `interface` is reserved. An antenna "
                 "whose cleanup failed after a release or expiry also counts as reserved until "
                 "the server's next cleanup attempt. next_available_at is UTC, or null when no "
                 "release is scheduled."
             ),
             "content": {"application/json": {"example": {"detail": domain_error(
-                ApiErrorCode.NO_DEVICE_AVAILABLE, "No device available",
+                ApiErrorCode.NO_DEVICE_AVAILABLE, "No antenna available",
                 next_available_at="2026-11-19T23:00:00Z", next_available_in=18,
             )}}},
         },
         503: {
-            "description": "No allocatable adapter: recovery (1002), quarantine or no Wi-Fi adapter detected (1003).",
+            "description": "No antenna can be given: recovery (1002), quarantine or no antenna detected (1003).",
             "headers": RETRY_AFTER_HEADER,
             "content": {"application/json": {"examples": {
                 "device_recovering": recovery_example(ApiErrorCode.DEVICE_RECOVERING),
@@ -187,7 +187,7 @@ def create_reservation(
         raise HTTPException(
             status_code=409,
             detail=domain_error(
-                ApiErrorCode.NO_DEVICE_AVAILABLE, "No device available",
+                ApiErrorCode.NO_DEVICE_AVAILABLE, "No antenna available",
                 next_available_at=format_utc_timestamp(exc.next_available_at),
                 next_available_in=exc.next_available_in,
             ),

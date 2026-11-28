@@ -72,7 +72,7 @@ _LIST_EXAMPLES = {
         },
     },
     "one_reserved": {
-        "summary": "One antenna reserved with a network, one free",
+        "summary": "One antenna reserved with an access point, one free",
         "value": {
             "free_antennas": 1,
             "reservation_policy": _POLICY_EXAMPLE,
@@ -85,7 +85,7 @@ _LIST_EXAMPLES = {
         },
     },
     "quarantine_and_repair": {
-        "summary": "One antenna quarantined, the other's network being repaired",
+        "summary": "One antenna quarantined, the access point of the other in repair",
         "value": {
             "free_antennas": 0,
             "reservation_policy": _POLICY_EXAMPLE,
@@ -148,14 +148,14 @@ class QuarantineInfo(BaseModel):
     count: int = Field(description="Quarantines since the service started")
     last_at: str | None = Field(None, description="UTC time of the last one; null if none")
     last_usb_recovery: bool | None = Field(None, description=(
-        "The last one started a USB reset (radio fault on a USB adapter); false: only re-probed; null if none"
+        "The last one started a USB reset (radio fault on a USB antenna); false: only probed again; null if none"
     ))
 
 
 class AntennaHealth(BaseModel):
     """How the watchdog sees this antenna over time; the state right now is in `GET /antennas`."""
 
-    ap_restores: RepairBudgetUse = Field(description="Restarts of the whole network by the watchdog")
+    ap_restores: RepairBudgetUse = Field(description="Restarts of the full access point by the watchdog")
     dhcp_restarts: RepairBudgetUse = Field(description="Restarts of DHCP alone by the watchdog")
     quarantines: QuarantineInfo
     last_usb_reset_at: str | None = Field(None, description="UTC time of the last USB reset; null if none since the service started")
@@ -187,7 +187,7 @@ class AntennaCapabilities(BaseModel):
 
 _DETAILS_EXAMPLES = {
     "reserved": {
-        "summary": "Reserved, network running, one AP restore in the window",
+        "summary": "Reserved, access point up, one restore in the window",
         "value": {
             "interface": "wlx7419f8176286",
             "display_name": "antenna-1",

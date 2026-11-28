@@ -15,7 +15,7 @@ def test_codes_and_hints_are_defined():
 
 def test_busy_answers_are_retried_on_every_reservation_call_but_the_create():
     service = (APP / "services/wilab-api.service.ts").read_text()
-    for method in ("getNetworkStatus", "enableInternet", "disableInternet"):
+    for method in ("getNetworkStatus", "setInternet"):
         body = service.split(f"public {method}(", 1)[1].split("\n  public ", 1)[0]
         assert "retryWhenBusy()" in body, method
     stop = service.split("public stopNetwork(", 1)[1].split("\n  public ", 1)[0]
@@ -38,3 +38,21 @@ def test_create_polls_and_quarantine_is_detected_by_reason():
     assert "reservationGoneText(err)" in card
     recovery = (APP / "services/recovery-response.ts").read_text()
     assert "reservation_invalidated:" in recovery
+
+
+def test_internet_is_one_idempotent_put():
+    """API-7: the card sets the Internet access with PUT .../internet and {"enabled": ...}."""
+    service = (APP / "services/wilab-api.service.ts").read_text()
+    body = service.split("public setInternet(", 1)[1].split("\n  public ", 1)[0]
+    assert "this.http.put<InternetState>(" in body and "/internet`" in body and "{ enabled }" in body
+    assert "internet/enable" not in service and "internet/disable" not in service
+
+
+def test_the_reservation_dialog_can_choose_an_antenna():
+    """The reservation can ask a given antenna (`interface`); without a choice the server picks."""
+    dialog = (APP / "components/reservation-dialog/reservation-dialog.component.ts").read_text()
+    html = (APP / "components/reservation-dialog/reservation-dialog.component.html").read_text()
+    assert 'formControlName="interface"' in html and "Any free antenna" in html
+    assert "chosen ? { ...request, interface: chosen } : request" in dialog
+    app = (APP / "app.component.ts").read_text()
+    assert "antennas: this.antennaChoices()" in app

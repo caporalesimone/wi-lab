@@ -1,4 +1,4 @@
-"""HTTP answers shared by several routes: antennas recovering or unavailable, adapter busy."""
+"""HTTP answers shared by several routes: antennas recovering or unavailable, antenna busy."""
 
 from fastapi import HTTPException
 
@@ -26,13 +26,13 @@ def recovery_example(code: ApiErrorCode) -> dict:
 def device_busy_detail() -> dict:
     """Body of a 503 / 1006: another operation on the adapter is still running (RACE-1)."""
     return domain_error(
-        ApiErrorCode.DEVICE_BUSY, "Another operation on this adapter is still running; retry after Retry-After",
+        ApiErrorCode.DEVICE_BUSY, "Another operation on this antenna still runs; repeat after Retry-After",
     )
 
 
 DEVICE_BUSY_RESPONSE = {
     "description": (
-        "`detail.code: 1006` (`device_busy`): another operation on the same adapter, such "
+        "`detail.code: 1006` (`device_busy`): another operation on the same antenna, such "
         "as an access point start (up to about 40 s, several minutes on a DFS channel), still held it after 5 s. "
         "Nothing was changed. Repeat the same request after `Retry-After` (2 s)."
     ),
@@ -44,7 +44,7 @@ DEVICE_BUSY_RESPONSE = {
         },
     },
     "content": {"application/json": {"examples": {
-        "device_busy": {"summary": "1006 - adapter busy, retry", "value": {"detail": device_busy_detail()}},
+        "device_busy": {"summary": "1006 - antenna busy, repeat after Retry-After", "value": {"detail": device_busy_detail()}},
     }}},
 }
 
@@ -67,8 +67,8 @@ ACCESS_POINT_NOT_ACTIVE_RESPONSE = {
         "no longer valid."
     ),
     "content": {"application/json": {"examples": {
-        "access_point_not_active": {"summary": "1007 - no running network", "value": ACCESS_POINT_NOT_ACTIVE_EXAMPLE},
-        "stop_incomplete": {"summary": "1012 - half-stopped network, repeat the DELETE", "value": STOP_INCOMPLETE_EXAMPLE},
+        "access_point_not_active": {"summary": "1007 - no access point runs", "value": ACCESS_POINT_NOT_ACTIVE_EXAMPLE},
+        "stop_incomplete": {"summary": "1012 - half-stopped access point, repeat the DELETE", "value": STOP_INCOMPLETE_EXAMPLE},
     }}},
 }
 

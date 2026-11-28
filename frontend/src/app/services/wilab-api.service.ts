@@ -8,6 +8,7 @@ import { ApiError, RecoveryCode, isTransient, retryWhenBusy } from './recovery-r
 import {
   AntennaCapabilities,
   AntennaListResponse,
+  InternetState,
   StatusResponse,
   NetworkStatus,
   NetworkCreateRequest,
@@ -161,21 +162,11 @@ export class WilabApiService {
 
   // ---- Internet (keyed by reservation_id) ----
 
-  public enableInternet(reservationId: string): Observable<object> {
-    return this.http.post(
-      `${this.apiUrl}/access-point/${reservationId}/internet/enable`,
-      {},
-      { headers: this.getHeaders() }
-    ).pipe(
-      retryWhenBusy(),
-      catchError(this.handleError)
-    );
-  }
-
-  public disableInternet(reservationId: string): Observable<object> {
-    return this.http.post(
-      `${this.apiUrl}/access-point/${reservationId}/internet/disable`,
-      {},
+  /** PUT /access-point/{reservation_id}/internet: idempotent, answers the new state. */
+  public setInternet(reservationId: string, enabled: boolean): Observable<InternetState> {
+    return this.http.put<InternetState>(
+      `${this.apiUrl}/access-point/${reservationId}/internet`,
+      { enabled },
       { headers: this.getHeaders() }
     ).pipe(
       retryWhenBusy(),

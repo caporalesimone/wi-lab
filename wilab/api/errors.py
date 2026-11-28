@@ -17,9 +17,9 @@ class ApiErrorCode(IntEnum):
     """Every domain code in `detail.code`, one enum for the whole range (REV-16).
 
     Every code is listed, with its HTTP status and client action, in
-    docs/error-codes.md.
+    docs/error-codes.md. 1001 and 1004 are reserved there: never answered
+    since 4.0.0, never given again.
     """
-    RETRY_LATER = 1001                 # no longer answered: the server retries radio failures itself
     DEVICE_RECOVERING = 1002
     DEVICE_UNAVAILABLE = 1003
     NO_DEVICE_AVAILABLE = 1005

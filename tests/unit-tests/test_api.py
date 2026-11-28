@@ -732,9 +732,9 @@ class TestInternetControlEndpoints:
             raise RuntimeError("firewall failed")
 
         monkeypatch.setattr(manager, 'disable_internet', fail)
-        response = client.post(
-            f'/api/v2/access-point/{reservation_id}/internet/disable',
-            headers={'Authorization': valid_token}
+        response = client.put(
+            f'/api/v2/access-point/{reservation_id}/internet',
+            headers={'Authorization': valid_token}, json={'enabled': False}
         )
         assert response.status_code == 500
         assert response.json()['detail'] == {
@@ -742,7 +742,7 @@ class TestInternetControlEndpoints:
         }
     
     def test_enable_internet_success(self, client, valid_token, reservation_id, monkeypatch):
-        """Test enabling internet on active network succeeds and returns detail message."""
+        """Enabling Internet on an active network answers the new state."""
         cfg = load_config()
         manager = NetworkManager(cfg, configured_devices(cfg))
         
@@ -758,16 +758,16 @@ class TestInternetControlEndpoints:
         assert start_resp.status_code == 200
 
         # Enable internet
-        enable_resp = client.post(
-            f'/api/v2/access-point/{reservation_id}/internet/enable',
-            headers={'Authorization': valid_token}
+        enable_resp = client.put(
+            f'/api/v2/access-point/{reservation_id}/internet',
+            headers={'Authorization': valid_token}, json={'enabled': True}
         )
         assert enable_resp.status_code == 200
         data = enable_resp.json()
-        assert data == {'detail': 'Internet enabled on the access point on wls16'}
+        assert data == {'enabled': True}
     
     def test_disable_internet_success(self, client, valid_token, reservation_id, monkeypatch):
-        """Test disabling internet on active network succeeds and returns detail message."""
+        """Disabling Internet on an active network answers the new state."""
         cfg = load_config()
         manager = NetworkManager(cfg, configured_devices(cfg))
         
@@ -784,20 +784,20 @@ class TestInternetControlEndpoints:
         assert start_resp.status_code == 200
 
         # Enable internet first
-        enable_resp = client.post(
-            f'/api/v2/access-point/{reservation_id}/internet/enable',
-            headers={'Authorization': valid_token}
+        enable_resp = client.put(
+            f'/api/v2/access-point/{reservation_id}/internet',
+            headers={'Authorization': valid_token}, json={'enabled': True}
         )
         assert enable_resp.status_code == 200
 
         # Then disable internet
-        disable_resp = client.post(
-            f'/api/v2/access-point/{reservation_id}/internet/disable',
-            headers={'Authorization': valid_token}
+        disable_resp = client.put(
+            f'/api/v2/access-point/{reservation_id}/internet',
+            headers={'Authorization': valid_token}, json={'enabled': False}
         )
         assert disable_resp.status_code == 200
         data = disable_resp.json()
-        assert data == {'detail': 'Internet disabled on the access point on wls16'}
+        assert data == {'enabled': False}
     
     def test_enable_internet_inactive(self, client, valid_token, reservation_id, monkeypatch):
         """Test enabling internet on inactive network fails."""
@@ -805,9 +805,9 @@ class TestInternetControlEndpoints:
         manager = NetworkManager(cfg, configured_devices(cfg))
         monkeypatch.setattr(client.app.state.context, 'manager', manager)
 
-        resp = client.post(
-            f'/api/v2/access-point/{reservation_id}/internet/enable',
-            headers={'Authorization': valid_token}
+        resp = client.put(
+            f'/api/v2/access-point/{reservation_id}/internet',
+            headers={'Authorization': valid_token}, json={'enabled': True}
         )
         # API-2: a valid reservation without a network is 409 / 1007, never 404.
         assert resp.status_code == 409
@@ -819,9 +819,9 @@ class TestInternetControlEndpoints:
         manager = NetworkManager(cfg, configured_devices(cfg))
         monkeypatch.setattr(client.app.state.context, 'manager', manager)
 
-        resp = client.post(
-            f'/api/v2/access-point/{reservation_id}/internet/disable',
-            headers={'Authorization': valid_token}
+        resp = client.put(
+            f'/api/v2/access-point/{reservation_id}/internet',
+            headers={'Authorization': valid_token}, json={'enabled': False}
         )
         # API-2: a valid reservation without a network is 409 / 1007, never 404.
         assert resp.status_code == 409
@@ -844,9 +844,9 @@ class TestReservationRequiredForOperations:
 
     def test_internet_op_without_reservation_returns_404(self, client, valid_token):
         """Internet enable with invalid reservation returns 404."""
-        resp = client.post(
-            '/api/v2/access-point/nonexistent-token/internet/enable',
-            headers={'Authorization': valid_token}
+        resp = client.put(
+            '/api/v2/access-point/nonexistent-token/internet',
+            headers={'Authorization': valid_token}, json={'enabled': True}
         )
         assert resp.status_code == 404
 

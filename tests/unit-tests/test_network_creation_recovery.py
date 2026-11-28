@@ -236,8 +236,8 @@ def test_api_viewers_share_recovery_guidance_and_examples():
     # The introduction has the error table: every code the API answers, with its reason.
     from wilab.api.errors import ApiErrorCode
     for code in ApiErrorCode:
-        if code is not ApiErrorCode.RETRY_LATER:
-            assert f"| {code.value} | `{code.name.lower()}` |" in overview, code
+        assert f"| {code.value} | `{code.name.lower()}` |" in overview, code
+    assert 1001 not in {code.value for code in ApiErrorCode}   # reserved, never answered (FS-22)
     assert schema["tags"][0]["name"] == "System"
     # One named error envelope for every error answer, and readable operation IDs for generated clients.
     assert {"ErrorResponse", "ErrorDetail"} <= set(schema["components"]["schemas"])

@@ -68,7 +68,7 @@ async def list_profiles(
 
 reservation_router = APIRouter(
     prefix="/reservations", tags=["QoS Profiles"],
-    responses={503: {"description": "Adapter busy (1006): repeat after Retry-After"}},
+    responses={503: {"description": "Antenna busy (1006): repeat after Retry-After"}},
 )
 
 

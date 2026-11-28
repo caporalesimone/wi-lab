@@ -202,5 +202,6 @@ def test_a_cancelled_start_logs_neither_error_nor_warning(monkeypatch, manager, 
     with caplog.at_level(logging.INFO), pytest.raises(StartupFailure):
         manager.start_network(device, _request(), cancelled=lambda: True)
     startup = [r for r in caplog.records if r.name == "wilab.wifi.startup"]
-    assert [r.levelno for r in startup] == [logging.INFO]
-    assert "cancelled" in startup[0].getMessage()
+    # Isolation and host guard come before hostapd (FS-14): their INFO lines are there too.
+    assert all(r.levelno == logging.INFO for r in startup)
+    assert any("cancelled" in r.getMessage() for r in startup)

@@ -489,7 +489,7 @@ class WiLab:
             "GET access-point": lambda: self.http.get(point),
             "POST access-point": lambda: self.http.post(point, json=create),
             "DELETE access-point": lambda: self.http.delete(point),
-            "POST internet/enable": lambda: self.http.post(f"{point}/internet/enable"),
+            "PUT internet": lambda: self.http.put(f"{point}/internet", json={"enabled": True}),
             "DELETE": lambda: self.http.delete(base),
         }
         answers = {}

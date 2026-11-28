@@ -368,32 +368,23 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   public enableInternet(): void {
-    this.loading = true;
-    this.wilabApiService.enableInternet(this.reservationId).subscribe({
-      next: () => {
-        this.snackBar.open('Internet access enabled', 'Close', { duration: 3000 });
-        this.checkStatus();
-        this.loading = false;
-      },
-      error: (err) => {
-        this.snackBar.open(apiErrorToast('Failed to enable internet', err), 'Close', {
-          duration: 10000, panelClass: ['error-snackbar']
-        });
-        this.loading = false;
-      }
-    });
+    this.setInternet(true);
   }
 
   public disableInternet(): void {
+    this.setInternet(false);
+  }
+
+  private setInternet(enabled: boolean): void {
     this.loading = true;
-    this.wilabApiService.disableInternet(this.reservationId).subscribe({
-      next: () => {
-        this.snackBar.open('Internet access disabled', 'Close', { duration: 3000 });
+    this.wilabApiService.setInternet(this.reservationId, enabled).subscribe({
+      next: (state) => {
+        this.snackBar.open(`Internet access ${state.enabled ? 'enabled' : 'disabled'}`, 'Close', { duration: 3000 });
         this.checkStatus();
         this.loading = false;
       },
       error: (err) => {
-        this.snackBar.open(apiErrorToast('Failed to disable internet', err), 'Close', {
+        this.snackBar.open(apiErrorToast(`Failed to ${enabled ? 'enable' : 'disable'} internet`, err), 'Close', {
           duration: 10000, panelClass: ['error-snackbar']
         });
         this.loading = false;

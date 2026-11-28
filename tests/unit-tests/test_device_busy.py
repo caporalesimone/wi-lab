@@ -74,7 +74,7 @@ def busy_adapter(valid_token, monkeypatch, context, app):
 @pytest.mark.parametrize(("method", "path", "body"), [
     ("get", "/access-point/{rid}", None),
     ("delete", "/access-point/{rid}", None),
-    ("post", "/access-point/{rid}/internet/enable", None),
+    ("put", "/access-point/{rid}/internet", {"enabled": True}),
     ("get", "/reservations/{rid}/qos/profile", None),
 ])
 def test_busy_adapter_answers_503_1006_with_retry_after(busy_adapter, method, path, body):

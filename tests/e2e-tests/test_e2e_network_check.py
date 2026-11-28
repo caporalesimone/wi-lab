@@ -59,7 +59,7 @@ def test_lost_gateway_and_nat_rule_are_repaired_in_place(wilab: WiLab, server: S
 def test_disabled_internet_stays_disabled(wilab: WiLab, server: Server) -> None:
     """e2e-test-12: the network check never gives back the Internet a client disabled.
 
-    After `internet/disable` the MASQUERADE rule is gone and the
+    After `PUT .../internet` with `enabled: false` the MASQUERADE rule is gone and the
     `wilab-block-<if>` rules are in place; 40 s later (a check runs every
     30 s) nothing has changed and nothing was "repaired in place".
     """
@@ -69,7 +69,7 @@ def test_disabled_internet_stays_disabled(wilab: WiLab, server: Server) -> None:
     subnet = wilab.http.get(f"/access-point/{rid}").json()["ip"]["subnet"]
     assert _masquerade_rule(server, antenna.interface) is not None
     start = time.time()
-    assert wilab.http.post(f"/access-point/{rid}/internet/disable").status_code == 200
+    assert wilab.http.put(f"/access-point/{rid}/internet", json={"enabled": False}).json() == {"enabled": False}
 
     def disabled() -> None:
         nat = server.iptables_rules("nat")

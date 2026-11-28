@@ -1,34 +1,114 @@
-<div class="dialog-title-row">
-  <h2 mat-dialog-title>Reserve Device</h2>
-  <span *ngIf="!isUnlimited" class="duration-badge">
-    <mat-icon>schedule</mat-icon>
-    {{ currentDurationFormatted }}
-  </span>
+<div class="dialog-header">
+  <div class="header-icon">
+    <mat-icon>settings_input_antenna</mat-icon>
+  </div>
+  <div class="header-text">
+    <h2 mat-dialog-title>Reserve an antenna</h2>
+    <p class="subtitle">An antenna is yours until the reservation ends or you release it.</p>
+  </div>
 </div>
+
 <mat-dialog-content>
   <form [formGroup]="form" class="reservation-form">
-    <mat-form-field appearance="outline">
-      <mat-label>Duration (seconds)</mat-label>
-      <input matInput type="number" formControlName="duration_seconds" />
-      <mat-error *ngIf="form.get('duration_seconds')?.hasError('required')">Required</mat-error>
-      <mat-error *ngIf="form.get('duration_seconds')?.hasError('min')">Min {{ minSeconds }}s</mat-error>
-      <mat-error *ngIf="form.get('duration_seconds')?.hasError('max')">Max {{ maxSeconds }}s</mat-error>
-    </mat-form-field>
-    <div *ngIf="!isUnlimited" class="duration-hint">
-      *Valid value from {{ minSeconds }}s to {{ maxSeconds }}s ( {{ formatDuration(maxSeconds) }} )
+
+    <section class="form-section">
+      <div class="section-label">
+        <mat-icon>wifi_tethering</mat-icon>
+        <span>Antenna</span>
+      </div>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-select formControlName="interface" panelClass="antenna-select-panel">
+          <mat-select-trigger>
+            <span class="trigger" *ngIf="selectedAntenna as a; else anyTrigger">
+              <span class="state-dot free"></span>
+              <strong>{{ a.display_name }}</strong>
+              <span class="iface">{{ a.interface }}</span>
+            </span>
+            <ng-template #anyTrigger>
+              <span class="trigger">
+                <mat-icon class="trigger-icon">auto_awesome</mat-icon>
+                <strong>Any free antenna</strong>
+              </span>
+            </ng-template>
+          </mat-select-trigger>
+
+          <mat-option [value]="anyAntenna">
+            <span class="option">
+              <mat-icon class="option-icon auto">auto_awesome</mat-icon>
+              <span class="option-text">
+                <strong>Any free antenna</strong>
+                <small>The server chooses the first free antenna</small>
+              </span>
+            </span>
+          </mat-option>
+          <mat-option *ngFor="let a of antennas" [value]="a.interface" [disabled]="!a.available">
+            <span class="option">
+              <span class="state-dot" [class.free]="a.available" [class.reserved]="a.note === 'reserved'"
+                    [class.quarantined]="a.note === 'quarantined'"></span>
+              <span class="option-text">
+                <strong>{{ a.display_name }}</strong>
+                <small class="iface">{{ a.interface }}</small>
+              </span>
+              <span class="state-chip" [class.free]="a.available" [class.reserved]="a.note === 'reserved'"
+                    [class.quarantined]="a.note === 'quarantined'">
+                {{ a.available ? 'free' : a.note }}
+              </span>
+            </span>
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+      <div class="hint">Optional. Choose an antenna only if your test needs that adapter.</div>
+    </section>
+
+    <section class="form-section">
+      <div class="section-label">
+        <mat-icon>schedule</mat-icon>
+        <span>Duration</span>
+        <span *ngIf="!isUnlimited" class="duration-badge">{{ currentDurationFormatted }}</span>
+        <span *ngIf="isUnlimited" class="duration-badge unlimited">no expiry</span>
+      </div>
+
+      <div class="presets" *ngIf="!isUnlimited">
+        <button mat-stroked-button type="button" *ngFor="let p of presets"
+                [class.active]="form.get('duration_seconds')?.value === p.seconds"
+                (click)="setDuration(p.seconds)">
+          {{ p.label }}
+        </button>
+      </div>
+
+      <div class="duration-row">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="seconds-field">
+          <mat-label>Seconds</mat-label>
+          <input matInput type="number" formControlName="duration_seconds" />
+          <mat-error *ngIf="form.get('duration_seconds')?.hasError('required')">Required</mat-error>
+          <mat-error *ngIf="form.get('duration_seconds')?.hasError('min')">At least {{ minSeconds }} s</mat-error>
+          <mat-error *ngIf="form.get('duration_seconds')?.hasError('max')">At most {{ maxSeconds }} s</mat-error>
+        </mat-form-field>
+        <mat-checkbox
+          *ngIf="allowUnlimited"
+          formControlName="unlimited"
+          (change)="onUnlimitedChange()"
+          class="unlimited-checkbox">
+          Unlimited (no expiry)
+        </mat-checkbox>
+      </div>
+      <div *ngIf="!isUnlimited" class="hint">From {{ formatDuration(minSeconds) }} to {{ formatDuration(maxSeconds) }}.</div>
+    </section>
+
+    <div class="summary">
+      <mat-icon>info</mat-icon>
+      <span>
+        You reserve <strong>{{ selectedAntenna ? selectedAntenna.display_name : 'the first free antenna' }}</strong>
+        <ng-container *ngIf="!isUnlimited"> for <strong>{{ currentDurationFormatted }}</strong>.</ng-container>
+        <ng-container *ngIf="isUnlimited"> <strong>until you release it</strong>.</ng-container>
+      </span>
     </div>
-    <mat-checkbox
-      *ngIf="allowUnlimited"
-      formControlName="unlimited"
-      (change)="onUnlimitedChange()"
-      class="unlimited-checkbox">
-      Unlimited reservation (no expiry)
-    </mat-checkbox>
   </form>
 </mat-dialog-content>
+
 <mat-dialog-actions align="end">
   <button mat-button (click)="onCancel()">Cancel</button>
-  <button mat-raised-button color="primary" (click)="onSubmit()" [disabled]="!isUnlimited && !form.valid">
+  <button mat-flat-button color="primary" (click)="onSubmit()" [disabled]="!isUnlimited && !form.valid">
     <mat-icon>lock_clock</mat-icon>
     Reserve
   </button>

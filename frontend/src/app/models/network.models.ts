@@ -105,8 +105,13 @@ export interface RestartRequired {
 
 export interface ReservationRequest {
   duration_seconds: number;
-  /** Reserve this antenna only (from antennas[] of GET /status); omitted: the first free one. */
+  /** Reserve this antenna only (from antennas[] of GET /antennas); omitted: the first free one. */
   interface?: string | null;
+}
+
+/** Body and answer of PUT /access-point/{reservation_id}/internet; also `internet` of the network. */
+export interface InternetState {
+  enabled: boolean;
 }
 
 export interface ReservationResponse {
@@ -152,7 +157,7 @@ export interface NetworkStatus {
     dhcp_range: { start: string; end: string } | null;
     dns_server: string | null;
   } | null;
-  internet: { enabled: boolean } | null;
+  internet: InternetState | null;
   captive_portal: { enabled: boolean; url: string | null } | null;
   clients: ClientInfo[] | null;
 }

@@ -359,8 +359,10 @@ start failed. The full retry rules are in [3.1](#31-what-to-do-with-each-answer)
 
 ### 2.6 After the access point runs
 
-**Calls on the access point.** `POST /access-point/{reservation_id}/internet/enable` and
-`.../internet/disable` change the Internet access. They are idempotent. The QoS profile
+**Calls on the access point.** `PUT /access-point/{reservation_id}/internet` with
+`{"enabled": true}` or `{"enabled": false}` sets the Internet access. The answer is the new state,
+`{"enabled": ...}`, the same object as `internet` of `GET /access-point/{reservation_id}`. The
+operation is idempotent. With `enabled: false` the open connections are cut too. The QoS profile
 operations are in [QoS](qos.md). The answers `409 / 1007` (no access point runs), `409 / 1012`
 (the last stop did not complete) and `503 / 1006` (the antenna is busy) are in
 [3.1](#31-what-to-do-with-each-answer).
@@ -376,7 +378,7 @@ HTTP/1.1 503 Service Unavailable
 Retry-After: 2
 
 {"detail": {"code": 1006, "reason": "device_busy",
-            "message": "Another operation on this adapter is still running; retry after Retry-After"}}
+            "message": "Another operation on this antenna still runs; repeat after Retry-After"}}
 ```
 
 | Operation | Can it answer `503 / 1006`? |
@@ -723,7 +725,7 @@ sequenceDiagram
         Note over C: Show degraded with the antenna of each reason
     end
     opt Change the access point
-        C->>W: POST /access-point/{id}/internet/enable or disable, POST or DELETE /reservations/{id}/qos/profile
+        C->>W: PUT /access-point/{id}/internet, POST or DELETE /reservations/{id}/qos/profile
         alt 200
             W-->>C: applied
         else 409 / 1007
@@ -809,7 +811,7 @@ for the API client: after it, change to **STOP**. The meaning of each code is in
 | Operation | Answer | Action | Wait before the repeat | Maximum | Notes |
 |---|---|---|---|---|---|
 | All | `401` | FIX | — | — | The token is missing or wrong. |
-| All | `500` | STOP | — | — | Unexpected server error. On Internet enable or disable: the firewall rules were not applied. |
+| All | `500` | STOP | — | — | Unexpected server error. On `PUT .../internet`: the firewall rules were not applied and the state did not change. |
 | All with a `reservation_id` | `404`, `reason: reservation_invalidated` or `reservation_expired` | RESERVE AGAIN | — | — | The antenna was quarantined, or the reservation expired. On a release: DONE. |
 | All with a `reservation_id` | `404`, `reason: reservation_released` or `reservation_not_found` | DONE | — | — | The reservation was released (by you or by an operator), or the ID was never valid, or it ended more than one hour ago. There is nothing to release. |
 | `GET` and `DELETE /access-point/{reservation_id}`, Internet, QoS profile | `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | A different operation holds the antenna. Nothing changed. If `GET /access-point/{reservation_id}` shows `starting` or `restoring_ap`, wait for `runtime_state: null` first, then repeat. |
@@ -864,11 +866,12 @@ for the API client: after it, change to **STOP**. The meaning of each code is in
 | `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | The antenna is busy, or the rollback of a cancelled start took more than 30 s. Repeat until `200` or `409 / 1007`: the two mean "stopped". |
 | `503 / 1012` + `Retry-After: 5` | REPEAT | `Retry-After` (5 s) | 12 times (60 s) | The stop did not complete. The server repeated it every 2 s for 15 s before this answer (hostapd stuck in the kernel). Rare. Repeat until `200`. After the maximum, release the reservation: the release always answers `200` and the server continues the cleanup. |
 
-**Internet (`.../internet/enable`, `.../internet/disable`) and QoS profile:**
+**Internet (`PUT .../internet`) and QoS profile:**
 
 | Operation | Answer | Action | Notes |
 |---|---|---|---|
-| Internet, QoS profile | `200` | DONE | |
+| Internet, QoS profile | `200` | DONE | For Internet, the answer is the new state `{"enabled": ...}`. |
+| Internet | `422` | FIX | The body is not `{"enabled": true}` or `{"enabled": false}` (a JSON boolean, no other field). |
 | Internet, QoS profile | `409 / 1007` | FIX | No access point runs. Create it first. |
 | Internet, QoS profile | `409 / 1012` | FIX | The last stop did not complete. Repeat `DELETE /access-point/{reservation_id}` until `200`. |
 | Start a QoS profile | `409 / 1010` | FIX | A profile already runs. Stop it first. |
@@ -914,7 +917,7 @@ server did the operation. The server has no idempotency key.
 | `POST /access-point/{reservation_id}` | Send the same body again, or poll `GET /access-point/{reservation_id}`. | `202`: the start runs. `200`: the access point runs. The same body never starts a second access point. If the poll shows `active: false` and `runtime_state: null`, the request did not arrive: send it again. |
 | `DELETE /access-point/{reservation_id}` | Repeat. | `200` or `409 / 1007`: stopped. `409 / 1007` means that the first request stopped the access point. |
 | `DELETE /reservations/{reservation_id}` | Repeat. | `200` or `404`: released. `404` with `reservation_released` means that the first request released it. |
-| `POST .../internet/enable`, `.../internet/disable` | Repeat. The operation is idempotent. | `internet.enabled` of `GET /access-point/{reservation_id}`. |
+| `PUT .../internet` | Repeat. The operation is idempotent. | `internet.enabled` of `GET /access-point/{reservation_id}`. |
 | Start a QoS profile | Repeat. | `409 / 1010` means that a profile runs: read `GET /reservations/{reservation_id}/qos/profile`. |
 | Stop a QoS profile | Repeat. | `409 / 1011` means that no profile runs: done. |
 

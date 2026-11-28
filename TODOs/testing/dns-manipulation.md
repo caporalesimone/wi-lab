@@ -76,7 +76,7 @@ Response `200`:
 }
 ```
 
-At runtime the same section can be changed with a fault (`type: dns_failure`) or a PATCH ([patch-access-point.md](../api/patch-access-point.md)).
+At runtime the same section can be changed with a fault (`type: dns_failure`).
 
 ## Testing
 

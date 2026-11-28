@@ -16,10 +16,10 @@ updates its date.
 
 | Item | Count |
 |---|---:|
-| ⚠️ Breaking changes | 13 |
-| ✨ New features | 7 |
-| 🐛 Bug fixes | 45 |
-| 🔧 Maintenance changes | 19 |
+| ⚠️ Breaking changes | 14 |
+| ✨ New features | 8 |
+| 🐛 Bug fixes | 49 |
+| 🔧 Maintenance changes | 20 |
 | 🔄 CI/CD changes | 2 |
 | ✅ Test changes | 8 |
 | 📦 Commits since 4.0.0 | 112 |
@@ -37,13 +37,15 @@ Counts are the entries of the sections below and `git rev-list --count aca248e..
 - NetworkManager is no longer supported: the host network must be on systemd-networkd. The installer offers to disable and mask NetworkManager and `wpa_supplicant`, never when the host needs them; `uninstall.sh` offers to re-enable them. When upgrading, run the installer again (Fable NM-1).
 - The reservation and create bodies accept only the JSON types they document: `"6"`, `true` or `6.0` for an integer, or `"false"` and `0` for a boolean, are `422` (Fable REV-11).
 - `GET` and `POST .../txpower` are removed. The MT7921U in AP mode ignores the level (always about 18 dBm, measured per level on 2026-11-28), the reported value was always 3 dBm, and changing the power of a running AP detached the adapter and hung the VM. The level is still set once at creation (`radio.tx_power_level`).
+- Internet access is one idempotent operation: `PUT /access-point/{reservation_id}/internet` with `{"enabled": true|false}` answers the new state `{"enabled": ...}`. `POST .../internet/enable` and `.../internet/disable` are removed, without aliases (Fable API-7).
 - `GET /status` is the only system status: `version`, `service`, and the health checks of the former `GET /monitoring` (`checked_at`, `check_interval_seconds`, `checks`). `GET /monitoring` is removed. `antennas` and `reservation_policy` moved to `GET /api/v2/antennas`, which also has `free_antennas` (the same value as `service.free_antennas`).
-- The access point endpoints move from the reservation to their own path, and "network" becomes "access point" in the API: `POST`/`GET`/`DELETE /reservations/{id}/network` → `/access-point/{id}`, `.../internet/enable|disable` → `/access-point/{id}/internet/enable|disable`; `network_active` → `access_point_active`; error reasons `network_not_active` (1007) and `network_already_active` (1008) → `access_point_not_active` and `access_point_already_active`; `degraded_reasons` codes `network_being_repaired` and `network_stop_incomplete` → `access_point_being_repaired` and `access_point_stop_incomplete`. QoS profiles stay under `/reservations/{id}/qos/profile` (experimental).
+- The access point endpoints move from the reservation to their own path, and "network" becomes "access point" in the API: `POST`/`GET`/`DELETE /reservations/{id}/network` → `/access-point/{id}`, `.../internet/enable|disable` → `PUT /access-point/{id}/internet` (next entry); `network_active` → `access_point_active`; error reasons `network_not_active` (1007) and `network_already_active` (1008) → `access_point_not_active` and `access_point_already_active`; `degraded_reasons` codes `network_being_repaired` and `network_stop_incomplete` → `access_point_being_repaired` and `access_point_stop_incomplete`. QoS profiles stay under `/reservations/{id}/qos/profile` (experimental).
 - `GET /antennas/{interface}` is the antenna now: `interface`, `display_name`, `device`, its state as in `GET /antennas` (`reservation`, `access_point_active`, `recovery_state`, `runtime_state`) and `health`. `encryptions` and `bands` moved to the new `GET /antennas/{interface}/capabilities`, which does not change while the adapter stays the same. In every antenna object `interface` is the first field.
 - `GET /status`: the string `status` (`standby`, `ok`, `degraded`) and the top-level `degraded_reasons`, `active_networks` and `restart_required` are replaced by one object, `service`: `{"health": "good" | "degraded", "free_antennas": N, "degraded_reasons": [...], "restart_required": null | {...}}`. `free_antennas` counts the antennas a reservation would get now; the running networks are `antennas[]` of `GET /antennas` with `access_point_active: true`.
 
 ### ✨ Features
 
+- Web UI: the reservation dialog can choose the antenna to reserve; "Any free antenna" keeps today's behavior. A reserved or quarantined antenna is shown but cannot be chosen.
 - Optional 802.11n/ac features: the access point announces those its antenna supports (short guard interval, LDPC, STBC, larger frames, beamformee; hostapd `ht_capab` and `vht_capab` read from `iw phy`). Before, it announced none, so Wi-Fi 4 and 5 links were about 10% slower and less robust than the adapter allows. `radio.enable_ht_vht_capab: false` keeps the old minimal AP; the web UI card shows it and the fallback, with an explanation on hover.
 - Wi-Fi generation without fallback: `radio.enable_generation_fallback: false` in the create accepts only clients of `wifi_generation` or newer (hostapd `require_ht`, `require_vht`, `require_he`); the default `true` keeps today's behavior. `GET /access-point/{reservation_id}` reports it in `radio`, and the web UI has an "Accept older Wi-Fi generations" checkbox.
 - `GET /status` has `restart_required`: which installed security updates need a restart of Wi-Lab or a reboot, since when, and a sentence; the web UI shows it as a red bar. Wi-Lab never restarts by itself: the installer excludes it from needrestart, which had restarted it after an unattended upgrade and dropped every network.
@@ -97,6 +99,10 @@ Counts are the entries of the sections below and `git rev-list --count aca248e..
 - A failed NAT check no longer hides a missing isolation rule or host guard from the watchdog (Fable FS-7).
 - A hung hostapd can no longer block its control connection for ever (Fable FS-8).
 - A new antenna is reset before it can be reserved, not after: the reset could hit a new access point (Fable FS-9).
+- A watchdog restore whose cleanup fails is retried after 15 s, 30 s, 60 s…, instead of again at every 5 s tick: `restarts.ap` no longer grows at each tick, and the antenna is no longer quarantined with a USB reset for a cleanup problem (Fable FS-12).
+- **Security:** the host guard and the isolation rules are in place before hostapd starts, so a client that connects at once can no longer reach the host or the other access points for about a second (Fable FS-14).
+- `systemctl stop` no longer kills hostapd and dnsmasq before Wi-Lab's own ordered stop (`KillMode=mixed`). Reinstall the systemd unit (Fable FS-13).
+- A `config.yaml` that is not valid stops the service with exit code `78` and the cause in a `CRITICAL` line; systemd no longer restarts it every 10 s (Fable FS-16).
 - `GET /qos/profiles` needs the token like every other operation; a call on a valid reservation whose antenna is no longer managed answers `500`, never a `404` without a `reservation_*` reason.
 - Web UI: the captive portal is chosen only in the create dialog; the antenna card no longer has its own toggle and shows only whether the running access point has a portal.
 
@@ -119,6 +125,7 @@ Counts are the entries of the sections below and `git rev-list --count aca248e..
 - Dead code removed, `flush_all_rules` included, which would have emptied the host's whole NAT table (Fable ARCH-9), and the AP-mode check that proved nothing (Fable BUG-6).
 - Leftovers removed: the dead `1004` path, test-only helpers, a duplicate error handler; one module deletes Wi-Lab's firewall rules by comment (Fable REV-17).
 - Swagger: new introduction (quick start, conventions, error tables, retry rules); every operation has a stable `operationId` (`create_reservation`, `create_access_point`, ...), a schema for every answer and one named error schema (`ErrorResponse`), so a client can be generated from `/openapi.json`. `422` is documented only on operations with a body.
+- API texts (descriptions, examples, messages) use "antenna" and "access point" only, as the documentation; the unused code `1001` is out of the code enum and stays reserved in `docs/error-codes.md` (Fable FS-22).
 - Documentation rewritten in ASD-STE100 Simplified Technical English and checked against the code; `docs/swagger.md` is merged into `docs/ap-creation-procedure.md`, which now has the complete retry rules (each answer, lost answers, polling intervals, timeouts). `CLAUDE.md` holds the project rules.
 - One `pyproject.toml` configures pytest, ruff and mypy; ruff's rules are pinned and `make lint` is clean. `update_version.sh` moves to `scripts/`, `run-tests.sh` is gone (Fable ARCH-11 A2–A4).
 
@@ -142,7 +149,7 @@ Counts are the entries of the sections below and `git rev-list --count aca248e..
 
 - `POST /access-point/{reservation_id}`: new optional `radio.enable_ht_vht_capab` (default `true`: the AP announces the optional 802.11n/ac features of the antenna; `false`: none, as before). `radio` of `GET /access-point/{reservation_id}` has it. The body is unchanged for existing clients; their networks now announce the features.
 - `POST /access-point/{reservation_id}`: new optional `radio.enable_generation_fallback` (default `true`, today's behavior); `false` refuses clients older than `wifi_generation`, and with `wpa1` it is `422`. `radio` of `GET /access-point/{reservation_id}` has it. Additive.
-- Access point: call `/access-point/{reservation_id}` instead of `/reservations/{reservation_id}/network` (same methods, bodies and answers), and `/access-point/{reservation_id}/internet/enable|disable`. Read `access_point_active` instead of `network_active`, and compare `detail.reason` and `degraded_reasons[].code` with the `access_point_*` names (codes 1007 and 1008 are unchanged). Success messages in `detail` changed wording (`Access point on wls16 stopped`): do not parse them.
+- Access point: call `/access-point/{reservation_id}` instead of `/reservations/{reservation_id}/network` (same methods, bodies and answers), and `PUT /access-point/{reservation_id}/internet` (below). Read `access_point_active` instead of `network_active`, and compare `detail.reason` and `degraded_reasons[].code` with the `access_point_*` names (codes 1007 and 1008 are unchanged). Success messages in `detail` changed wording (`Access point on wls16 stopped`): do not parse them.
 - `GET /status`: read `service.health` (`good` or `degraded`) where you compared `status` with `"degraded"` (`standby` and `ok` are gone), `service.degraded_reasons` instead of `degraded_reasons`, and `service.restart_required` (always present, `null` when nothing is needed) instead of `restart_required`. `active_networks` is removed: count `antennas[]` with `access_point_active: true`. `service.free_antennas` says how many antennas are free right now; to get one, reserve it, since another client may take it in between.
 - `GET /status` no longer has `antennas` and `reservation_policy`: read them from `GET /api/v2/antennas` (`{free_antennas, reservation_policy, antennas}`; each antenna starts with `interface`). `GET /monitoring` is removed: its `checked_at`, `check_interval_seconds` and `checks` are in `GET /status`.
 - `GET /antennas/{interface}`: read `encryptions` and `bands` from `GET /antennas/{interface}/capabilities` (same content); the antenna itself now also has `reservation`, `access_point_active` and, when set, `recovery_state` and `runtime_state`, as in `GET /antennas`. A `503` (radio being reset) comes only from `.../capabilities`.
@@ -150,7 +157,10 @@ Counts are the entries of the sections below and `git rev-list --count aca248e..
 - `GET /status`: `checks.upstream_interface` gives the interface data (`operstate`, `mac`, `mtu`, `ipv4` and `ipv6` addresses with prefix, `gateway`) instead of `up`, `has_ip` and `reachable`; it is information only. The `degraded_reasons` code `upstream_unreachable` is gone: the host uplink no longer makes the service degraded.
 - Strict types: send integers and booleans as JSON numbers and booleans. A string such as `"6"`, `true` for a number or `6.0` is now `422` in `POST /reservations` and `POST /access-point/{reservation_id}` (REV-11).
 - `GET` and `POST /reservations/{reservation_id}/txpower` are removed, with no replacement: set `radio.tx_power_level` in the create. On the MT7921U the level has no effect in AP mode, and `radio.tx_power.reported_dbm` is not a measurement.
+- Internet: send `PUT /access-point/{reservation_id}/internet` with `{"enabled": true}` or `{"enabled": false}` instead of `POST .../internet/enable` or `.../internet/disable` (now `404` or `405`). The answer is `{"enabled": ...}` instead of a sentence in `detail`; a body that is not a JSON boolean is `422`. The other answers (`404` reasons, `409 / 1007`, `409 / 1012`, `503 / 1006`, `500`) are unchanged (API-7).
 - `GET /qos/profiles` (experimental) now needs the `Authorization: Bearer` header; without it the answer is `401`.
+- Some `detail.message` texts changed wording (for example `1005` "No antenna available", `1006` "Another operation on this antenna still runs; repeat after Retry-After"). Codes and reasons are unchanged: do not compare messages.
+- The access point start installs the host guard and the isolation before hostapd: `error.stage` keeps the same values, but `host_guard` and `isolation` can now fail before `hostapd`.
 - OpenAPI schema: `operationId` values changed to short stable names, error answers refer to the `ErrorResponse` component, `runtime_state`, `band` and `encryption` are enums, and success answers without data have the `Message` schema. No HTTP behavior changed; regenerate a generated client.
 - **Not stable in 4.1:** `radio.tx_power_level` has no effect on the MT7921U, and QoS profiles are experimental. Both may change in any release; the rest of the API is frozen for 4.1.
 - `DELETE /access-point/{reservation_id}` on a network that is not running now stops what a failed start may have left (hostapd, rules) before answering `200`; if that cleanup fails it answers `503 / 1012` with `Retry-After`, like any incomplete stop (REV-1). Before it answered `200` and left them.

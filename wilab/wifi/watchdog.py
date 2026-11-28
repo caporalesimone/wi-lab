@@ -95,6 +95,9 @@ class _Pending:
     channel: int
     failures: int = 1
     next_try: float = 0.0
+    # The network that a failed cleanup left in `manager.active` (FS-12): it is not
+    # a restored network, so it must not cancel the owed restore.
+    stale: "ActiveNetwork | None" = None
 
 
 class _Stopping(threading.Event):
@@ -218,7 +221,9 @@ class NetworkWatchdog:
         status = self.manager.active.get(device)
         pending = self._pending.get(device)
         if pending is not None and (
-            status is not None  # restored, or the client created a network itself
+            # Restored, or the client created a network itself. Not the network that
+            # the failed cleanup left: else the restore runs again at every tick (FS-12).
+            (status is not None and status is not pending.stale)
             or reservation is not pending.reservation  # released, expired or quarantined
             or self._cancelled(pending.reservation)
         ):
@@ -421,12 +426,12 @@ class NetworkWatchdog:
 
     def _owe(
         self, reservation: Reservation, request: NetworkCreateRequest,
-        band: str, channel: int, reason: object,
+        band: str, channel: int, reason: object, *, stale: "ActiveNetwork | None" = None,
     ) -> None:
         """Report a failed restore and schedule a new attempt (WD-2)."""
         device = reservation.device_id
         self._pending[device] = _Pending(
-            reservation, request, band, channel, next_try=time.monotonic() + RETRY_BACKOFF[0],
+            reservation, request, band, channel, next_try=time.monotonic() + RETRY_BACKOFF[0], stale=stale,
         )
         self.states[device] = (reservation, "restore_failed")
         logger.warning(
@@ -516,7 +521,7 @@ class NetworkWatchdog:
                 # Not a radio fault (REV-10): the owed restore cleans up again first,
                 # and quarantines (without USB reset) only if that fails too.
                 logger.warning("AP watchdog cleanup on %s failed", device, exc_info=True)
-                self._owe(reservation, network.restart_request(), band, channel, exc)
+                self._owe(reservation, network.restart_request(), band, channel, exc, stale=network)
             return
         if self._cancelled(reservation):
             return
