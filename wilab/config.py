@@ -375,6 +375,10 @@ def load_config(path: str | None = None) -> AppConfig:
         # Provide descriptive errors with field paths
         msgs = [f"{'.'.join(map(str, err['loc']))}: {err['msg']}" for err in e.errors()]
         raise SystemExit("Configuration validation failed:\n" + "\n".join(msgs))
+    except yaml.YAMLError as e:
+        raise SystemExit(f"Configuration file {cfg_path} is not valid YAML: {e}") from e
+    except OSError as e:
+        raise SystemExit(f"Configuration file {cfg_path} cannot be read: {e}") from e
     except (ValueError, TypeError) as e:
         raise SystemExit(f"Configuration error: {e}") from e
 

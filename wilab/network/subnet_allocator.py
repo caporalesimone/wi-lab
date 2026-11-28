@@ -42,8 +42,10 @@ class SubnetAllocator:
         if base_net.prefixlen != 24:
             raise ValueError("dhcp_base_network must be a /24 network")
 
+        # Read before the lock: `ip` can be slow, and a retire waits for this lock
+        # while it holds the reservation store.
+        host_networks = host_ipv4_networks()
         with self._lock:
-            host_networks = host_ipv4_networks()
             previous = self._assigned.get(device_id)
             if previous is not None and not any(previous.overlaps(route) for route in host_networks):
                 return str(previous)

@@ -1,6 +1,6 @@
 import re
 from enum import Enum
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import (
     BaseModel,
@@ -60,7 +60,7 @@ class NetworkCreateRequest(BaseModel):
             "(40: 36+40, 44+48, ...; 80: 36-48, 52-64, 100-112, 116-128, 132-144, 149-161, "
             "165-177); every channel of the block must be available, DFS ones included. "
             "On 2.4 GHz 40 MHz is accepted, but hostapd falls back to 20 MHz when it sees "
-            "neighbouring networks (20/40 coexistence): check `reported_channel_width` in "
+            "neighbouring networks (20/40 coexistence): check `radio.channel_width.reported` in "
             "`GET /access-point/{reservation_id}`. Only widths listed for the generation and the channel in "
             "`GET /antennas/{interface}/capabilities` are accepted."
         ),
@@ -267,6 +267,13 @@ def _doc(name: str) -> str | None:
 
 
 _ENCRYPTIONS: list[JsonValue] = ["open", "wpa1", "wpa2", "wpa3", "wpa2-wpa3"]
+_BANDS: list[JsonValue] = ["2.4ghz", "5ghz"]
+
+# Every value of `runtime_state` in the API: a start (create job), a repair
+# (watchdog) or a stop that did not complete (manager).
+RuntimeState = Literal[
+    "starting", "start_failed", "restoring_ap", "restoring_dhcp", "dhcp_failed", "restore_failed", "stop_failed",
+]
 # Where each flat field lives in the body, for validation messages.
 _BODY_PATHS = {
     "band": "radio.band", "channel": "radio.channel", "channel_width": "radio.channel_width",
@@ -289,13 +296,18 @@ class RadioSettings(BaseModel):
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    band: str = Field(pattern=r"^(2\.4ghz|5ghz)$", description="`2.4ghz` or `5ghz`")
+    band: str = Field(
+        pattern=r"^(2\.4ghz|5ghz)$", description="`2.4ghz` or `5ghz`", json_schema_extra={"enum": _BANDS},
+    )
     channel: int = Field(description="Primary channel; must be valid for `band` and enabled on the antenna")
     channel_width: Literal[20, 40, 80] = Field(20, description=_doc("channel_width"))
     wifi_generation: Literal[4, 5, 6] = Field(4, description=_doc("wifi_generation"))
     enable_generation_fallback: bool = Field(True, description=_doc("enable_generation_fallback"))
     enable_ht_vht_capab: bool = Field(True, description=_doc("enable_ht_vht_capab"))
-    tx_power_level: int = Field(..., ge=1, le=4, description="TX power level (1=low, 4=max)")
+    tx_power_level: int = Field(..., ge=1, le=4, description=(
+        "TX power level, 1 (low) to 4 (maximum), applied one time after the start. **Not stable:** "
+        "the MT7921U ignores it in AP mode. Send 4."
+    ))
 
 
 class SecuritySettings(BaseModel):
@@ -378,8 +390,10 @@ class ChannelWidthInfo(BaseModel):
 
 
 class RadioInfo(BaseModel):
-    band: str
-    channel: int
+    band: str = Field(json_schema_extra={"enum": _BANDS})
+    channel: int = Field(description=(
+        "Primary channel. After a radar event on a DFS channel it is the channel the access point moved to"
+    ))
     channel_width: ChannelWidthInfo
     wifi_generation: int = Field(description="4 (802.11n), 5 (802.11ac), 6 (802.11ax)")
     enable_generation_fallback: bool = Field(
@@ -393,7 +407,7 @@ class RadioInfo(BaseModel):
 
 
 class SecurityInfo(BaseModel):
-    encryption: str
+    encryption: str = Field(json_schema_extra={"enum": _ENCRYPTIONS})
     password: str | None = Field(None, description="Network password; null for open networks")
 
 
@@ -468,7 +482,14 @@ class NetworkResponse(BaseModel):
 
     interface: str
     active: bool
-    runtime_state: str | None = Field(None, description=NetworkStatus.model_fields["runtime_state"].description)
+    runtime_state: RuntimeState | None = Field(None, description=(
+        "null: nothing is in progress (with `active: true` the access point is up). "
+        "`starting`: a create runs, poll this endpoint. "
+        "`start_failed`: the create failed for a non-radio reason, see `error`. "
+        "`restoring_ap`, `restoring_dhcp`, `dhcp_failed`: the watchdog repairs the access point, wait. "
+        "`restore_failed`: the restart failed and the watchdog tries again with a backoff. "
+        "`stop_failed`: a stop did not complete (`503 / 1012`), repeat `DELETE /access-point/{reservation_id}`."
+    ))
     reservation: ReservationInfo
     restarts: RestartsInfo = Field(default_factory=RestartsInfo)
     error: StartError | None = Field(None, description=(
@@ -485,10 +506,12 @@ class NetworkResponse(BaseModel):
     @classmethod
     def from_status(cls, st: NetworkStatus, *, dns_server: str | None = None) -> "NetworkResponse":
         reservation = ReservationInfo(expires_at=st.expires_at, expires_in=st.expires_in)
+        # Pydantic refuses a value outside RuntimeState.
+        runtime_state = cast(RuntimeState | None, st.runtime_state)
         configured = st.ssid is not None and st.band is not None and st.channel is not None
         if not (st.active and configured):
             return cls(
-                interface=st.interface, active=st.active, runtime_state=st.runtime_state,
+                interface=st.interface, active=st.active, runtime_state=runtime_state,
                 reservation=reservation,
             )
         assert st.ssid is not None and st.band is not None and st.channel is not None
@@ -497,7 +520,7 @@ class NetworkResponse(BaseModel):
         return cls(
             interface=st.interface,
             active=st.active,
-            runtime_state=st.runtime_state,
+            runtime_state=runtime_state,
             reservation=reservation,
             radio=RadioInfo(
                 band=st.band,
@@ -616,6 +639,16 @@ class QosProfile(BaseModel):
     source_file: str = Field("", description="JSON filename this profile was loaded from")
     mode: QosProfileMode = Field(..., description="Playback mode")
     steps: list[QosProfileStep] = Field(..., min_length=1, description="Ordered list of steps")
+
+
+class Message(BaseModel):
+    """Answer of an operation that returns no data."""
+
+    detail: str = Field(description="A sentence for display. Do not parse it: the text can change between versions.")
+
+
+class ReleaseAllResponse(Message):
+    released: int = Field(description="Number of reservations released")
 
 
 class QosProfileStartRequest(BaseModel):

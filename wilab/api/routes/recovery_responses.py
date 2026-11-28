@@ -33,7 +33,7 @@ def device_busy_detail() -> dict:
 DEVICE_BUSY_RESPONSE = {
     "description": (
         "`detail.code: 1006` (`device_busy`): another operation on the same adapter, such "
-        "as a network start (up to about 40 s, several minutes on a DFS channel), still held it after 5 s. "
+        "as an access point start (up to about 40 s, several minutes on a DFS channel), still held it after 5 s. "
         "Nothing was changed. Repeat the same request after `Retry-After` (2 s)."
     ),
     "headers": {
@@ -55,16 +55,16 @@ ACCESS_POINT_NOT_ACTIVE_EXAMPLE = {"detail": {
 
 STOP_INCOMPLETE_EXAMPLE = {"detail": {
     "code": 1012, "reason": "stop_incomplete",
-    "message": "The stop of the access point on wlan0 did not complete: repeat DELETE /access-point/{{reservation_id}} first",
+    "message": "The stop of the access point on wlan0 did not complete: repeat DELETE /access-point/{reservation_id} first",
 }}
 
 ACCESS_POINT_NOT_ACTIVE_RESPONSE = {
     "description": (
-        "`detail.code: 1007` (`access_point_not_active`): the reservation is valid but has no "
-        "running network. Create one first. `detail.code: 1012` (`stop_incomplete`): the "
-        "last `DELETE /access-point/{reservation_id}` did not complete and the network is half stopped; repeat "
-        "the DELETE. A `404` instead always means the reservation itself is unknown, "
-        "expired or invalidated."
+        "`detail.code: 1007` (`access_point_not_active`): the reservation is valid but no "
+        "access point runs on it. Create one first. `detail.code: 1012` (`stop_incomplete`): the "
+        "last `DELETE /access-point/{reservation_id}` did not complete and the access point is half "
+        "stopped. Repeat the DELETE until `200`. A `404` always means that the reservation ID is "
+        "no longer valid."
     ),
     "content": {"application/json": {"examples": {
         "access_point_not_active": {"summary": "1007 - no running network", "value": ACCESS_POINT_NOT_ACTIVE_EXAMPLE},

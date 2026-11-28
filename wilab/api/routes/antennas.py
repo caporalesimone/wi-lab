@@ -17,7 +17,7 @@ from ...api.auth import require_token
 from ...api.dependencies import get_channel_manager, get_config, get_devices, get_manager, get_reservation_manager
 from ...config import AppConfig
 from ...devices import Device, DeviceRegistry
-from ...models import ReservationInfo
+from ...models import ReservationInfo, RuntimeState
 from ...reservation import ReservationManager
 from ...network.commands import CommandError
 from ...timestamps import format_utc_timestamp
@@ -36,7 +36,7 @@ class AntennaState(BaseModel):
     recovery_state: Literal["recovering", "unavailable"] | None = Field(
         None, description="Present only while the antenna is quarantined",
     )
-    runtime_state: str | None = Field(
+    runtime_state: RuntimeState | None = Field(
         None, description="Present only while a start, a repair or a half-done stop is in progress",
     )
 
@@ -170,7 +170,7 @@ class AntennaDetails(BaseModel):
     recovery_state: Literal["recovering", "unavailable"] | None = Field(
         None, description="Present only while the antenna is quarantined",
     )
-    runtime_state: str | None = Field(
+    runtime_state: RuntimeState | None = Field(
         None, description="Present only while a start, a repair or a half-done stop is in progress",
     )
     health: AntennaHealth = Field(description=(
@@ -262,8 +262,12 @@ _CAPABILITIES_EXAMPLE = {
     # Fields not computed are left out (recovery_state, runtime_state); null is kept.
     response_model_exclude_unset=True,
     summary="List the antennas, how many are free and the reservation limits",
+    operation_id="list_antennas",
     responses={
-        200: {"content": {"application/json": {"examples": _LIST_EXAMPLES}}},
+        200: {
+            "description": "The antennas with their state, the number of free antennas and the reservation limits",
+            "content": {"application/json": {"examples": _LIST_EXAMPLES}},
+        },
         401: {"description": "Unauthorized (missing or invalid auth token)"},
     },
 )
@@ -289,7 +293,16 @@ def list_antennas(
       return by itself.
     - `runtime_state`: a start (`starting`, `start_failed`), a repair by the
       watchdog (`restoring_ap`, `restoring_dhcp`, `dhcp_failed`, `restore_failed`)
-      or a half-done stop (`stop_failed`) of the reservation's network.
+      or a half-done stop (`stop_failed`) of the reservation's access point.
+
+    | Field | Value | Meaning and client action |
+    |---|---|---|
+    | `recovery_state` | `recovering` | Quarantined, USB recovery in progress. Not allocatable. It can come back without help. |
+    | `recovery_state` | `unavailable` | Quarantined, no USB reset in progress. The server probes it again (after 30 s, then less often, up to 15 min). Tell an operator if it stays. |
+    | `runtime_state` | `restoring_ap`, `restoring_dhcp` | The watchdog repairs the owner's access point. The owner waits and does not send a create. |
+    | `runtime_state` | `dhcp_failed` | DHCP repair failed. In 5 s the watchdog restarts the full access point. The owner waits. |
+    | `runtime_state` | `restore_failed` | The restart failed. The watchdog tries again after 15 s, 30 s, 60 s, 120 s, then every 5 min. The owner waits, or stops the access point. |
+    | `runtime_state` | `stop_failed` | The owner's stop did not complete. The owner repeats `DELETE /access-point/{reservation_id}`. |
 
     `reservation_policy` gives the limits of `duration_seconds` in
     `POST /reservations` (`0` only with `allow_unlimited: true`).
@@ -321,8 +334,12 @@ def _known(devices: DeviceRegistry, interface: str) -> Device:
     response_model=AntennaDetails,
     response_model_exclude_unset=True,
     summary="Read an antenna now: attachment, state and health",
+    operation_id="get_antenna",
     responses={
-        200: {"content": {"application/json": {"examples": _DETAILS_EXAMPLES}}},
+        200: {
+            "description": "The antenna: where it is attached, its state and its repair health",
+            "content": {"application/json": {"examples": _DETAILS_EXAMPLES}},
+        },
         401: {"description": "Unauthorized (missing or invalid auth token)"},
         404: {"description": "No managed antenna has this interface"},
     },
@@ -363,11 +380,20 @@ def get_antenna(
     "/{interface}/capabilities",
     response_model=AntennaCapabilities,
     summary="Read what an access point on an antenna can use",
+    operation_id="get_antenna_capabilities",
     responses={
-        200: {"content": {"application/json": {"example": _CAPABILITIES_EXAMPLE}}},
+        200: {
+            "description": "Encryptions and, for each band, the Wi-Fi generations, channel widths and channels",
+            "content": {"application/json": {"examples": {"mt7921u": {
+                "summary": "MT7921U (channel lists shortened)", "value": _CAPABILITIES_EXAMPLE,
+            }}}},
+        },
         401: {"description": "Unauthorized (missing or invalid auth token)"},
         404: {"description": "No managed antenna has this interface"},
-        503: {"description": "The radio cannot be read now (e.g. unplugged or being reset); retry later"},
+        503: {"description": (
+            "`detail.code: 503` (`service_unavailable`): the radio cannot be read now (unplugged or in a "
+            "reset). Repeat after some seconds. There is no `Retry-After` header."
+        )},
     },
 )
 def get_capabilities(

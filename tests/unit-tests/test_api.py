@@ -713,12 +713,12 @@ class TestAccessPointOpenApi:
         assert resp.status_code == 200
         schema = resp.json()
 
-        network_get = schema['paths']['/api/v2/access-point/{reservation_id}']['get']
-        response_422 = network_get['responses']['422']
-        json_schema = response_422['content']['application/json']['schema']
-
-        assert json_schema['type'] == 'object'
-        assert 'code' in json_schema['properties']['detail']['required']
+        network_post = schema['paths']['/api/v2/access-point/{reservation_id}']['post']
+        response_422 = network_post['responses']['422']
+        assert response_422['content']['application/json']['schema'] == {'$ref': '#/components/schemas/ErrorResponse'}
+        envelope = schema['components']['schemas']['ErrorResponse']
+        assert envelope['properties']['detail'] == {'$ref': '#/components/schemas/ErrorDetail'}
+        assert {'code', 'reason'} <= set(schema['components']['schemas']['ErrorDetail']['required'])
 
 
 class TestInternetControlEndpoints:

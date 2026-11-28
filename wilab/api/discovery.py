@@ -72,11 +72,12 @@ class DeviceDiscovery:
             # Adding preserves the order used for reservations and subnet allocation;
             # the watchdog starts watching each device as it is added.
             for device in added:
-                self.devices.add(device)
-            for device in added:
-                # Clean what a previous run left on the radio (STAB-4); nobody uses it yet.
-                with device.lock:
+                # Clean what a previous run left on the radio (STAB-4), before the device
+                # is allocatable: a reset after the add could hit a new access point.
+                with self.devices.lock(device.interface):
                     reset_interface(device.interface)
+            for device in added:
+                self.devices.add(device)
             budgets = self.config.watchdog
             for device in added:
                 ap, dhcp = budgets.budget("ap_restores", device.driver), budgets.budget("dhcp_restarts", device.driver)

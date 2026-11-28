@@ -19,7 +19,7 @@ IGNORED_CANCEL_SECONDS = 3.0
 def _blocking_start(started: threading.Event):
     """_start_network that runs until it is cancelled, as hostapd waiting for the AP does."""
 
-    def start(device, req, expires_at, allow_internal_retry, cancelled=None):
+    def start(device, req, expires_at, allow_internal_retry, cancelled=None, deadline=None):
         started.set()
         end = time.monotonic() + IGNORED_CANCEL_SECONDS
         while time.monotonic() < end:

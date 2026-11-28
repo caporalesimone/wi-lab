@@ -9,6 +9,7 @@ from ...api.dependencies import (
     hold_reservation,
     resolve_reservation,
 )
+from ...models import Message
 from ...reservation import Reservation
 from ...wifi.manager import NetworkManager, NetworkNotActive
 from .recovery_responses import (
@@ -26,6 +27,8 @@ router = APIRouter(
 @router.post(
     "/{reservation_id}/internet/enable",
     summary="Enable Internet access on the access point",
+    operation_id="enable_internet",
+    response_model=Message,
     responses={
         503: DEVICE_BUSY_RESPONSE,
         409: ACCESS_POINT_NOT_ACTIVE_RESPONSE,
@@ -49,9 +52,11 @@ def internet_enable(
     manager: NetworkManager = Depends(get_manager),
 ):
     """
-    Enable Internet access for connected WiFi clients via NAT forwarding.
+    Give the Wi-Fi clients access to the Internet (NAT to the upstream network).
 
-    Requires a valid reservation token.
+    The call is idempotent: repeat it after a lost answer or a `503 / 1006`.
+    The state is `internet.enabled` of `GET /access-point/{reservation_id}`.
+    A `500` means that the firewall rules were not applied: do not retry automatically.
     """
     with hold_reservation(reservation_mgr, reservation):
         device_id = reservation.device_id
@@ -72,6 +77,8 @@ def internet_enable(
 @router.post(
     "/{reservation_id}/internet/disable",
     summary="Disable Internet access on the access point",
+    operation_id="disable_internet",
+    response_model=Message,
     responses={
         503: DEVICE_BUSY_RESPONSE,
         409: ACCESS_POINT_NOT_ACTIVE_RESPONSE,
@@ -95,9 +102,12 @@ def internet_disable(
     manager: NetworkManager = Depends(get_manager),
 ):
     """
-    Disable Internet access for connected WiFi clients, including existing flows.
+    Remove the Internet access of the Wi-Fi clients. Open connections are cut too.
 
-    Requires a valid reservation token.
+    The clients stay connected to the access point and keep DHCP and DNS.
+    The call is idempotent: repeat it after a lost answer or a `503 / 1006`.
+    The state is `internet.enabled` of `GET /access-point/{reservation_id}`.
+    A `500` means that the firewall rules were not applied: do not retry automatically.
     """
     with hold_reservation(reservation_mgr, reservation):
         device_id = reservation.device_id

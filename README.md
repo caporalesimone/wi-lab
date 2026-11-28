@@ -216,9 +216,9 @@ Detailed guides live in the `docs/` folder:
 
 | Document | Topic |
 |----------|-------|
-| [ap-creation-procedure.md](docs/ap-creation-procedure.md) | Client guide: reservation, AP creation, retries |
+| [ap-creation-procedure.md](docs/ap-creation-procedure.md) | API client guide: reservation, access point creation, retry rules, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
-| [swagger.md](docs/swagger.md) | API exploration via Swagger UI |
+| Swagger UI (`/docs`) | API reference, generated from the code. See [section 6 of the procedure](docs/ap-creation-procedure.md#6-swagger-ui-and-the-openapi-schema) |
 | [error-codes.md](docs/error-codes.md) | Every API error code (`detail.code`), its HTTP status and the client action |
 | [networking.md](docs/networking.md) | Subnet layout, iptables, NAT internals |
 | [qos.md](docs/qos.md) | QoS profiles (experimental): catalogue, playback modes, API |

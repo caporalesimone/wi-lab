@@ -632,8 +632,10 @@ class TestQosProfileAPI:
 
     # --- Catalogue endpoints ---
 
-    def test_list_profiles(self, client):
-        resp = client.get("/api/v2/qos/profiles")
+    def test_list_profiles(self, client, auth_headers):
+        # Like every other operation, the catalogue needs the token.
+        assert client.get("/api/v2/qos/profiles").status_code == 401
+        resp = client.get("/api/v2/qos/profiles", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert len(data) >= 10

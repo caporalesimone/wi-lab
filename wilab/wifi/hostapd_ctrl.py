@@ -72,6 +72,8 @@ class ControlSocket:
         """Send *command* and return its reply; events received meanwhile are skipped."""
         deadline = time.monotonic() + timeout
         try:
+            # Before the send: a hung hostapd with a full queue must not block it for ever.
+            self._sock.settimeout(timeout)
             self._sock.send(command.encode())
             while (remaining := deadline - time.monotonic()) > 0:
                 self._sock.settimeout(remaining)

@@ -454,6 +454,7 @@ class NetworkWatchdog:
             # A release during the restore stops it at once, like a create (REV-6).
             self.manager.start_network(
                 device, pending.request, reservation.expires_at, allow_internal_retry=True,
+                deadline=reservation.deadline,
                 cancelled=lambda: self._cancelled(reservation),
             )
         except StartupFailure as exc:
@@ -531,6 +532,7 @@ class NetworkWatchdog:
             # Same internal retries as a create request (WD-2).
             self.manager.start_network(
                 device, request, reservation.expires_at, allow_internal_retry=True,
+                deadline=reservation.deadline,
                 cancelled=lambda: self._cancelled(reservation),
             )
         except StartupFailure as exc:

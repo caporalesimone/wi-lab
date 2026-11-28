@@ -63,8 +63,9 @@ class IsolationManager:
         # Remove rules blocking traffic between this subnet and others
         for other_subnet in self._active_subnets:
             if other_subnet != subnet:
-                self._unblock_traffic(subnet, other_subnet)
-                self._unblock_traffic(other_subnet, subnet)
+                # A failure stops here: the subnet stays tracked and the stop is repeated.
+                self._unblock_traffic(subnet, other_subnet, strict=True)
+                self._unblock_traffic(other_subnet, subnet, strict=True)
         
         self._active_subnets.discard(subnet)
         logger.info("Isolation rules removed for %s", subnet)
@@ -100,9 +101,13 @@ class IsolationManager:
             logger.warning("Failed to block traffic %s -> %s: %s", source, destination, e)
             raise
     
-    def _unblock_traffic(self, source: str, destination: str) -> None:
+    def _unblock_traffic(self, source: str, destination: str, *, strict: bool = False) -> None:
         """
         Remove block rule for traffic from source to destination.
+
+        A rule that is already absent is never an error. With *strict*, any other
+        failure (for example the xtables lock held by another tool) is raised, so
+        that the caller repeats the removal instead of leaving the rule.
         
         Args:
             source: Source CIDR subnet
@@ -123,6 +128,8 @@ class IsolationManager:
         except CommandError as e:
             # Don't fail if rule doesn't exist (might have been cleaned up already)
             logger.warning("Could not remove block rule %s -> %s: %s", source, destination, e)
+            if strict and e.returncode != 1:   # 1: the rule does not exist
+                raise
     
     def verify(self) -> list[str]:
         """Re-add isolation rules that disappeared from FORWARD (WD-7); returns the repairs."""

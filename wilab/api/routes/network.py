@@ -2,8 +2,8 @@
 
 import logging
 import threading
-from time import monotonic, sleep, time
-from typing import Literal, NamedTuple
+from time import monotonic, sleep
+from typing import Literal, NamedTuple, cast
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import JSONResponse
@@ -24,11 +24,13 @@ from ...api.errors import (
     error_detail,
 )
 from ...models import (
+    Message,
     NetworkCreateBody,
     NetworkCreateRequest,
     NetworkResponse,
     ReservationInfo,
     RestartsInfo,
+    RuntimeState,
     StartError,
     body_error,
 )
@@ -148,7 +150,7 @@ _CREATE_RESPONSES: dict = {
             "`detail.code: 1006` (`device_busy`), only for the same body on a network already "
             "running (the `200` case): reading the network waited 5 s for another operation on "
             "the adapter. Nothing was changed; repeat the same create after `Retry-After` (2 s). "
-            "A create that starts a network answers `202` at once and never `1006` (REV-11)."
+            "A create that starts an access point answers `202` immediately and never `1006`."
         ),
     },
     202: {
@@ -162,8 +164,9 @@ _CREATE_RESPONSES: dict = {
     200: {
         "description": (
             "The same body on a network that is already running with exactly these settings "
-            "(e.g. a create repeated after a lost answer): the network, nothing is restarted."
+            "(for example a create repeated after a lost answer): the network, nothing is restarted."
         ),
+        "model": NetworkResponse,
         "content": {"application/json": {"example": {**_ACTIVE_EXAMPLE, "clients": []}}},
     },
     401: {"description": "Unauthorized", "content": {"application/json": {
@@ -176,18 +179,19 @@ _CREATE_RESPONSES: dict = {
             "not complete (1012: repeat DELETE /access-point/{reservation_id}, then the create)."
         ),
         "content": {"application/json": {"examples": {
-            "active_network": {"value": {"detail": domain_error(
+            "active_network": {"summary": "1008 - an access point with other settings runs or starts", "value": {"detail": domain_error(
                 ApiErrorCode.ACCESS_POINT_ALREADY_ACTIVE,
                 "An access point is already active on wlan0. Stop it first before creating a new one.",
             )}},
             "restoration_in_progress": {
+                "summary": "1009 - the watchdog repairs the access point: wait",
                 "value": {"detail": domain_error(ApiErrorCode.RESTORATION_IN_PROGRESS, "Access point restoration is in progress")},
             },
             "stop_incomplete": {
                 "summary": "1012 - the last stop did not complete: repeat DELETE /access-point/{reservation_id}, then the create",
                 "value": {"detail": domain_error(
                     ApiErrorCode.STOP_INCOMPLETE,
-                    "The stop of the access point on wlan0 did not complete: repeat DELETE /access-point/{{reservation_id}} first",
+                    "The stop of the access point on wlan0 did not complete: repeat DELETE /access-point/{reservation_id} first",
                 )},
             },
         }}},
@@ -358,6 +362,7 @@ _CREATE_BODY_EXAMPLES: dict = {
     response_model=NetworkResponse,
     status_code=202,
     summary="Create the access point on the reserved antenna (asynchronous)",
+    operation_id="create_access_point",
     responses=_CREATE_RESPONSES,
 )
 def start_network(
@@ -396,10 +401,14 @@ def start_network(
     5 s and after 10 s. A normal start takes about 0.5 s; with every retry about
     80 s, several minutes on DFS channels (radar check). Expiry is not extended.
 
-    The same body again is safe: `202` while that start runs, `200` with the
-    network once it runs. `DELETE /access-point/{reservation_id}` during the start cancels it (the
-    reservation stays); releasing the reservation cancels it too. Other calls on
-    the reservation answer `503 / 1006` until the start ends.
+    **Lost answer:** send the same body again. It is safe: `202` while that
+    start runs, `200` with the access point when it runs. The same body never
+    starts a second access point.
+
+    `DELETE /access-point/{reservation_id}` during the start cancels it (the
+    reservation stays); a release of the reservation cancels it too. During
+    the start, `GET /access-point/{reservation_id}` answers immediately; the stop,
+    Internet and QoS profile calls answer `503 / 1006` until the start ends.
 
     **Body:** settings are grouped in `radio`, `wifi` (with `security`),
     `internet` and `captive_portal`, the same sections as `GET /access-point/{reservation_id}`.
@@ -558,7 +567,7 @@ def _start_with_retries(
     while True:
         try:
             manager.start_network(
-                device_id, req, expires_at_timestamp=reservation.expires_at,
+                device_id, req, expires_at_timestamp=reservation.expires_at, deadline=reservation.deadline,
                 allow_internal_retry=failures == 0, cancelled=cancel.is_set,
             )
             return StartOutcome("started")
@@ -646,7 +655,8 @@ def _state_response(
 ) -> NetworkResponse:
     """A network answered without its sections: starting, start_failed with its error, or restoring."""
     return NetworkResponse(
-        interface=reservation.device_id, active=active, runtime_state=runtime_state,
+        interface=reservation.device_id, active=active,
+        runtime_state=cast(RuntimeState, runtime_state),   # validated by the model
         reservation=ReservationInfo(
             expires_at=format_utc_timestamp(reservation.expires_at),
             expires_in=reservation.expires_in,
@@ -662,9 +672,10 @@ def _json(status_code: int, response: NetworkResponse) -> JSONResponse:
 
 def _time_left(reservation: Reservation) -> float:
     """Seconds until the reservation expires; infinite when unlimited."""
-    if reservation.expires_at is None:
+    if reservation.deadline is None:
         return float("inf")
-    return reservation.expires_at - time()
+    # Monotonic (STAB-5): a clock step must not end a valid reservation.
+    return reservation.deadline - monotonic()
 
 
 def _start_time(req) -> float:
@@ -676,10 +687,12 @@ def _start_time(req) -> float:
 @router.delete(
     "/{reservation_id}",
     summary="Stop the access point",
+    operation_id="stop_access_point",
+    response_model=Message,
     responses={
         503: _STOP_RESPONSE_503,
         200: {
-            "description": "Access point stopped",
+            "description": "Access point stopped, start cancelled, or `start_failed` cleared. The reservation stays valid.",
             "content": {
                 "application/json": {
                     "example": {"detail": "Access point on wls16 stopped"}
@@ -688,7 +701,15 @@ def _start_time(req) -> float:
         },
         401: {"description": "Unauthorized (missing or invalid auth token)"},
         404: {"description": "Reservation not found or expired"},
-        409: {"description": "Network already inactive"},
+        409: {
+            "description": (
+                "`detail.code: 1007` (`access_point_not_active`): no access point runs on this "
+                "reservation. For a stop this means that there is nothing to do."
+            ),
+            "content": {"application/json": {"example": {"detail": domain_error(
+                ApiErrorCode.ACCESS_POINT_NOT_ACTIVE, "No access point is active on wlan0",
+            )}}},
+        },
     },
 )
 def stop_network(
@@ -698,22 +719,24 @@ def stop_network(
     manager: NetworkManager = Depends(get_manager),
 ):
     """
-    Stop an active WiFi network and clean up all resources.
+    Stop the access point and remove all its resources. The reservation stays valid.
 
-    Requires a valid reservation token.
-    During `runtime_state: starting` this cancels the start and rolls it back;
-    with `start_failed` it clears the error. Both return 200 and keep the
-    reservation.
-    With `runtime_state: restore_failed` (the watchdog could not restart the AP
-    and keeps retrying), this stops the retries and returns 200; the
-    reservation stays valid.
+    | State before the call | Effect | Answer |
+    |---|---|---|
+    | Access point up | Stopped. | `200` |
+    | `runtime_state: starting` | The start is cancelled and rolled back. | `200`, or `503 / 1006` while the rollback runs: repeat after `Retry-After` |
+    | `runtime_state: start_failed` | The error is cleared. | `200` |
+    | `runtime_state: restore_failed` | The watchdog stops its retries. | `200` |
+    | No access point | Nothing. | `409 / 1007`: there is nothing to do |
 
-    If the stop does not complete (usually hostapd stuck in the kernel for a
-    few seconds after a driver firmware timeout) the server repeats it every
-    2 s for up to 15 s, so the answer can take that long. Only if it still
-    fails the answer is `503 / 1012` with `Retry-After`: the network is half
-    stopped, reported as `runtime_state: stop_failed`, and repeating the
-    DELETE finishes it.
+    If the stop does not complete (usually hostapd stuck in the kernel for some
+    seconds after a driver firmware timeout), the server repeats it every 2 s
+    for a maximum of 15 s. Thus the answer can take 15 s. If the stop still
+    fails, the answer is `503 / 1012` with `Retry-After: 5`: the access point is
+    half stopped (`runtime_state: stop_failed`). Repeat the DELETE until `200`.
+
+    **Lost answer:** repeat the DELETE. `409 / 1007` then means that the first
+    request stopped the access point.
     """
     job = manager.start_job(reservation)
     if job is not None:
@@ -732,7 +755,7 @@ def stop_network(
         device_id = reservation.device_id
         st = manager.get_status(device_id)
         if not st:
-            raise HTTPException(status_code=404, detail=UNKNOWN_ANTENNA)
+            raise HTTPException(status_code=500, detail=UNKNOWN_ANTENNA)   # valid reservation: never a 404 (REV-11)
         if not st.active:
             if manager.has_leftovers(device_id):
                 # A start that failed and could not roll back left hostapd or rules (REV-1).
@@ -783,8 +806,8 @@ _GET_RESPONSES: dict = {
         "description": (
             "Network status in sections: `reservation`, `radio`, `wifi`, `ip`, `internet`, "
             "`captive_portal` and `clients`. While the network is not running, or while the "
-            "watchdog restores it, only `interface`, `active`, `runtime_state` and "
-            "`reservation` are set and the sections are null."
+            "watchdog restores it, only `interface`, `active`, `runtime_state`, "
+            "`reservation` and `restarts` are set and the sections are null."
         ),
         "content": {"application/json": {"examples": {
             "active": {
@@ -794,14 +817,17 @@ _GET_RESPONSES: dict = {
             "restoring_ap": {"value": {
                 "interface": "wlan0", "active": False, "runtime_state": "restoring_ap",
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 54},
+                "restarts": {"ap": 1, "dhcp": 0, "last_at": "2026-11-19T22:59:02Z", "last_reason": "hostapd_not_running"},
             }},
             "restoring_dhcp": {"value": {
                 "interface": "wlan0", "active": True, "runtime_state": "restoring_dhcp",
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 53},
+                "restarts": {"ap": 0, "dhcp": 1, "last_at": "2026-11-19T22:59:02Z", "last_reason": "dnsmasq_not_running"},
             }},
             "dhcp_failed": {"value": {
                 "interface": "wlan0", "active": True, "runtime_state": "dhcp_failed",
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 51},
+                "restarts": {"ap": 0, "dhcp": 1, "last_at": "2026-11-19T22:59:02Z", "last_reason": "dnsmasq_not_running"},
             }},
             "restore_failed": {
                 "summary": "AP restart failed; the watchdog retries with backoff",
@@ -848,6 +874,7 @@ _GET_RESPONSES: dict = {
 @router.get(
     "/{reservation_id}",
     summary="Read the access point: state, settings, clients",
+    operation_id="get_access_point",
     response_model=NetworkResponse,
     responses=_GET_RESPONSES,
 )
@@ -858,16 +885,28 @@ def get_network(
     manager: NetworkManager = Depends(get_manager),
 ):
     """
-    Get complete network configuration, status, DHCP info, and connected clients.
+    Read the state of the access point, its settings and its clients. This is the call to poll.
 
-    Requires a valid reservation token.
-    During runtime restoration, returns the current `runtime_state` without
-    waiting for the radio. A quarantined network's former ID returns 404.
+    | `active` | `runtime_state` | Meaning | Client action |
+    |---|---|---|---|
+    | `true` | `null` | The access point is up. | Use it. |
+    | `false` | `null` | No access point on this reservation. | Send a create. |
+    | `false` | `starting` | A create runs. | Poll every 1 s to 2 s. |
+    | `false` | `start_failed` | The create failed, see `error`. The reservation is valid. | Show the error. Do not retry automatically. |
+    | `false` | `restoring_ap` | The watchdog restarts the access point. Clients are disconnected. | Poll. Do not send a create. |
+    | `true` | `restoring_dhcp`, `dhcp_failed` | The watchdog repairs DHCP. | Poll. Do not send a create. |
+    | `false` | `restore_failed` | The restart failed. The watchdog tries again with a backoff. | Poll, or stop the access point, or send a new create. |
+    | any | `stop_failed` | The last stop did not complete. | Repeat `DELETE /access-point/{reservation_id}`. |
 
-    The answer is grouped in sections (`reservation`, `radio`, `wifi`, `ip`,
-    `internet`, `captive_portal`, `clients`); they are null while the network
-    is not running. `wifi.security.password` is returned so that test devices
-    can be connected.
+    A `404` means that the reservation ID is no longer valid: see `detail.reason`.
+    During a start or a repair the answer is immediate. In the other states the
+    call can answer `503 / 1006`: repeat it after `Retry-After`.
+
+    The sections `radio`, `wifi`, `ip`, `internet`, `captive_portal` and
+    `clients` are `null` while the access point is not up or is in repair.
+    `wifi.security.password` is returned so that test devices can connect.
+    `restarts` counts the repairs of the watchdog: compare it before and after a
+    test to know if the clients were disconnected.
     """
     job = manager.start_job(reservation)
     if job is not None:
@@ -886,7 +925,7 @@ def _network_response(manager: NetworkManager, reservation: Reservation) -> Netw
     device_id = reservation.device_id
     st = manager.get_status(device_id)
     if not st:
-        raise HTTPException(status_code=404, detail=UNKNOWN_ANTENNA)
+        raise HTTPException(status_code=500, detail=UNKNOWN_ANTENNA)   # valid reservation: never a 404 (REV-11)
     st.expires_at = format_utc_timestamp(reservation.expires_at)
     st.expires_in = reservation.expires_in
     runtime_state = manager.watchdog.state(reservation) or (

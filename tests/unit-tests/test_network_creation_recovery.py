@@ -232,8 +232,29 @@ def test_api_viewers_share_recovery_guidance_and_examples():
         schema = client.get("/openapi.json").json()
     overview = schema["info"]["description"]
     assert "1001" not in overview  # radio failures are retried by the server (A)
-    assert "never release the ID" in overview and "poll `GET /access-point/{reservation_id}`" in overview
+    assert "Do not release the old ID" in overview and "## Retry rules" in overview
+    # The introduction has the error table: every code the API answers, with its reason.
+    from wilab.api.errors import ApiErrorCode
+    for code in ApiErrorCode:
+        if code is not ApiErrorCode.RETRY_LATER:
+            assert f"| {code.value} | `{code.name.lower()}` |" in overview, code
     assert schema["tags"][0]["name"] == "System"
+    # One named error envelope for every error answer, and readable operation IDs for generated clients.
+    assert {"ErrorResponse", "ErrorDetail"} <= set(schema["components"]["schemas"])
+    assert "HTTPValidationError" not in schema["components"]["schemas"]
+    operations = [op for item in schema["paths"].values() for op in item.values()]
+    assert all("_api_v2_" not in op["operationId"] for op in operations)
+    assert len({op["operationId"] for op in operations}) == len(operations)
+    for op in operations:
+        assert op["security"] == [{"HTTPBearer": []}], op["operationId"]   # every operation needs the token
+        assert op.get("summary") and op["summary"] != op["operationId"].replace("_", " ").title()
+        for status, response in op["responses"].items():
+            schema_ref = response.get("content", {}).get("application/json", {}).get("schema")
+            assert schema_ref, (op["operationId"], status)   # every answer has a schema
+            if int(status) >= 400:
+                assert schema_ref == {"$ref": "#/components/schemas/ErrorResponse"}
+        # 422 only where a body can be wrong.
+        assert ("422" in op["responses"]) == ("requestBody" in op), op["operationId"]
     paths = schema["paths"]
     create = paths["/api/v2/access-point/{reservation_id}"]["post"]["responses"]
     reserve = paths[RESERVE]["post"]["responses"]
@@ -299,7 +320,7 @@ def test_watchdog_restores_original_network_or_cleans_up_on_cancellation(monkeyp
     reservations = context.reservations
     reservation = reservations.create(60)
     device = reservation.device_id
-    deadline = reservation.expires_at
+    shown, monotonic_deadline = reservation.expires_at, reservation.deadline
     status = active_network(
         interface=device, ssid="original", channel=1, band="2.4ghz",
         encryption="open", tx_power_level=4, internet_enabled=True,
@@ -307,10 +328,11 @@ def test_watchdog_restores_original_network_or_cleans_up_on_cancellation(monkeyp
     release = Mock()
     monkeypatch.setattr(manager, "release_device", release)
 
-    def start(target, request, expires_at, *, allow_internal_retry, cancelled):
+    def start(target, request, expires_at, *, allow_internal_retry, cancelled, deadline=None):
         assert target == device
         assert request.ssid == "original" and request.internet_enabled is True
-        assert expires_at == deadline and allow_internal_retry  # WD-2: same retries as a create
+        assert expires_at == shown and deadline == monotonic_deadline   # FS-3: the monotonic deadline
+        assert allow_internal_retry  # WD-2: same retries as a create
         assert not cancelled()  # REV-6: a release during the restore cancels it
         if cancel == "release":
             reservation.release_requests += 1

@@ -1,45 +1,66 @@
-# QoS Profiles
+# QoS profiles
 
-> **Experimental in 4.1:** untested, and its API and behaviour may change in any release. Do not
-> build client logic on it.
+> **WARNING: QoS is experimental in 4.1 and is not stable.** It is not tested. Its API and its
+> behaviour can change in each release. Do not write API client logic that depends on it.
 
-QoS lets you simulate real-world network conditions on a per-reservation basis. You can apply a **profile** from the built-in catalogue or provide **inline QoS parameters** that are applied as a static configuration.
+QoS simulates the conditions of a real network on the access point of one reservation. You can
+start a **profile** from the catalogue, or you can send **inline QoS parameters** that stay
+constant.
 
-> **Prerequisite:** the network must be **active** on the reservation before applying a QoS profile.
-
----
-
-## How It Works
-
-A **profile** is an ordered sequence of steps. Each step defines a duration and network parameters (speed limits, link quality, or advanced netem settings). The system executes steps in sequence according to the profile's **playback mode**.
-
-**Static QoS** (fixed speed/quality) is a profile too — it's automatically created as a single-step `once-hold-last` profile behind the scenes.
+> **Prerequisite:** an access point must run on the reservation before you start a QoS profile.
 
 ---
 
-## Endpoints
+## How it works
 
-### Catalogue (no auth required)
+- A **profile** is a sequence of steps. Each step has a duration and network parameters: speed
+  limits, a link quality, or advanced netem settings.
+- The server applies the steps in sequence. The **playback mode** of the profile tells it what to
+  do after the last step.
+- **Static QoS** (inline parameters) is also a profile. The server makes a profile with one step
+  and the mode `once-hold-last`.
+
+---
+
+## Operations
+
+Each operation needs the header `Authorization: Bearer <auth_token>`, the catalogue included.
+The full reference is in Swagger UI (`/docs`).
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/v2/qos/profiles` | List all available profiles (full detail) |
-
-### Per-Reservation (requires `Authorization: Bearer <token>`)
-
-| Method | Path | Description |
-|--------|------|-------------|
+| `GET` | `/api/v2/qos/profiles` | Read the catalogue (all profiles, with their steps). No reservation is necessary. |
 | `POST` | `/api/v2/reservations/{reservation_id}/qos/profile` | Start a profile |
-| `GET` | `/api/v2/reservations/{reservation_id}/qos/profile` | Get active profile state |
-| `DELETE` | `/api/v2/reservations/{reservation_id}/qos/profile` | Stop profile and clear QoS |
+| `GET` | `/api/v2/reservations/{reservation_id}/qos/profile` | Read the state of the profile |
+| `DELETE` | `/api/v2/reservations/{reservation_id}/qos/profile` | Stop the profile and remove the QoS |
 
 ---
 
-## Profile Catalogue
+## Limits that you must know
 
-wi-lab ships with 10 built-in profiles simulating common scenarios. Every profile that
-imitates a real network limits the bandwidth; latency and loss are moderate, as on a real
-mobile link, where retransmissions hide most of the radio loss.
+- **One profile at a time.** A reservation can have a maximum of one active profile. Stop it
+  before you start a different one.
+- **A start answers `200` before the server applies the first step.** The answer shows
+  `active: true`. If the first `tc` command fails, the profile stops and the server removes the
+  QoS. No error goes to the API client. Only a later `GET` shows the failure, as `active: false`.
+  The same occurs if a later step fails.
+- **A profile does not continue after a restart of the access point.** When an access point
+  stops, the server stops the profile and removes the QoS. Thus the profile is lost when the API
+  client stops the access point, and also when the watchdog restarts the access point.
+  The watchdog does not start the profile again. Read the state with `GET` and start the profile
+  again if `active` is `false`.
+- **The QoS applies to the full access point**, not to one client. All the clients of the access
+  point get the same simulated conditions.
+- **The step timing is approximate.** The change to the next step can be some tens of
+  milliseconds late.
+
+---
+
+## Profile catalogue
+
+Wi-Lab has 10 built-in profiles. Each profile that simulates a real network limits the
+bandwidth. The latency and the loss are moderate, as on a real mobile link, where the
+retransmissions hide most of the radio loss.
 
 | Profile ID | Mode | Steps | Scenario |
 |---|---|---|---|
@@ -54,32 +75,45 @@ mobile link, where retransmissions hide most of the radio loss.
 | `satellite_link` | loop | 2 | Geostationary satellite: about 600 ms added RTT, periodic rain fade |
 | `progressive_degradation` | once-hold-last | 8 | Stress test: worse every 15 s, down to no connectivity, held |
 
-**Values are per direction.** `delay_ms` and `packet_loss_percent` apply to the download
-(towards the clients) and again to the upload: the added RTT is twice `delay_ms`
-(`satellite_link` uses 300 ms for about 600 ms of RTT). An outage is a step with
-`"advanced": {"packet_loss_percent": 100}`. Step durations are whole seconds, so a real
-handover (tens of milliseconds) is approximated by a 1 s outage. The built-in profiles use no
-jitter: netem reorders packets when jitter is set, which hurts TCP far more than a real link.
+**The values are for each direction.**
 
-### Browse the catalogue
+- `delay_ms` and `packet_loss_percent` apply to the download (to the clients) and again to the
+  upload. Thus the added RTT is two times `delay_ms`. `satellite_link` uses 300 ms for
+  approximately 600 ms of RTT.
+- An outage is a step with `"advanced": {"packet_loss_percent": 100}`.
+- The duration of a step is a full number of seconds. A real handover (tens of milliseconds) is
+  thus simulated as an outage of 1 s.
+- The built-in profiles use no jitter. netem changes the order of the packets when a jitter is
+  set, and this has a larger effect on TCP than a real link has.
+
+### Read the catalogue
 
 ```bash
-curl "$BASE/qos/profiles"
+curl "$BASE/qos/profiles" \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
-Each profile in the response includes a `source_file` field indicating which JSON file it was loaded from (e.g. `"default.json"`).
+Each profile in the answer has a `source_file` field. It gives the JSON file that contains the
+profile (for example, `"default.json"`).
 
-### Custom Profile Files
+### Custom profile files
 
-You can add your own profiles by placing `.json` files in `wilab/data/qos-profiles/`. The loading order is:
+To add your own profiles, put `.json` files in `wilab/data/qos-profiles/`. The server reads the
+profiles only when the service starts. The sequence is:
 
-1. `default.json` is loaded first (shipped with wi-lab — do not modify)
-2. All other `*.json` files are loaded in alphabetical order
-3. `profile.schema.json` is excluded automatically
-4. Each file is validated against `profile.schema.json` — invalid files are skipped with a warning
-5. If a profile `id` already exists in the catalogue, the duplicate is discarded and a warning is logged
+1. The server reads `default.json` first. Wi-Lab supplies this file: do not change it.
+2. The server reads all the other `*.json` files in alphabetical order.
+3. The server does not read `profile.schema.json` as a profile file.
+4. A file that is not valid JSON, or that is not an array with a minimum of one profile, is
+   skipped with a warning in the log.
+5. The server examines each profile of a file against `profile.schema.json`. It skips only the
+   profile that is not valid, with a warning in the log. The valid profiles of the same file stay
+   in the catalogue.
+6. If the `id` of a profile is already in the catalogue, the server discards the second profile
+   and writes a warning in the log.
 
-Create a new JSON file (e.g. `custom.json`) with the same structure as `default.json`, a JSON array of profiles:
+Make a JSON file (for example, `custom.json`) with the same structure as `default.json`: a JSON
+array of profiles. Each profile must have `id`, `description`, `mode` and `steps`.
 
 ```json
 [
@@ -95,56 +129,59 @@ Create a new JSON file (e.g. `custom.json`) with the same structure as `default.
 ]
 ```
 
-Custom profiles appear in the catalogue endpoints and can be used exactly like built-in ones. Profiles are loaded at service startup.
+The custom profiles are in the catalogue. Use them as you use the built-in profiles.
 
 ---
 
-## Playback Modes
+## Playback modes
 
 | Mode | Behaviour |
 |------|-----------|
-| `loop` | Repeats indefinitely: restarts from step 0 after the last step |
-| `bounce` | Ping-pong: reverses direction at boundaries (no step duplication) |
-| `once` | Single pass: QoS is cleared after the last step completes |
-| `once-hold-last` | Single pass: holds the last step indefinitely until stopped |
+| `loop` | Continuous: after the last step, the profile starts again from step 0 |
+| `bounce` | Forward, then backward: the direction changes at the first and the last step (these steps are not done two times) |
+| `once` | One pass: the server removes the QoS after the last step, and the profile becomes not active |
+| `once-hold-last` | One pass: the last step stays applied until you stop the profile |
 
 ---
 
-## Step Parameters
+## Step parameters
 
-Each step in a profile defines:
+Each step of a profile has these fields:
 
 | Field | Required | Description |
 |---|---|---|
-| `duration_sec` | Yes | Duration in seconds |
-| `quality` | No | Link quality 0–100 (applied symmetrically to download and upload) |
-| `dl_speed_kbit` | No | Download speed cap in kbit/s |
-| `ul_speed_kbit` | No | Upload speed cap in kbit/s |
-| `advanced` | No | Advanced netem override (mutually exclusive with `quality`) |
+| `duration_sec` | Yes | Duration in seconds (integer, minimum 1) |
+| `quality` | No | Link quality 0–100 (the same for download and upload) |
+| `dl_speed_kbit` | No | Download speed limit in kbit/s (1–1000000) |
+| `ul_speed_kbit` | No | Upload speed limit in kbit/s (1–1000000) |
+| `advanced` | No | Advanced netem parameters (not together with `quality`) |
 
 **Constraints:**
-- `quality` and `advanced` cannot both be set in the same step
-- At least one of `quality`, `advanced`, `dl_speed_kbit`, `ul_speed_kbit` must be present
-- Each step is **self-contained**: parameters not set in a step revert to baseline (no carry-over)
 
-### Quality Score Mapping
+- A step cannot have `quality` and `advanced` together.
+- A step must have a minimum of one of `quality`, `advanced`, `dl_speed_kbit`, `ul_speed_kbit`.
+- Each step is **independent**. A parameter that a step does not set goes back to its baseline.
+  It does not keep the value of the step before.
 
-The quality score (0–100) is mapped to network impairments:
+### Quality score
 
-Values per direction; the added RTT is twice the delay.
+The server changes the quality score (0–100) into these impairments. The values are for each
+direction, thus the added RTT is two times the delay.
 
-| Quality | Packet Loss | Delay | Jitter | Corruption | Perceived |
+| Quality | Packet loss | Delay | Jitter | Corruption | Effect |
 |---------|-------------|-------|--------|------------|-----------|
 | 100 | 0% | 0 ms | 0 ms | 0% | Perfect |
-| 90 | 0.3% | 10 ms | 3 ms | ~0% | Near-perfect |
-| 75 | 1.9% | 62 ms | 19 ms | 0.016% | Slightly degraded |
-| 50 | 7.5% | 250 ms | 75 ms | 0.125% | Noticeable |
+| 90 | 0.3% | 10 ms | 3 ms | ~0% | Almost perfect |
+| 75 | 1.9% | 62 ms | 19 ms | 0.016% | Small degradation |
+| 50 | 7.5% | 250 ms | 75 ms | 0.125% | Clear degradation |
 | 25 | 16.9% | 562 ms | 169 ms | 0.42% | Poor |
-| 0 | 30% | 1000 ms | 300 ms | 1% | Nearly unusable |
+| 0 | 30% | 1000 ms | 300 ms | 1% | Almost not usable |
 
-### Advanced Override
+A quality score always uses the `normal` delay distribution.
 
-For precise control over impairment parameters:
+### Advanced parameters
+
+Use `advanced` to set each impairment directly:
 
 | Field | Type | Range | Default |
 |-------|------|-------|---------|
@@ -154,11 +191,17 @@ For precise control over impairment parameters:
 | `corruption_percent` | float | 0–5 | 0 |
 | `delay_distribution` | string | `normal`, `pareto`, `paretonormal` | `normal` |
 
+Two parameters depend on other parameters:
+
+- **`jitter_ms` has no effect when `delay_ms` is 0.** The server ignores it and gives no error.
+- **`delay_distribution` has no effect when `jitter_ms` is 0** (or when `delay_ms` is 0). The
+  server ignores it and gives no error.
+
 ---
 
-## Usage Examples
+## Examples
 
-All examples assume:
+All the examples use these variables:
 
 ```
 BASE=http://localhost:8080/api/v2
@@ -175,7 +218,7 @@ curl -X POST "$BASE/reservations/$RES/qos/profile" \
   -d '{"profile_id": "4g_urban_moving"}'
 ```
 
-Response:
+Answer (`200`):
 
 ```json
 {
@@ -195,6 +238,9 @@ Response:
 }
 ```
 
+This answer comes before the server applies the first step. To make sure that the profile runs,
+read its state (example 4).
+
 ### 2. Apply static QoS (inline parameters)
 
 ```bash
@@ -208,11 +254,17 @@ curl -X POST "$BASE/reservations/$RES/qos/profile" \
   }'
 ```
 
-This creates an auto-generated `once-hold-last` profile with a single step. The configuration is applied and held indefinitely until you stop it.
+The server makes a `once-hold-last` profile with one step. The configuration stays applied until
+you stop the profile. In the state, its `profile_id` ends with `:generated_static` and its
+`source_file` is `"generated"`.
 
-One quality applies to both directions: `download_quality` and `upload_quality` may be sent alone or together with the same value; different values, or a quality together with `advanced`, answer `422` (they used to be ignored in silence).
+One quality applies to the two directions:
 
-### 3. Apply inline QoS with advanced override
+- You can send `download_quality` alone, `upload_quality` alone, or the two with the same value.
+- If the two values are different, the answer is `422`.
+- If you send a quality together with `advanced`, the answer is `422`.
+
+### 3. Apply inline QoS with advanced parameters
 
 ```bash
 curl -X POST "$BASE/reservations/$RES/qos/profile" \
@@ -230,14 +282,16 @@ curl -X POST "$BASE/reservations/$RES/qos/profile" \
   }'
 ```
 
-### 4. Check active profile state
+The `advanced` parameters apply to the two directions.
+
+### 4. Read the state of the profile
 
 ```bash
 curl "$BASE/reservations/$RES/qos/profile" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Response when active:
+Answer when a profile is active:
 
 ```json
 {
@@ -257,7 +311,7 @@ Response when active:
 }
 ```
 
-Response when inactive:
+Answer when no profile is active:
 
 ```json
 {
@@ -273,6 +327,9 @@ Response when inactive:
 }
 ```
 
+`active: false` has three possible causes: no profile was started, a `once` profile is complete,
+or a step failed.
+
 ### 5. Stop the active profile
 
 ```bash
@@ -280,7 +337,7 @@ curl -X DELETE "$BASE/reservations/$RES/qos/profile" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-Response:
+Answer:
 
 ```json
 {
@@ -288,11 +345,12 @@ Response:
 }
 ```
 
-Returns `409` with `detail.code: 1011` (`qos_profile_not_active`) if no profile is currently active on the interface.
+If no profile is active, the answer is `409` with `detail.code: 1011`
+(`qos_profile_not_active`).
 
-### 6. Switch profiles
+### 6. Change the profile
 
-You must stop the current profile before starting a new one:
+Stop the current profile before you start a new one:
 
 ```bash
 # Stop current
@@ -308,29 +366,21 @@ curl -X POST "$BASE/reservations/$RES/qos/profile" \
 
 ---
 
-## Error Responses
+## Error answers
 
-Every error body is `{"detail": {"code": ..., "reason": "...", "message": "..."}}`;
-use the status and `detail.code` for control flow (see [Error codes](error-codes.md)).
+Each error body is `{"detail": {"code": ..., "reason": "...", "message": "..."}}`. Use the
+status and `detail.code` for the control flow, not the message. The meaning of each code and what
+to do are in [Error codes](error-codes.md).
 
-| Status / `detail.code` | Cause | Example `detail.message` |
-|--------|-------|----------------|
-| 401 / 401 | Missing or invalid token | `"Invalid token"` |
-| 404 / 404 | The reservation ID is no longer valid; `detail.reason` says why (`reservation_released`, `reservation_expired`, `reservation_invalidated`, `reservation_not_found`) | `"Reservation released (by its owner or by release-all)"` |
-| 409 / 1007 | Network not active (start, get and stop) | `"Network wlan0 is not active"` |
-| 409 / 1010 | Profile already active (on POST) | `"A profile is already active on this interface. Stop it first."` |
-| 409 / 1011 | No active profile (on DELETE) | `"No active profile on this interface"` |
-| 422 / 422 | Profile ID not in catalogue | `"profile_id: profile 'xyz' not found in catalogue"` |
-| 422 / 422 | Both profile_id and inline params | `"Cannot specify both 'profile_id' and inline QoS parameters"` |
-| 422 / 422 | Empty request body | `"Must specify either 'profile_id' or at least one QoS parameter"` |
-| 503 / 1006 | Another operation holds the adapter; repeat after `Retry-After` (2 s) | `"Another operation on this adapter is still running; retry after Retry-After"` |
-
----
-
-## Notes
-
-- **One profile at a time:** A reservation can have at most one active profile. Stop it before starting another.
-- **QoS is cleared automatically** when the network is stopped.
-- **Profiles do not survive a network restart.** Re-apply after stopping and starting the network.
-- **Quality is interface-wide**, not per-client. All connected clients share the simulated conditions.
-- **Step timing is approximate.** Transitions are not real-time precise; expect tens of milliseconds variance.
+| Status / `detail.code` | Operation | Cause | Example of `detail.message` |
+|--------|-------|-------|----------------|
+| 401 / 401 | all | The token is missing or wrong | `"Invalid token"` |
+| 404 / 404 | start, read, stop | The reservation ID is not valid. `detail.reason` gives the cause (`reservation_released`, `reservation_expired`, `reservation_invalidated`, `reservation_not_found`) | `"Reservation released (by its owner or by release-all)"` |
+| 409 / 1007 | start, read, stop | No access point runs on the reservation | `"No access point is active on wlan0"` |
+| 409 / 1010 | start | A profile is already active | `"A profile is already active on this interface. Stop it first."` |
+| 409 / 1011 | stop | No profile is active | `"No active profile on this interface"` |
+| 409 / 1012 | start, read, stop | The stop of the access point did not complete. Repeat `DELETE /access-point/{reservation_id}` first | `"The stop of the access point on wlan0 did not complete: repeat DELETE /access-point/{reservation_id} first"` |
+| 422 / 422 | start | The `profile_id` is not in the catalogue | `"profile_id: profile 'xyz' not found in catalogue"` |
+| 422 / 422 | start | The body has `profile_id` and inline parameters together | `"Cannot specify both 'profile_id' and inline QoS parameters"` |
+| 422 / 422 | start | The body is empty | `"Must specify either 'profile_id' or at least one QoS parameter"` |
+| 503 / 1006 | start, read, stop | A different operation holds the antenna. Repeat the request after `Retry-After` (2 s) | `"Another operation on this adapter is still running; retry after Retry-After"` |

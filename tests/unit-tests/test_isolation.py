@@ -219,3 +219,26 @@ class TestAnyPrivateRange:
                 raise CommandError("rule missing", returncode=1)
         mock_iptables.side_effect = missing_on_check
         assert manager.verify() == ["isolation 10.20.0.0/24 -> 10.20.1.0/24", "isolation 10.20.1.0/24 -> 10.20.0.0/24"]
+
+
+class TestRemoveIsStrict:
+    """Fable Scan FS-5: a removal that fails is repeated, not forgotten."""
+
+    @patch('wilab.network.isolation.execute_iptables')
+    def test_a_lock_failure_keeps_the_subnet_tracked(self, mock_iptables):
+        manager = IsolationManager()
+        manager.add_network("192.168.10.0/24")
+        manager.add_network("192.168.20.0/24")
+        mock_iptables.side_effect = CommandError("xtables lock", returncode=4)
+        with pytest.raises(CommandError):
+            manager.remove_network("192.168.20.0/24")
+        assert "192.168.20.0/24" in manager.get_active_subnets()
+
+    @patch('wilab.network.isolation.execute_iptables')
+    def test_an_absent_rule_is_not_an_error(self, mock_iptables):
+        manager = IsolationManager()
+        manager.add_network("192.168.10.0/24")
+        manager.add_network("192.168.20.0/24")
+        mock_iptables.side_effect = CommandError("Bad rule", returncode=1)
+        manager.remove_network("192.168.20.0/24")
+        assert manager.get_active_subnets() == ["192.168.10.0/24"]

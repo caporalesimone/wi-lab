@@ -148,18 +148,21 @@ class HealthChecks:
             elif not needed:
                 self._restart_since = None
             pending["since"] = self._restart_since
+            checks = {
+                "hostapd": _process_check(settled, manager.hostapd_manager.is_running),
+                "dnsmasq": _process_check(settled, manager.dhcp_server.is_running),
+                "iptables_nat": _nat_check(manager, internet),
+                "upstream_interface": _upstream_check(manager),
+                "os_updates": pending,
+            }
+            # Stamped after the commands: with a slow host the result must not be
+            # born old, or every reader would recompute it.
             result = HealthResult(
                 checked_at=format_utc_timestamp(time.time()) or "",
                 taken=time.monotonic(),
                 settled=frozenset(settled),
                 internet=frozenset(internet),
-                checks={
-                    "hostapd": _process_check(settled, manager.hostapd_manager.is_running),
-                    "dnsmasq": _process_check(settled, manager.dhcp_server.is_running),
-                    "iptables_nat": _nat_check(manager, internet),
-                    "upstream_interface": _upstream_check(manager),
-                    "os_updates": pending,
-                },
+                checks=checks,
             )
             self._result = result
             return result
@@ -167,8 +170,12 @@ class HealthChecks:
     def current(self) -> HealthResult:
         """The latest result; recomputed here only when the loop is late (MAX_AGE)."""
         result = self._result
-        if result is None or time.monotonic() - result.taken > MAX_AGE:
+        if result is None:
             return self.refresh()
+        if time.monotonic() - result.taken > MAX_AGE and not self._lock.locked():
+            return self.refresh()
+        # Fresh, or a refresh already runs (slow host commands): a reader never
+        # queues behind it, so /status answers at once with the last result.
         return result
 
     def loop(self, stop: threading.Event) -> None:

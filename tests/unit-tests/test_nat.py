@@ -124,12 +124,16 @@ def test_partial_internet_block_never_reports_success_and_can_be_cleaned(monkeyp
     nat = NatManager("eth0")
     with pytest.raises(RuntimeError, match="Cannot block"):
         nat.block_internet("wlan0", "a")
-    with pytest.raises(RuntimeError, match="Incomplete"):
-        nat.block_internet("wlan0", "a")
-    nat.unblock_internet("a")
+    # The part that was inserted is removed at once: no lone DROP rule while the
+    # status still says that Internet is enabled (Fable Scan FS-1).
     assert fw.calls[-1][:2] == ["-D", "FORWARD"]
     assert not nat._blocked_rules
     assert not fw.rules
+    # A repeated disable then installs the whole block.
+    nat.block_internet("wlan0", "a")
+    assert len(nat._blocked_rules["a"]) == 3 and len(fw.rules) == 3
+    nat.unblock_internet("a")
+    assert not nat._blocked_rules and not fw.rules
 
 
 def test_unblock_failure_restores_previously_removed_rule(monkeypatch):
@@ -569,3 +573,32 @@ def test_release_forgets_the_upstream(moving_route):
     nat.enable_nat("wlan0", "wlan0", "192.168.120.0/24")
     nat.release_network("wlan0", "wlan0")
     assert nat._upstream_by_network == {} and fw.rules == []
+
+
+def test_failed_enable_leaves_no_nat_rule_and_no_tracking(monkeypatch):
+    """Fable Scan FS-2: the watchdog must not complete, later, an enable that answered an error."""
+    fw = _Firewall()
+    monkeypatch.setattr("wilab.network.nat.execute_iptables", fw)
+    monkeypatch.setattr("wilab.network.nat.execute_sysctl", lambda *a, **k: "1")
+    nat = NatManager("eth0")
+    nat.block_internet("wlan0", "a")          # Internet was disabled: 3 changes
+    fw.fail = len(fw.calls) + 2               # the second NAT rule cannot be added
+    with pytest.raises(RuntimeError, match="Cannot enable NAT"):
+        nat.enable_nat("wlan0", "a", "192.168.120.0/24")
+    assert "a" not in nat._nat_networks and "a" not in nat._upstream_by_network
+    assert not [r for _t, r in fw.rules if "wilab-nat-a" in r or "wilab-forward-a" in r]
+    assert len(nat._blocked_rules["a"]) == 3   # the block stays: Internet is still disabled
+    assert nat.verify("wlan0", "a", "192.168.120.0/24") == []   # nothing to "repair"
+
+
+def test_failed_enable_of_a_nat_network_keeps_it_tracked_for_the_repair(monkeypatch):
+    fw = _Firewall()
+    monkeypatch.setattr("wilab.network.nat.execute_iptables", fw)
+    monkeypatch.setattr("wilab.network.nat.execute_sysctl", lambda *a, **k: "1")
+    nat = NatManager("eth0")
+    nat.enable_nat("wlan0", "a", "192.168.120.0/24")
+    fw.rules = [r for r in fw.rules if r[0] != "nat"]
+    fw.fail = len(fw.calls) + 1
+    with pytest.raises(RuntimeError):
+        nat.enable_nat("wlan0", "a", "192.168.120.0/24")   # a repair that fails
+    assert "a" in nat._nat_networks   # still a NAT network: the next round repairs it

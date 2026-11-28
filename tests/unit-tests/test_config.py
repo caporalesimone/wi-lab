@@ -279,3 +279,16 @@ def test_log_level_is_the_first_setting_of_the_example():
     keys = [line.split(":")[0] for line in example.splitlines() if line and line[0].isalpha()]
     assert keys[0] == "log_level"
     assert yaml.safe_load(example)["log_level"] == "INFO"
+
+
+def test_a_yaml_syntax_error_is_a_clear_exit_not_a_traceback(tmp_path):
+    """Fable Scan FS-6."""
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text("auth_token: [unclosed\n")
+    with pytest.raises(SystemExit, match="not valid YAML"):
+        load_config(str(cfg_file))
+
+
+def test_an_unreadable_config_is_a_clear_exit(tmp_path):
+    with pytest.raises(SystemExit, match="cannot be read"):
+        load_config(str(tmp_path))   # a directory

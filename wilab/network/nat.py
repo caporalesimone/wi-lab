@@ -128,13 +128,21 @@ class NatManager:
         if net_id in self._blocked_rules:
             if self._blocked_rules[net_id] == list(reversed(rules)):
                 return
-            raise RuntimeError(f"Incomplete Internet block for {net_id}; cleanup required")
+            # An earlier failure left a part of the block: remove it, then install it whole.
+            self.unblock_internet(net_id)
         installed = self._blocked_rules[net_id] = []
         try:
             for rule in reversed(rules):
                 execute_iptables(["-I", rule[0], "1", *rule[1:]])
                 installed.append(rule)
         except CommandError as exc:
+            # Never leave a part of the block: one DROP rule alone cuts the traffic
+            # while the status still says that Internet is enabled.
+            try:
+                self.unblock_internet(net_id)
+            except RuntimeError as cleanup_exc:
+                # Stays tracked: the next disable, or the release, removes it.
+                logger.error("Partial Internet block left on %s: %s", net_id, cleanup_exc)
             raise RuntimeError(f"Cannot block Internet for {net_id}: {exc}") from exc
 
     def has_pending_network(self, net_id: str) -> bool:
@@ -241,6 +249,7 @@ class NatManager:
             # The default route moved: rules naming the old interface give no Internet.
             logger.warning("Moving NAT of %s from %s to %s", net_id, previous, upstream)
             self._remove_nat_rules(wifi_interface, net_id)
+        was_nat = net_id in self._nat_networks
         self._upstream_by_network[net_id] = upstream
         self._nat_networks.add(net_id)
         
@@ -294,6 +303,17 @@ class NatManager:
         
         except Exception as e:
             logger.warning("Failed to enable NAT for %s (%s): %s", net_id, wifi_interface, e)
+            if not was_nat:
+                # Not a NAT network after a failed enable: or verify() would complete the
+                # rules later and give Internet while the status says disabled.
+                try:
+                    self._remove_nat_rules(wifi_interface, net_id)
+                except Exception as cleanup_exc:  # never hide the first error
+                    # Stays tracked: the release removes the rules.
+                    logger.error("Partial NAT rules left for %s: %s", net_id, cleanup_exc)
+                else:
+                    self._nat_networks.discard(net_id)
+                    self._upstream_by_network.pop(net_id, None)
             raise RuntimeError(f"Cannot enable NAT: {e}") from e
     
     def disable_nat(self, wifi_interface: str, net_id: str) -> None:

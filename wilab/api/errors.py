@@ -104,16 +104,59 @@ _GONE_RESPONSE = {
 }
 
 
-def document_errors(paths: dict[str, Any]) -> None:
+# The one error envelope of the API, as named components: a generated client
+# gets one `ErrorResponse` type instead of an anonymous object per operation.
+ERROR_SCHEMAS: dict[str, Any] = {
+    "ErrorDetail": {
+        "type": "object",
+        "title": "ErrorDetail",
+        "required": ["code", "reason", "message"],
+        "additionalProperties": True,
+        "properties": {
+            "code": {
+                "type": "integer",
+                "description": "Stable. A domain code (1002 to 1013) or, for a generic error, the HTTP status.",
+            },
+            "reason": {"type": "string", "description": "Stable name of the code, for control flow."},
+            "message": {"type": "string", "description": "For display only. The text can change between versions."},
+            "next_available_at": {
+                "type": ["string", "null"], "format": "date-time",
+                "description": "Only with code 1005: when the next antenna becomes free (UTC); null if no release is scheduled.",
+            },
+            "next_available_in": {
+                "type": ["integer", "null"],
+                "description": "Only with code 1005: seconds until the next antenna becomes free; null if no release is scheduled.",
+            },
+        },
+    },
+    "ErrorResponse": {
+        "type": "object",
+        "title": "ErrorResponse",
+        "required": ["detail"],
+        "properties": {"detail": {"$ref": "#/components/schemas/ErrorDetail"}},
+    },
+}
+
+
+def document_errors(schema: dict[str, Any]) -> None:
     """Document the same envelope for explicit and framework-generated errors."""
-    for path, path_item in paths.items():
+    schemas = schema.setdefault("components", {}).setdefault("schemas", {})
+    # FastAPI's own validation error is never answered: the handler in create_app
+    # converts it to the envelope.
+    schemas.pop("HTTPValidationError", None)
+    schemas.pop("ValidationError", None)
+    schemas.update(copy.deepcopy(ERROR_SCHEMAS))
+    for path, path_item in schema["paths"].items():
         if not path.startswith("/api/v2/"):
             continue
         for operation in path_item.values():
             if not isinstance(operation, dict) or "responses" not in operation:
                 continue
             responses = operation["responses"]
-            responses.setdefault("500", {"description": "Internal server error"})
+            if "requestBody" not in operation:
+                # Path and header parameters are plain strings: no validation error is possible.
+                responses.pop("422", None)
+            responses.setdefault("500", {"description": "Unexpected server error. Do not retry automatically."})
             if "{reservation_id}" in path:
                 # Every call with an ID answers the same 404, with a stable reason.
                 responses["404"] = copy.deepcopy(_GONE_RESPONSE)
@@ -122,21 +165,8 @@ def document_errors(paths: dict[str, Any]) -> None:
                     continue
                 status_code = int(code)
                 media = response.setdefault("content", {}).setdefault("application/json", {})
-                if media.get("schema", {}).get("$ref") == "#/components/schemas/HTTPValidationError":
-                    media.pop("schema")
-                media.setdefault("schema", {
-                    "type": "object",
-                    "required": ["detail"],
-                    "properties": {"detail": {
-                        "type": "object",
-                        "required": ["code", "reason"],
-                        "properties": {
-                            "code": {"type": "integer"},
-                            "reason": {"type": "string"},
-                            "message": {"type": "string"},
-                        },
-                    }},
-                })
+                media["schema"] = {"$ref": "#/components/schemas/ErrorResponse"}
+
                 def example_detail(detail: Any, http_status: int = status_code) -> dict[str, Any]:
                     return error_detail(http_status, detail)
 

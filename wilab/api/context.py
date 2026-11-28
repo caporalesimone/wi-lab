@@ -113,6 +113,9 @@ class AppContext:
         """Stop the loops in reverse order, then release every antenna (STAB-8)."""
         self._stop_notify.set()
         self._stop_health.set()
+        # First: systemd also sends SIGTERM to hostapd and dnsmasq, and the watchdog
+        # must not restore an access point that the stop is about to remove.
+        self.manager.watchdog.stopping.set()
         heartbeat.sd_notify("STOPPING=1")
         self.discovery.stop()
         # Gracefully stop any active networks; also ends the watchdog, re-probe and expiry loops.

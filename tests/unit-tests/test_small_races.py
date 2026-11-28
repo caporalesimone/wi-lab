@@ -139,3 +139,17 @@ def test_a_read_of_an_expired_network_never_raises(monkeypatch, context, read):
     answer = getattr(manager, read)(device)
     assert answer is None or answer.active is False
     assert manager._cleanup_failures[device] == 1      # the background loop takes over (WD-6)
+
+
+def test_a_network_started_after_a_clock_step_keeps_the_reservation_deadline(monkeypatch, context):
+    """Fable Scan FS-3 (hole in STAB-5): the start uses the reservation's monotonic deadline."""
+    import time
+
+    from wilab.api.routes import network as network_routes
+
+    reservation = context.reservations.create(3600)
+    real_time = time.time
+    monkeypatch.setattr(time, "time", lambda: real_time() + 7200)   # the wall clock jumps 2 h ahead
+    assert not reservation.is_expired
+    # The time left for another start is the reservation's, not the wall clock's.
+    assert network_routes._time_left(reservation) > 3500

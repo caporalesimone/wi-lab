@@ -88,6 +88,7 @@ class SystemStatus(BaseModel):
     "/status",
     response_model=SystemStatus,
     summary="Read the service health",
+    operation_id="get_status",
     responses={
         200: {
             "description": (

@@ -1,7 +1,7 @@
 """Find and delete Wi-Lab's firewall rules by their `--comment` (REV-17).
 
 Every Wi-Lab rule carries a comment naming its owner (`wilab-nat-<net>`,
-`wilab-portal-<net>`, ...). These helpers list a chain with `-S` and delete
+`wilab-captive-<net>`, ...). These helpers list a chain with `-S` and delete
 the matching rules or chains, in one place for NAT, captive portal and host
 guard. Callers pass their module's `execute_iptables` as *run*, so tests that
 replace it there also replace it here. They raise CommandError (and ValueError for an unparsable line): each

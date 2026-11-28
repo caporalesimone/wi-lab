@@ -335,11 +335,17 @@ class NetworkManager:
     def start_network(
         self, device_id: str, req: NetworkCreateRequest,
         expires_at_timestamp: float | None = None, *, allow_internal_retry: bool = True,
-        cancelled: Callable[[], bool] | None = None,
+        cancelled: Callable[[], bool] | None = None, deadline: float | None = None,
     ) -> NetworkStatus:
+        """Start the access point. *deadline* is the reservation's monotonic expiry.
+
+        Give *deadline* whenever a reservation exists: *expires_at_timestamp* is the
+        wall-clock time shown to clients, and after a clock step it no longer says
+        when the reservation ends (STAB-5).
+        """
         with self.devices.lock(device_id):
             return self._start_network(
-                device_id, req, expires_at_timestamp, allow_internal_retry, cancelled,
+                device_id, req, expires_at_timestamp, allow_internal_retry, cancelled, deadline,
             )
 
     def quarantine_radio(
@@ -388,7 +394,7 @@ class NetworkManager:
     def _start_network(
         self, device_id: str, req: NetworkCreateRequest,
         expires_at_timestamp: float | None, allow_internal_retry: bool,
-        cancelled: Callable[[], bool] | None = None,
+        cancelled: Callable[[], bool] | None = None, reservation_deadline: float | None = None,
     ) -> NetworkStatus:
         """
         Start an AP network with DHCP server.
@@ -425,7 +431,12 @@ class NetworkManager:
         
         expires_at_str = format_utc_timestamp(expires_at_timestamp)
         # Monotonic from here on (STAB-5): a wall-clock jump must not expire the network.
-        deadline = _monotonic_deadline(expires_at_timestamp)
+        if expires_at_timestamp is None:
+            deadline = None
+        elif reservation_deadline is not None:
+            deadline = reservation_deadline
+        else:
+            deadline = _monotonic_deadline(expires_at_timestamp)
         
         # Select a safe subnet before configuring the AP or gateway.
         subnet = self._get_subnet(device_id)
@@ -797,9 +808,17 @@ class NetworkManager:
                 **({"captive_dns": True} if status.captive_portal else {}),
             )
         with self._firewall_lock:
-            repaired += self.nat_manager.verify(status.interface, device_id, status.subnet)
+            # The three checks are independent: a NAT check that fails (no default
+            # route, xtables lock) must not hide a missing isolation rule or host guard.
+            nat_error: Exception | None = None
+            try:
+                repaired += self.nat_manager.verify(status.interface, device_id, status.subnet)
+            except (CommandError, RuntimeError) as exc:
+                nat_error = exc
             repaired += self.isolation_manager.verify()
             guard = self.host_guard.problems(device_id)
+            if nat_error is not None and not guard:
+                raise nat_error
         portal = self.captive_portals.get(device_id)
         # A missing host guard is re-created with the whole network (SEC-3).
         broken = guard + (portal.problems() if portal is not None else [])

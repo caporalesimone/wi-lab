@@ -729,10 +729,12 @@ class HostapdManager:
 
     def is_running(self, net_id: str) -> bool:
         """Check if hostapd is running for a network."""
-        if net_id not in self._instances:
+        # One read: the health loop calls this without the device lock, while a stop
+        # can remove the instance.
+        instance = self._instances.get(net_id)
+        if instance is None:
             return False
-        
-        process = self._instances[net_id]["process"]
+        process = instance["process"]
         return process is not None and process.poll() is None
 
     def is_enabled(self, net_id: str) -> bool | None:

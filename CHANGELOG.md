@@ -18,13 +18,13 @@ updates its date.
 |---|---:|
 | ⚠️ Breaking changes | 13 |
 | ✨ New features | 7 |
-| 🐛 Bug fixes | 35 |
-| 🔧 Maintenance changes | 17 |
+| 🐛 Bug fixes | 45 |
+| 🔧 Maintenance changes | 19 |
 | 🔄 CI/CD changes | 2 |
 | ✅ Test changes | 8 |
 | 📦 Commits since 4.0.0 | 112 |
 
-Counts are the entries of the sections below and `git rev-list --count aca248e..HEAD` (`aca248e` is the last 4.0.0 commit), as of 2026-11-27.
+Counts are the entries of the sections below and `git rev-list --count aca248e..HEAD` (`aca248e` is the last 4.0.0 commit), as of 2026-11-28.
 
 ### ⚠️ Breaking Changes
 
@@ -88,6 +88,16 @@ Counts are the entries of the sections below and `git rev-list --count aca248e..
 - QoS: a step or inline request with only `advanced` (no speed, no quality) was removed right after being applied; it now stays until the next step or the stop.
 - Web UI: a reload keeps the saved reservations unless the server answers `404`; Stop is enabled wherever the server accepts it; the dialog requires a password and counts bytes like the server (Fable REV-14).
 - Web UI: a connection error no longer suggests a CORS problem (Fable REV-17).
+- An Internet disable that fails half-way no longer leaves a lone block rule that cuts the traffic while the status says "enabled"; a repeated disable installs the whole block (Fable FS-1).
+- An Internet enable that fails is no longer completed later by the watchdog while the status says "disabled" (Fable FS-2).
+- An access point created or restored after a clock step no longer expires at once while its reservation is valid (Fable FS-3).
+- `GET /status` and `GET /antennas` no longer queue behind slow health checks on a host in trouble; a stop during a health check no longer fails that check (Fable FS-4).
+- Isolation rules that cannot be removed at a stop (xtables lock) make the stop repeat instead of staying in the host firewall (Fable FS-5).
+- A `config.yaml` with a YAML syntax error, or that cannot be read, stops the service with a clear message instead of a traceback (Fable FS-6).
+- A failed NAT check no longer hides a missing isolation rule or host guard from the watchdog (Fable FS-7).
+- A hung hostapd can no longer block its control connection for ever (Fable FS-8).
+- A new antenna is reset before it can be reserved, not after: the reset could hit a new access point (Fable FS-9).
+- `GET /qos/profiles` needs the token like every other operation; a call on a valid reservation whose antenna is no longer managed answers `500`, never a `404` without a `reservation_*` reason.
 - Web UI: the captive portal is chosen only in the create dialog; the antenna card no longer has its own toggle and shows only whether the running access point has a portal.
 
 ### 🔧 Maintenance
@@ -108,6 +118,8 @@ Counts are the entries of the sections below and `git rev-list --count aca248e..
 - The create job reports its outcome as a value; error codes are in one enum (Fable REV-16).
 - Dead code removed, `flush_all_rules` included, which would have emptied the host's whole NAT table (Fable ARCH-9), and the AP-mode check that proved nothing (Fable BUG-6).
 - Leftovers removed: the dead `1004` path, test-only helpers, a duplicate error handler; one module deletes Wi-Lab's firewall rules by comment (Fable REV-17).
+- Swagger: new introduction (quick start, conventions, error tables, retry rules); every operation has a stable `operationId` (`create_reservation`, `create_access_point`, ...), a schema for every answer and one named error schema (`ErrorResponse`), so a client can be generated from `/openapi.json`. `422` is documented only on operations with a body.
+- Documentation rewritten in ASD-STE100 Simplified Technical English and checked against the code; `docs/swagger.md` is merged into `docs/ap-creation-procedure.md`, which now has the complete retry rules (each answer, lost answers, polling intervals, timeouts). `CLAUDE.md` holds the project rules.
 - One `pyproject.toml` configures pytest, ruff and mypy; ruff's rules are pinned and `make lint` is clean. `update_version.sh` moves to `scripts/`, `run-tests.sh` is gone (Fable ARCH-11 A2–A4).
 
 ### 🔄 CI/CD
@@ -138,6 +150,8 @@ Counts are the entries of the sections below and `git rev-list --count aca248e..
 - `GET /status`: `checks.upstream_interface` gives the interface data (`operstate`, `mac`, `mtu`, `ipv4` and `ipv6` addresses with prefix, `gateway`) instead of `up`, `has_ip` and `reachable`; it is information only. The `degraded_reasons` code `upstream_unreachable` is gone: the host uplink no longer makes the service degraded.
 - Strict types: send integers and booleans as JSON numbers and booleans. A string such as `"6"`, `true` for a number or `6.0` is now `422` in `POST /reservations` and `POST /access-point/{reservation_id}` (REV-11).
 - `GET` and `POST /reservations/{reservation_id}/txpower` are removed, with no replacement: set `radio.tx_power_level` in the create. On the MT7921U the level has no effect in AP mode, and `radio.tx_power.reported_dbm` is not a measurement.
+- `GET /qos/profiles` (experimental) now needs the `Authorization: Bearer` header; without it the answer is `401`.
+- OpenAPI schema: `operationId` values changed to short stable names, error answers refer to the `ErrorResponse` component, `runtime_state`, `band` and `encryption` are enums, and success answers without data have the `Message` schema. No HTTP behavior changed; regenerate a generated client.
 - **Not stable in 4.1:** `radio.tx_power_level` has no effect on the MT7921U, and QoS profiles are experimental. Both may change in any release; the rest of the API is frozen for 4.1.
 - `DELETE /access-point/{reservation_id}` on a network that is not running now stops what a failed start may have left (hostapd, rules) before answering `200`; if that cleanup fails it answers `503 / 1012` with `Retry-After`, like any incomplete stop (REV-1). Before it answered `200` and left them.
 - Internet and QoS profile requests can answer `409 / 1012` (`stop_incomplete`): the last `DELETE /access-point/{reservation_id}` did not complete; repeat it until `200` (REV-9).

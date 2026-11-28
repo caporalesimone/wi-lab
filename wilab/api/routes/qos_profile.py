@@ -19,6 +19,7 @@ from ...models import (
     QosProfileStartRequest,
     QosProfileState,
     QosProfileStepState,
+    Message,
 )
 from ...network.qos import QosManager
 from ...network.qos_profile import QosProfileManager
@@ -33,7 +34,7 @@ from .recovery_responses import (
 )
 
 # ---------------------------------------------------------------------------
-# Catalogue router — global, no auth
+# Catalogue router — global, token only
 # ---------------------------------------------------------------------------
 
 
@@ -43,11 +44,20 @@ catalogue_router = APIRouter(prefix="/qos", tags=["QoS Profiles"])
 @catalogue_router.get(
     "/profiles",
     response_model=list[QosProfile],
-    summary="List all available QoS profiles",
-    description="Returns the full catalogue of QoS profiles shipped with wi-lab and any user-added profiles.",
+    summary="List the QoS profiles of the catalogue",
+    operation_id="list_qos_profiles",
+    description=(
+        "The built-in QoS profiles and the profiles added on the server. Use the `id` of a profile as "
+        "`profile_id` in `POST /reservations/{reservation_id}/qos/profile`. No reservation is necessary."
+    ),
+    responses={
+        200: {"description": "The catalogue"},
+        401: {"description": "Unauthorized"},
+    },
 )
 async def list_profiles(
     pm: QosProfileManager = Depends(get_qos_profile_manager),
+    _auth: bool = Depends(require_token),
 ):
     return pm.list_profiles()
 
@@ -107,24 +117,35 @@ def _build_profile_state(interface: str, pm: QosProfileManager) -> QosProfileSta
     response_model=QosProfileState,
     responses={
         503: DEVICE_BUSY_RESPONSE,
-        200: {"description": "Profile started successfully"},
+        200: {"description": "Profile started: its state"},
         401: {"description": "Unauthorized"},
         404: {"description": "Reservation or profile not found"},
         409: {
             "description": (
-                "A profile is already active (stop it first), or `detail.code: 1007` "
-                "(`access_point_not_active`): the reservation has no running network, or "
-                "`detail.code: 1012` (`stop_incomplete`): the network is half stopped, "
-                "repeat `DELETE /access-point/{reservation_id}`."
+                "`detail.code: 1010` (`qos_profile_already_active`): a profile already runs, stop it "
+                "first. `detail.code: 1007` (`access_point_not_active`): no access point runs on the "
+                "reservation. `detail.code: 1012` (`stop_incomplete`): the access point is half "
+                "stopped, repeat `DELETE /access-point/{reservation_id}`."
             ),
             "content": {"application/json": {"examples": {
-                "access_point_not_active": {"value": ACCESS_POINT_NOT_ACTIVE_EXAMPLE},
-                "stop_incomplete": {"value": STOP_INCOMPLETE_EXAMPLE},
+                "qos_profile_already_active": {
+                    "summary": "1010 - a profile already runs",
+                    "value": {"detail": domain_error(
+                        ApiErrorCode.QOS_PROFILE_ALREADY_ACTIVE,
+                        "A profile is already active on this interface. Stop it first.",
+                    )},
+                },
+                "access_point_not_active": {"summary": "1007 - no running access point", "value": ACCESS_POINT_NOT_ACTIVE_EXAMPLE},
+                "stop_incomplete": {"summary": "1012 - half-stopped access point, repeat the DELETE", "value": STOP_INCOMPLETE_EXAMPLE},
             }}},
         },
-        422: {"description": "Invalid request body"},
+        422: {"description": (
+            "Invalid body: both formats or none, a `profile_id` that is not in the catalogue, "
+            "or a value out of range"
+        )},
     },
-    summary="Start a QoS profile on the reservation",
+    summary="Start a QoS profile on the access point",
+    operation_id="start_qos_profile",
     description=(
         "Start a QoS profile from the catalogue **or** provide inline QoS parameters.\n\n"
         "**Option 1 — catalogue profile:**\n"
@@ -179,13 +200,17 @@ def start_profile(
     response_model=QosProfileState,
     responses={
         503: DEVICE_BUSY_RESPONSE,
-        200: {"description": "Current profile state"},
+        200: {"description": "The profile state. `active: false` when no profile runs"},
         401: {"description": "Unauthorized"},
         404: {"description": "Reservation not found"},
         409: ACCESS_POINT_NOT_ACTIVE_RESPONSE,
     },
-    summary="Get active QoS profile state",
-    description="Returns the current profile state for the reserved interface, including step progress.",
+    summary="Read the QoS profile state",
+    operation_id="get_qos_profile",
+    description=(
+        "The profile that runs on the access point of the reservation, with the progress of its steps. "
+        "`active: false` when no profile runs."
+    ),
 )
 def get_profile_state(
     reservation_mgr: ReservationManagerDep,
@@ -204,13 +229,35 @@ def get_profile_state(
     status_code=200,
     responses={
         503: DEVICE_BUSY_RESPONSE,
-        200: {"description": "Profile stopped and QoS cleared"},
+        200: {
+            "description": "Profile stopped and traffic shaping removed",
+            "content": {"application/json": {"example": {"detail": "Profile '4g_urban_moving' deactivated correctly."}}},
+        },
         401: {"description": "Unauthorized"},
         404: {"description": "Reservation not found / no active profile"},
-        409: ACCESS_POINT_NOT_ACTIVE_RESPONSE,
+        409: {
+            "description": (
+                "`detail.code: 1011` (`qos_profile_not_active`): no profile runs, there is nothing to "
+                "do. `detail.code: 1007` (`access_point_not_active`): no access point runs on the "
+                "reservation. `detail.code: 1012` (`stop_incomplete`): the access point is half "
+                "stopped, repeat `DELETE /access-point/{reservation_id}`."
+            ),
+            "content": {"application/json": {"examples": {
+                "qos_profile_not_active": {
+                    "summary": "1011 - no profile runs",
+                    "value": {"detail": domain_error(
+                        ApiErrorCode.QOS_PROFILE_NOT_ACTIVE, "No active profile on this interface",
+                    )},
+                },
+                "access_point_not_active": {"summary": "1007 - no running access point", "value": ACCESS_POINT_NOT_ACTIVE_EXAMPLE},
+                "stop_incomplete": {"summary": "1012 - half-stopped access point, repeat the DELETE", "value": STOP_INCOMPLETE_EXAMPLE},
+            }}},
+        },
     },
-    summary="Stop the active QoS profile",
-    description="Stops the active profile and clears all QoS rules from the interface.",
+    response_model=Message,
+    summary="Stop the QoS profile",
+    operation_id="stop_qos_profile",
+    description="Stop the profile that runs and remove all traffic shaping from the access point.",
 )
 def stop_profile(
     reservation_mgr: ReservationManagerDep,

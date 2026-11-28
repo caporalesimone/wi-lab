@@ -1,46 +1,59 @@
-# AP creation procedure
+# Access point creation procedure
 
-This guide is for developers of Wi-Lab API clients. It describes how to reserve
-an antenna and start an access point (AP) on it, which responses to expect, and
-exactly when a request may be repeated. For the server internals behind each
-step, see [Architecture](architecture.md).
+This guide is for developers of Wi-Lab API clients. It tells you how to reserve an antenna, how
+to create an access point on it, which answers to expect, and when you can repeat a request.
 
-All endpoints are under `/api/v2` and require `Authorization: Bearer <token>`.
-Every error body has the same envelope:
+| If you look for | Read |
+|---|---|
+| The steps, from the reservation to the release | Sections [1](#1-reservation) and [2](#2-create-the-access-point) |
+| The full flow in one diagram | [3. Sequence diagram](#3-sequence-diagram) |
+| **The retry rules**: each answer, each lost answer, the intervals and the timeouts | [3.1](#31-what-to-do-with-each-answer) to [3.4](#34-polling-intervals-and-timeouts) |
+| The meaning of each error code | [Error codes](error-codes.md) |
+| The schema and the examples of each operation | Swagger UI, see [section 6](#6-swagger-ui-and-the-openapi-schema) |
+| The server internals behind each step | [Architecture](architecture.md) |
 
-```json
-{"detail": {"code": 1006, "reason": "device_busy", "message": "optional text"}}
-```
+In this guide, "client" is a Wi-Fi station that connects to the access point. "API client" is
+the program that calls the API.
 
-Use the HTTP status and `detail.code` for control flow. `detail.message` is for
-display only and can change between versions.
+## Conventions
 
-Every answer leads to **one of six actions** (done, wait, repeat, fix, reserve
-again, stop). The complete list, for every call, is in
-[3.1 What to do with each answer](#31-what-to-do-with-each-answer); radio
-failures such as a hostapd crash are explained in
-[3.2](#32-radio-failures-such-as-a-hostapd-crash).
-Every error code, with its HTTP status and action, is also listed in
-[Error codes](error-codes.md).
+- **Base path:** all operations are below `/api/v2`.
+- **Authentication:** every operation needs the header `Authorization: Bearer <auth_token>`.
+  `auth_token` is in the server configuration. Without a correct token, the answer is `401`.
+- **Identifiers:** `interface` (for example `wlx7419f8176286`) identifies an antenna.
+  `reservation_id` identifies a reservation. It is a secret: only its owner knows it.
+- **JSON types are strict.** A number sent as a string (`"6"`), `true` for a number, or a number
+  for a boolean gives `422`. A field that the schema does not have gives `422` too.
+- **Time:** timestamps are RFC 3339 strings in UTC with a `Z` suffix (`2026-11-19T23:00:00Z`).
+  `expires_in`, `next_available_in` and the `Retry-After` header are in seconds. An unlimited
+  reservation has `expires_at: null` and `expires_in: null`.
+- **Answers without data** are `{"detail": "a sentence"}`. Do not parse the sentence.
+- **Errors** have one envelope:
 
-Request bodies take only the JSON types they document: a number sent as a
-string (`"6"`), `true` for a number, or a number for a boolean is a `422`.
+  ```json
+  {"detail": {"code": 1006, "reason": "device_busy", "message": "text for display"}}
+  ```
 
-**Not stable in 4.1:**
+  Use the HTTP status, `detail.code` and `detail.reason` for control flow. `detail.message` is
+  for display only and can change between versions. All codes are in
+  [Error codes](error-codes.md).
+- **Maintenance operations** (`DELETE /api/v2/reservations/all`) are for operators. An API client
+  must not use them.
 
-- **TX power** (`radio.tx_power_level` beyond its validation): the MT7921U in AP
-  mode ignores the level and always transmits at its calibrated maximum (about
-  18 dBm, measured on 2026-11-28), and `radio.tx_power.reported_dbm` comes from
-  a driver value that is always 3 dBm. The endpoints that read and changed the
-  power of a running AP were removed in 4.1.0.
-- **QoS profiles** ([QoS](qos.md)) are experimental and untested.
+**Not stable in 4.1.** These two items can change in any release. Do not build client logic on
+them.
 
-Both may change in any release: do not build client logic on them.
+- **TX power.** `radio.tx_power_level` is required in the create body, but the MT7921U in AP mode
+  ignores the level. It always transmits at its calibrated maximum (about 18 dBm, measured on
+  2026-11-28). `radio.tx_power.reported_dbm` comes from a driver value that is always 3 dBm on
+  that chipset: it is not a measurement. Send `4`. No operation changes the power of an access
+  point that runs.
+- **QoS profiles** ([QoS](qos.md)) are experimental and not tested.
 
 ## 1. Reservation
 
-An AP always runs on a reserved antenna. The reservation decides **which**
-antenna you get and **how long** you may use it.
+An access point always runs on a reserved antenna. The reservation gives you one antenna for a
+limited time.
 
 ```http
 POST /api/v2/reservations
@@ -49,69 +62,61 @@ Content-Type: application/json
 {"duration_seconds": 600}
 ```
 
-`duration_seconds: 0` asks for an unlimited reservation. It is accepted only
-when the server allows it: `GET /api/v2/antennas` reports
-`reservation_policy.allow_unlimited` (with `min_seconds` and `max_seconds`).
-When it is `false`, `0` returns `422`.
+- `GET /api/v2/antennas` gives the limits of `duration_seconds` in `reservation_policy`
+  (`min_seconds`, `max_seconds`, `allow_unlimited`).
+- `duration_seconds: 0` asks for an unlimited reservation. The server accepts it only when
+  `reservation_policy.allow_unlimited` is `true`. If not, the answer is `422`.
+- Without `interface` (or with `null`), the server gives the first free antenna.
+- To reserve one given antenna, add its `interface` (from `antennas[]` of `GET /api/v2/antennas`):
 
-To reserve a given antenna, add its `interface` (from `antennas[]` of `GET /api/v2/antennas`):
+  ```json
+  {"duration_seconds": 600, "interface": "wlx7419f8176286"}
+  ```
 
-```json
-{"duration_seconds": 600, "interface": "wlx7419f8176286"}
-```
+  The server then reserves that antenna or answers an error. It never gives a different antenna,
+  and the error answers are about that antenna only. Leave `interface` out unless you need that
+  antenna: you wait less.
 
-Without `interface` (or with `null`) the server picks the first free antenna.
-With it, the server reserves that antenna or answers an error; it never gives
-you another one. The answers below then concern that antenna only: `409 / 1005`
-means it is reserved (`next_available_*` is the expiry of its reservation,
-`null` if unlimited), `503 / 1002` and `503 / 1003` that it is being recovered
-or quarantined. Leave `interface` out unless you need that antenna: you wait
-less.
+The answer `200` has `reservation_id`, `interface`, `display_name`, `expires_at` and `expires_in`.
+Keep `reservation_id`: all the subsequent calls use it, and no call returns it again. The other
+answers (`409 / 1005`, `503 / 1002`, `503 / 1003`, `422`) are in
+[3.1](#31-what-to-do-with-each-answer).
 
-| Response | Meaning | Client action |
-|---|---|---|
-| `200` | Antenna reserved. Body has `reservation_id`, `interface`, `display_name`, `expires_at`, `expires_in`. | Keep `reservation_id`: every following call uses it. |
-| `409 / 1005` | All antennas are reserved (an antenna whose cleanup failed counts as reserved until the server's next cleanup attempt). `detail.next_available_at` is the estimated availability in UTC; `detail.next_available_in` is the wait in seconds. Both are `null` when no release is scheduled. | Retry later with backoff, or wait for an unlimited reservation to be released. |
-| `503 / 1002` + `Retry-After: 10` | No antenna can be assigned while an antenna is being recovered. | Retry **the reservation** after `Retry-After`. This is a polling interval, not a promise. |
-| `503 / 1003` | No antenna has been discovered yet, or none is usable and recovery is not running. | If the pool is empty at startup, allow discovery time and check `/status` before reserving again. If antennas remain unavailable, ask an operator to investigate. |
-| `422` | `duration_seconds` is outside the server limits, or `0` while unlimited reservations are disabled; or `interface` is not a managed antenna. | Fix the request. |
+Rules of a reservation:
 
-Rules that matter for the AP:
+- The access point lives only as long as the reservation. A create or a restart of the access
+  point **never extends** `expires_at`. When the reservation expires, Wi-Lab stops the access
+  point and frees the antenna.
+- `GET /api/v2/reservations/{reservation_id}` returns the antenna and the remaining time. It
+  never waits for the antenna and never answers `503 / 1006`.
+- When you are done, release the reservation: `DELETE /api/v2/reservations/{reservation_id}`.
+  The release also stops the access point, thus a separate stop is not necessary.
+- **The release never fails.** `200` means that the ID is no longer valid. If the server cannot
+  clean the antenna (for example, hostapd is stuck in the kernel), it keeps the antenna out of
+  the pool and repeats the cleanup. The API client does nothing.
+- When a reservation ends, every call with its ID answers `404`. `detail.reason` gives the cause:
+  `reservation_released`, `reservation_expired`, `reservation_invalidated` or
+  `reservation_not_found`. See [3.1](#31-what-to-do-with-each-answer).
 
-- The AP lives only as long as the reservation. Creating or restarting an AP
-  **never extends** `expires_at`. When the reservation expires, Wi-Lab stops
-  the AP and frees the antenna.
-- Reservation and network `expires_at` values use RFC 3339 UTC with a `Z`
-  suffix (e.g. `2026-11-19T23:00:00Z`). They are `null` for unlimited
-  reservations. `expires_in` is a countdown in seconds.
-- Without `interface`, the server picks the antenna (the first free one).
-- Release the reservation when you are done:
-  `DELETE /api/v2/reservations/{reservation_id}`. This also stops the AP;
-  a separate network stop is not required. **The release never fails**: `200`
-  means the ID is gone. If the server cannot clean the antenna (for example
-  hostapd stuck in the kernel), it keeps the antenna out of the pool and
-  repeats the cleanup by itself; the client does nothing.
-- `GET /api/v2/reservations/{reservation_id}` returns the remaining time.
-  `404` means the ID is no longer valid; `detail.reason` says why
-  (see [3.1](#31-what-to-do-with-each-answer)).
+<a id="2-creating-the-ap"></a>
 
-## 2. Creating the AP
+## 2. Create the access point
 
 ### 2.1 Read what the antenna can use
 
-The reservation answer names the antenna (`interface`). Ask what a network on
-it can use; no reservation is needed, so a GUI can also show free antennas:
+The answer of the reservation gives the antenna (`interface`). These operations tell you what an
+access point on it can use. They do not need a reservation, thus a GUI can also show the free
+antennas.
 
 ```http
 GET /api/v2/antennas                              → antennas[]: interface, display_name, reservation
-GET /api/v2/antennas/{interface}/capabilities     → encryptions, and per band the
+GET /api/v2/antennas/{interface}                  → one antenna now: device, reservation, health
+GET /api/v2/antennas/{interface}/capabilities     → encryptions, and for each band the
                                                     Wi-Fi generations, widths and channels
 ```
 
-The capabilities do not change while the adapter stays the same: read them once per
-antenna. `GET /api/v2/antennas/{interface}` is the antenna now instead: where it is
-attached, its entry of `antennas[]` in `GET /api/v2/antennas` (reservation, network, quarantine) and
-its repair `health`.
+The capabilities do not change while the Wi-Fi adapter stays the same. Read them one time for
+each antenna.
 
 ```json
 {
@@ -142,31 +147,35 @@ its repair `health`.
 }
 ```
 
-Fill a form in this order: band, then a generation of that band, then one of
-its `channel_widths`, then a channel whose `channel_widths` contains that
-width. Every combination built this way is accepted by the create. The only
-extra rule is `wpa1`: 802.11n (`wifi_generation` 4) at 20 MHz only.
+Fill a form in this sequence:
 
-- **Only usable channels are listed.** Channels disabled by the regulatory
-  domain, No-IR channels and 6 GHz channels (reported by some Wi-Fi 6E
-  antennas; Wi-Lab cannot create a 6 GHz network) are not in the list.
-- **`device`** says where the antenna is attached: `bus` is `usb`, `pci` (also
-  cards built into the motherboard) or `sdio`; `address` is the USB port
-  (`2-1.3`) or the PCI address (`0000:02:00.0`); `driver` is the kernel driver.
-  It is `null` when sysfs does not show the device.
-- **DFS channels** (5 GHz 52–144, shared with radar) are listed, with
-  `dfs: true`, only when the antenna has `show_dfs_channels: true` in `config.yaml`
-  (`antennas[].show_dfs_channels`, required for every listed antenna; antennas not
-  listed in the configuration behave as `true`). When `false` they are not
-  listed and a create asking for one returns `422`. Before transmitting on a
-  DFS channel the radio listens for radar (CAC), usually about 60 seconds;
-  Wi-Lab's startup timeout for 5 GHz channels 52–144 is 75 seconds.
-- **Weather-radar channels 120, 124 and 128** are never offered, also with
-  `show_dfs_channels: true`: in Europe they need a 10-minute radar check before the AP
-  may transmit. A create asking for one, or for a 40/80 MHz block that contains
-  one, returns `422`.
-- **`404`**: no managed antenna has this interface. **`503`**: the radio
-  cannot be read now (unplugged or being reset); retry later.
+1. Select a band.
+2. Select a Wi-Fi generation of that band.
+3. Select one of the `channel_widths` of that generation.
+4. Select a channel whose `channel_widths` contains that width.
+
+The create accepts each combination that you make in this way. The only other rule is for `wpa1`:
+it accepts only `wifi_generation` 4 at 20 MHz.
+
+- **Only the channels that a create can use are in the list.** The list does not have the
+  channels that the regulatory domain disables, the No-IR channels and the 6 GHz channels. Some
+  Wi-Fi 6E antennas report 6 GHz channels, but Wi-Lab cannot create a 6 GHz access point.
+- **DFS channels** (5 GHz, 52 to 144, shared with radar) are in the list, with `dfs: true`, only
+  when the antenna has `show_dfs_channels: true` in `config.yaml` (`antennas[].show_dfs_channels`).
+  An antenna that is not in the configuration behaves as `true`. With `false`, a create that asks
+  for a DFS channel answers `422`. Before the radio transmits on a DFS channel, it listens for
+  radar (CAC), usually for about 60 seconds. The startup timeout of Wi-Lab for these channels is
+  75 seconds.
+- **Weather-radar channels 120, 124 and 128** are never in the list, also with
+  `show_dfs_channels: true`. In Europe they need a radar check of 10 minutes. A create that asks
+  for one of them, or for a 40 MHz or 80 MHz block that contains one, answers `422`.
+- **Answers of the capabilities.** `404`: no managed antenna has this interface. `503`: the radio
+  cannot be read now (unplugged or in a reset). See [3.1](#31-what-to-do-with-each-answer).
+- **`GET /api/v2/antennas/{interface}`** adds `device` and `health` to the entry of the antenna
+  in `antennas[]`. `device` tells where the antenna is attached: `bus` is `usb`, `pci` (also the
+  cards built into the motherboard) or `sdio`. `address` is the USB port (`2-1.3`) or the PCI
+  address (`0000:02:00.0`). `driver` is the kernel driver. `device` is `null` when sysfs does not
+  show the device. `health` shows how much of each repair budget of the watchdog is used.
 
 ### 2.2 Build the request
 
@@ -192,336 +201,334 @@ Content-Type: application/json
 }
 ```
 
-The body has the same sections as `GET /access-point/{reservation_id}`. Only `radio` and `wifi`
-are required; `internet` and `captive_portal` can be omitted.
+The body has the same sections as the answer of `GET /access-point/{reservation_id}`. Only
+`radio` and `wifi` are required. You can omit `internet` and `captive_portal`.
 
 | Field | Required | Rules |
 |---|---|---|
-| `radio.band` | yes | `2.4ghz` or `5ghz`. An AP uses one band. |
-| `radio.channel` | yes | Must be valid for `band` and supported and enabled on the antenna. |
-| `radio.channel_width` | no | `20`, `40` or `80` MHz. Default `20`, the previous behavior. See [2.2.1](#221-encryption-channel-width-and-wi-fi-generation). |
-| `radio.wifi_generation` | no | `4` (802.11n), `5` (802.11ac, 5 GHz only) or `6` (802.11ax). Default `4`, the previous behavior. |
-| `radio.enable_generation_fallback` | no | Default `true`: clients of an older generation can still connect (a Wi-Fi 6 AP also accepts Wi-Fi 5 and 4 clients, which connect in their own generation). `false`: only clients of `wifi_generation` or newer are accepted, the others are refused at association. Not with `wpa1` (`422`). |
-| `radio.enable_ht_vht_capab` | no | Default `true`: the AP announces the optional 802.11n/ac features its antenna supports (short guard interval, LDPC, STBC, larger frames, beamformee; hostapd `ht_capab` and `vht_capab` from `iw phy`), so Wi-Fi 4 and 5 links are faster and steadier. `false`: a minimal AP that announces none of them (the behavior before 4.1.0). |
-| `radio.tx_power_level` | yes | `1` (low) to `4` (maximum). |
-| `wifi.ssid` | yes | Network name: 1–32 bytes in UTF-8 (non-ASCII characters count as more than one byte), no control characters such as line breaks or tabs. |
+| `radio.band` | yes | `2.4ghz` or `5ghz`. An access point uses one band. |
+| `radio.channel` | yes | Must be valid for `band`, and supported and enabled on the antenna. |
+| `radio.channel_width` | no | `20`, `40` or `80` MHz. Default `20`. See [2.2.1](#221-encryption-channel-width-and-wi-fi-generation). |
+| `radio.wifi_generation` | no | `4` (802.11n), `5` (802.11ac, 5 GHz only) or `6` (802.11ax). Default `4`. |
+| `radio.enable_generation_fallback` | no | Default `true`: clients of an older generation can connect, in their own generation. `false`: the access point refuses, at association, the clients older than `wifi_generation`. Not permitted with `wpa1` (`422`). |
+| `radio.enable_ht_vht_capab` | no | Default `true`: the access point announces the optional 802.11n/ac features that its antenna supports (short guard interval, LDPC, STBC, larger frames, beamformee). Wi-Lab reads them from `iw phy` and writes them as hostapd `ht_capab` and `vht_capab`. `false`: the access point announces none of them (the behavior before 4.1.0). |
+| `radio.tx_power_level` | yes | `1` (low) to `4` (maximum). Not stable, see [Conventions](#conventions). Send `4`. |
+| `wifi.ssid` | yes | 1 to 32 bytes in UTF-8 (a non-ASCII character is more than one byte). No control characters, such as line breaks or tabs. |
 | `wifi.hidden` | no | Default `false`. |
-| `wifi.security.encryption` | yes | `open`, `wpa1`, `wpa2`, `wpa3` or `wpa2-wpa3`; see [2.2.1](#221-encryption-channel-width-and-wi-fi-generation). `wpa` is no longer accepted (`422`): use `wpa2`. |
-| `wifi.security.password` | unless `open` | 8–63 bytes in UTF-8 for any WPA mode, no control characters. |
+| `wifi.security.encryption` | yes | `open`, `wpa1`, `wpa2`, `wpa3` or `wpa2-wpa3`. See [2.2.1](#221-encryption-channel-width-and-wi-fi-generation). |
+| `wifi.security.password` | unless `open` | 8 to 63 bytes in UTF-8 for each WPA mode. No control characters. |
 | `internet.enabled` | no | Default from the server configuration. Enables NAT to the upstream network. |
-| `captive_portal.enabled` | no | Default `false`. Puts clients behind a simulated captive portal; see [2.7](#27-captive-portal). |
+| `captive_portal.enabled` | no | Default `false`. Puts the clients behind a simulated captive portal. See [2.7](#27-captive-portal). |
 
-Validate the body on the client side when possible: an invalid body returns
-`422` without touching the antenna. The message starts with the path of the
-refused field, written with dots, for example `radio.channel_width: Input should
-be 20, 40 or 80` or `wifi.security.password: wpa2 requires a password of 8 to 63
-bytes (got 5)`. Rules between fields name the field they refuse (the password
-for a short password, `radio.channel` for a channel outside the band,
-`radio.channel_width` for a width the channel or the antenna cannot use), and
-so do the antenna checks made before starting the AP.
+If possible, validate the body in the API client. An invalid body gives `422` and the server does
+not touch the antenna. The message starts with the path of the refused field, written with dots:
+
+- `radio.channel_width: Input should be 20, 40 or 80`
+- `wifi.security.password: wpa2 requires a password of 8 to 63 bytes (got 5)`
+
+A rule between two fields names the field that it refuses: the password for a short password,
+`radio.channel` for a channel outside the band, `radio.channel_width` for a width that the
+channel or the antenna cannot use. The antenna checks before the start do the same.
 
 #### 2.2.1 Encryption, channel width and Wi-Fi generation
 
 Each antenna reports what it supports in `GET /api/v2/antennas/{interface}/capabilities`
-(see [2.1](#21-read-what-the-antenna-can-use)), read from the radio (`iw phy`).
-A create that asks for anything else returns `422` without touching the
+(see [2.1](#21-read-what-the-antenna-can-use)). Wi-Lab reads the data from the radio (`iw phy`).
+A create that asks for a different setting answers `422`, and the server does not touch the
 antenna.
 
 | `wifi.security.encryption` | What hostapd runs | Notes |
 |---|---|---|
 | `open` | No encryption. | |
-| `wpa2` | WPA2-Personal: PSK, CCMP. | What `wpa` used to create. |
-| `wpa3` | WPA3-Personal: SAE, PMF required. | SAE accepts both hunting-and-pecking and H2E. |
-| `wpa2-wpa3` | Mixed mode: PSK and SAE, CCMP. | WPA3 clients must use PMF, WPA2 clients do not. |
-| `wpa1` | Legacy WPA: PSK, TKIP. | Only to test legacy clients. Insecure; TKIP forbids 802.11n, so the network is 802.11a/g at 20 MHz, at most 54 Mbit/s. Some recent clients warn or refuse to connect. Accepted only on antennas that list it (the driver must support TKIP). |
+| `wpa2` | WPA2-Personal: PSK, CCMP. | |
+| `wpa3` | WPA3-Personal: SAE, PMF required. | SAE accepts hunting-and-pecking and H2E. |
+| `wpa2-wpa3` | Mixed mode: PSK and SAE, CCMP. | WPA3 clients must use PMF. WPA2 clients do not. |
+| `wpa1` | Legacy WPA: PSK, TKIP. | Only to test legacy clients. Not secure. TKIP forbids 802.11n, thus the access point is 802.11a/g at 20 MHz, with a maximum of 54 Mbit/s. Some recent clients show a warning or do not connect. Accepted only on the antennas that list it (the driver must support TKIP). |
 
-`wpa` is no longer accepted: it silently created WPA2, so a client that wanted
-to test WPA1 was actually testing WPA2. It returns `422` with a message that
-points to `wpa2` (same network as before) or `wpa1` (real legacy WPA).
+The value `wpa` is not accepted (`422`): earlier versions created WPA2 for it, not legacy WPA. The
+message of the `422` points to `wpa2` (the same access point as before) or to `wpa1` (legacy WPA).
 
-**Channel width and Wi-Fi generation** are optional; the defaults (20 MHz,
-802.11n) are the behaviour before 4.0.0, so existing clients do not change.
+**Channel width and Wi-Fi generation** are optional. The defaults (20 MHz, 802.11n) are the
+behavior before 4.0.0.
 
-- `radio.wifi_generation: 5` (802.11ac) exists only on 5 GHz.
-  `radio.channel_width: 80` exists only on 5 GHz and needs `wifi_generation` 5
-  or 6. With `wpa1` only
-  20 MHz and generation 4 are accepted.
-- A client connects with the highest generation it shares with the AP: a Wi-Fi 5 phone on a Wi-Fi 6 AP is a Wi-Fi 5 link. To test that a client really uses the generation, set `radio.enable_generation_fallback: false`: a client that cannot is refused.
-- On 5 GHz a wide channel is a fixed block of 20 MHz channels: at 40 MHz
-  36+40, 44+48, 52+56, ..., at 80 MHz 36–48, 52–64, 100–112, 116–128,
-  132–144, 149–161, 165–177. `channel` is the primary channel inside the block.
-  **Every channel of the block** must be enabled on the antenna: 165 at 80 MHz
-  usually returns `422` because 169–177 are not allowed, and a block with DFS
-  channels follows the antenna's `show_dfs_channels`.
-- On 2.4 GHz `channel_width: 40` is accepted: the second channel is 4 above
-  (or 4 below when above is not available). It occupies most of the band, and
-  hostapd falls back to 20 MHz when it sees neighbouring networks (20/40
-  coexistence), which is common with several APs on. `GET /access-point/{reservation_id}` reports
-  the width the radio actually uses in `radio.channel_width.reported`.
-- `wifi_generation: 6` (802.11ax) is accepted where the antenna supports
-  802.11ax in AP mode. On 5 GHz it is announced together with 802.11ac.
+- `radio.wifi_generation: 5` (802.11ac) is available only on 5 GHz.
+- `radio.channel_width: 80` is available only on 5 GHz, and only with `wifi_generation` 5 or 6.
+- With `wpa1`, only 20 MHz and `wifi_generation` 4 are accepted.
+- A client connects with the highest generation that it and the access point share. For example,
+  a Wi-Fi 5 telephone on a Wi-Fi 6 access point gets a Wi-Fi 5 link. To make sure that a client
+  uses the generation, set `radio.enable_generation_fallback: false`: the access point then
+  refuses a client that cannot.
+- On 5 GHz, a wide channel is a fixed block of 20 MHz channels. At 40 MHz the blocks are 36+40,
+  44+48, 52+56, and so on. At 80 MHz they are 36–48, 52–64, 100–112, 116–128, 132–144, 149–161
+  and 165–177. `channel` is the primary channel in the block.
+- **Each channel of the block** must be enabled on the antenna. For example, 165 at 80 MHz
+  usually answers `422`, because 169–177 are not permitted. A block with DFS channels obeys the
+  `show_dfs_channels` setting of the antenna.
+- On 2.4 GHz, `channel_width: 40` is accepted. The second channel is 4 above the primary channel,
+  or 4 below when the channel above is not available. This width uses most of the band. hostapd
+  falls back to 20 MHz when it sees adjacent Wi-Fi networks (20/40 coexistence), which is usual
+  with many access points on. `radio.channel_width.reported` of
+  `GET /access-point/{reservation_id}` is the width that the radio uses.
+- `wifi_generation: 6` (802.11ax) is accepted where the antenna supports 802.11ax in AP mode. On
+  5 GHz, the access point announces it together with 802.11ac.
 
 ### 2.3 Send it, then poll
 
 The create is **asynchronous**. `POST /access-point/{reservation_id}` checks the request and
-answers at once; the AP starts in the background, and the client reads the
-outcome with `GET /access-point/{reservation_id}`:
+answers immediately. The access point starts in the background. Read the result with
+`GET /access-point/{reservation_id}`.
 
-1. `POST /access-point/{reservation_id}` answers `202` with the network in
-   `"runtime_state": "starting"`, `"active": false`. The body has the same
-   schema as `GET /access-point/{reservation_id}` (a client library that sees only the body
-   decides from `active` and `runtime_state`).
-2. Read `GET /access-point/{reservation_id}` every 1–2 s while `runtime_state` is `starting`. It
-   answers at once, even while the antenna is busy with the start.
-3. Stop at the first outcome (2.4).
+1. Send `POST /access-point/{reservation_id}`. The answer is `202`, with
+   `"runtime_state": "starting"` and `"active": false`. The body has the same schema as the answer
+   of `GET /access-point/{reservation_id}`.
+2. While `runtime_state` is `starting`, read `GET /access-point/{reservation_id}` every 1 s to
+   2 s. During a start, this call answers immediately.
+3. Stop at the first result (see [2.4](#24-handle-the-answer-and-the-outcome)).
 
-A start normally takes about 0.5 s, so the first read often already shows the
-AP. If the radio fails (for example a hostapd crash), Wi-Lab rolls the start
-back and starts again by itself, still in `starting`: up to 3 starts 1 s apart,
-then one more after a 5 s pause and a last one after a 10 s pause.
-**The client does nothing during these starts.** Expected time to the outcome:
+A start usually takes about 0.5 s, thus the first read frequently shows the access point. If the
+radio fails (for example, hostapd crashes), Wi-Lab rolls back the start and starts again, and
+`runtime_state` stays `starting`. The server makes a maximum of 5 starts: 3 starts with 1 s
+between them, then one start after a pause of 5 s, then the last start after a pause of 10 s.
+**The API client does nothing during these starts.**
+
+Time from the `202` to the result:
 
 | Channel | Usual | Worst case |
 |---|---|---|
-| 2.4 GHz and non-DFS 5 GHz | 0.5–6 s | about 80 s |
-| DFS 5 GHz (52–144) | about 60 s (radar check) | about 7 min |
+| 2.4 GHz, and 5 GHz that is not DFS | 0.5 s to 6 s | about 80 s |
+| 5 GHz DFS (52 to 144) | about 60 s (radar check) | about 7 minutes |
 
-Every request is short, so normal HTTP timeouts (10–30 s) are enough. You may
-not see every intermediate state: a state is what the server is doing at the
-moment of the read. There is no percentage of progress: the duration is not
-predictable.
+For one start, the server waits a maximum of 10 s for the access point (75 s on a DFS channel).
 
-**Send only one create at a time per reservation.** The same body again is
-safe (see 2.5); another body while a start runs answers `409 / 1008`.
+It is possible that you do not see each intermediate state: a state is what the server does at
+the moment of the read. There is no percentage of progress, because the duration cannot be
+calculated.
+
+**Send only one create at a time for each reservation.** The same body again is safe
+(see [2.5](#25-when-and-how-to-repeat)). A different body during a start answers `409 / 1008`.
 
 ### 2.4 Handle the answer and the outcome
 
-The actions for every call, in one place, are in [3.1](#31-what-to-do-with-each-answer).
-
 **Answers of the `POST`:**
 
-| Response | Meaning | Client action |
-|---|---|---|
-| `202` | Start accepted (also the same body while that start runs). | Poll `GET /access-point/{reservation_id}`. |
-| `200` | The same body on a network that already runs with exactly these settings: the network. Nothing was restarted. | Done. |
-| `409 / 1008` (`access_point_already_active`) | A network with **different** settings runs or is starting on this reservation. | Read it with `GET /access-point/{reservation_id}`; `DELETE /access-point/{reservation_id}` first to replace it. |
-| `409 / 1012` (`stop_incomplete`) | The last `DELETE /access-point/{reservation_id}` did not complete (`runtime_state: stop_failed`). | Repeat `DELETE /access-point/{reservation_id}` until `200`, then the create. |
-| `409 / 1009` (`restoration_in_progress`) | The watchdog is repairing this network (`restoring_ap`, `restoring_dhcp`, `dhcp_failed`). | Do not create. Poll `GET /access-point/{reservation_id}` until `runtime_state` is `null`. |
-| `422` | Invalid body (including `encryption: wpa`), channel unsupported/disabled on this antenna, or an encryption, channel width or Wi-Fi generation the antenna does not support. | Fix the request. Do not repeat the same body. |
-| `404` | The reservation ID is no longer valid; `detail.reason` says why. | See 3.1. |
-| `401` | Missing or invalid token. | Fix the token. |
+| Answer | Meaning |
+|---|---|
+| `202` | The server accepted the start. Also the answer to the same body while that start runs. Poll. |
+| `200` | The same body on an access point that already runs with these settings. The body is the access point. The server restarted nothing. |
+| `409 / 1008`, `409 / 1009`, `409 / 1012`, `422`, `404`, `401`, `503 / 1006` | The server started nothing. See [3.1](#31-what-to-do-with-each-answer). |
 
-**Outcomes of the polling (`GET /access-point/{reservation_id}`):**
+**Results of the polling (`GET /access-point/{reservation_id}`):**
 
-| Answer | Meaning | Client action |
-|---|---|---|
-| `200`, `active: true`, `runtime_state: null` | The AP is up and DHCP is running. | Done. |
-| `200`, `runtime_state: "start_failed"`, `error` | A non-radio startup error: `error.code` `1013`, `error.stage` says what failed (`hostapd` e.g. exit code 1, `interface`, `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`, `isolation`, `host_guard`), `error.message` for display. The start was rolled back and the reservation is **still valid**. `start_failed` stays until a new create, a `DELETE /access-point/{reservation_id}` or the end of the reservation. | No automatic retry (it is usually a configuration or host problem). Show the message. A new create starts again; release the ID if you give up. |
-| `404`, `detail.reason: reservation_invalidated` | **Every start failed**: the antenna was quarantined and the reservation invalidated. | Reserve again (you will get another antenna). **Do not release** the old ID. |
-| `404`, `detail.reason: reservation_expired` | The reservation expired, also when it would have expired before the next start. | Reserve again if needed. |
+| Answer | Meaning |
+|---|---|
+| `200`, `active: true`, `runtime_state: null` | The access point is up and DHCP runs. |
+| `200`, `runtime_state: "start_failed"`, `error` | A startup error that is not a radio failure. `error.code` is `1013`, `error.stage` tells what failed, `error.message` is for display. The server rolled back the start. The reservation is **still valid**. `start_failed` stays until a new create, a `DELETE /access-point/{reservation_id}` or the end of the reservation. |
+| `404`, `detail.reason: reservation_invalidated` | **All the starts failed.** The server quarantined the antenna and invalidated the reservation. |
+| `404`, `detail.reason: reservation_expired` | The reservation expired. Also the answer when the reservation had too little time for the next start. |
 
-A `restoring_*` state never appears between `starting` and the outcome: the
-watchdog takes over a network only after its start completed.
+The values of `error.stage` are `hostapd` (for example, exit code 1), `interface`, `gateway`,
+`dhcp`, `captive_portal`, `nat`, `internet_block`, `isolation` and `host_guard`. It is `null`
+when the start ended with an unexpected error.
+
+A `restoring_*` state never shows between `starting` and the result. The watchdog takes an access
+point only after its start is complete.
+
+The client action for each answer is in [3.1](#31-what-to-do-with-each-answer).
 
 ### 2.5 When and how to repeat
 
-**No outcome authorizes an automatic retry.** Radio failures are retried by
-the server during the start (2.3); the client never repeats a create because
-of them. Further rules:
+**No result of a create permits an automatic retry.** The server retries the radio failures
+during the start ([2.3](#23-send-it-then-poll)). The API client never repeats a create because a
+start failed. The full retry rules are in [3.1](#31-what-to-do-with-each-answer) to
+[3.4](#34-polling-intervals-and-timeouts). These rules are specific to the create:
 
-- **Reuse the same ID.** A new reservation while this one is held leaves this
-  antenna held until it expires.
-- **After a transport error, send the same create again, or just poll.** The
-  same body never starts a second AP: `202` while that start runs, `200` once
-  it runs. Then handle the answer as usual.
-- **Stopping or releasing during a start cancels it.** `DELETE /access-point/{reservation_id}`
-  cancels the start and keeps the reservation; `DELETE /reservations/{id}`
-  cancels it and releases. Both answer within seconds, also during a long DFS
-  start.
-- **Other calls during a start** (Internet, TX power, QoS) answer
-  `503 / 1006`: wait for the outcome first.
+- **Use the same reservation ID again.** If you make a new reservation while you hold this one,
+  this antenna stays reserved until the reservation expires.
+- **After a lost answer, send the same create again, or poll.** The same body never starts a
+  second access point: the answer is `202` while that start runs, and `200` when the access point
+  runs.
+- **A stop or a release during a start cancels the start.** `DELETE /access-point/{reservation_id}`
+  cancels the start and keeps the reservation. `DELETE /reservations/{reservation_id}` cancels it
+  and releases the reservation. Usually the two calls answer in some seconds, also during a long
+  DFS start. If the rollback of the start takes more than 30 s, the stop answers `503 / 1006`:
+  repeat it.
+- **Other calls during a start** (Internet, QoS profile) answer `503 / 1006`. Wait for the result
+  of the start first.
 
-### 2.6 After the AP is running
+<a id="26-after-the-ap-is-running"></a>
 
-- **No network: `409 / 1007`.** Internet, TX power and QoS profile requests
-  on a valid reservation that has no running network return `409` with
-  `detail.code: 1007` (`access_point_not_active`). Create a network first. A `404`
-  on these endpoints always means the reservation itself is unknown, expired
-  or invalidated.
-- **Half-stopped network: `409 / 1012`.** After a `DELETE /access-point/{reservation_id}` that
-  answered `503 / 1012` (`runtime_state: stop_failed`), Internet, TX power and
-  QoS profile requests return `409` with `detail.code: 1012`
-  (`stop_incomplete`): repeat the DELETE until `200`.
-- **Adapter busy: `503 / 1006`.** Every request on a reservation except the
-  release (`GET`/`DELETE /access-point/{reservation_id}`, Internet, TX power, QoS profile, and
-  the create in one case below) waits at most **5 s** for another operation on the
-  same adapter, such as a network start (for its duration see
-  [2.3](#23-send-it-then-poll)) or a stop that the server is repeating.
-  After that it returns `503` with `detail.code: 1006`,
-  `reason: device_busy` and `Retry-After: 2`. Nothing was changed: repeat the
-  same request after `Retry-After`. A create that starts a network never
-  returns `1006`: it answers `202` at once and the start, in the background,
-  waits for the adapter. Only the same body sent again on a network already
-  running (the `200` answer) reads the network like `GET /access-point/{reservation_id}` and can
-  return `1006`. During a start `GET /access-point/{reservation_id}` answers at once, and the
-  release never returns `1006`.
+### 2.6 After the access point runs
 
-  ```json
-  HTTP/1.1 503 Service Unavailable
-  Retry-After: 2
+**Calls on the access point.** `POST /access-point/{reservation_id}/internet/enable` and
+`.../internet/disable` change the Internet access. They are idempotent. The QoS profile
+operations are in [QoS](qos.md). The answers `409 / 1007` (no access point runs), `409 / 1012`
+(the last stop did not complete) and `503 / 1006` (the antenna is busy) are in
+[3.1](#31-what-to-do-with-each-answer).
 
-  {"detail": {"code": 1006, "reason": "device_busy",
-              "message": "Another operation on this adapter is still running; retry after Retry-After"}}
-  ```
+**`503 / 1006` (`device_busy`).** Each call on a reservation that needs the antenna waits a
+maximum of **5 s** for a different operation on the same antenna. Such an operation is, for
+example, a start (for its duration, see [2.3](#23-send-it-then-poll)) or a stop that the server
+repeats. Then the call answers `503` with `detail.code: 1006` and `Retry-After: 2`. The server
+changed nothing: send the same request again after `Retry-After`.
 
-- `GET /api/v2/access-point/{reservation_id}` returns the network in
-  sections:
+```json
+HTTP/1.1 503 Service Unavailable
+Retry-After: 2
 
-  ```json
-  {
-    "interface": "wlx7419f8176286", "active": true, "runtime_state": null,
-    "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3471},
-    "restarts": {"ap": 0, "dhcp": 0, "last_at": null, "last_reason": null},
-    "error": null,
-    "radio": {
-      "band": "5ghz", "channel": 36,
-      "channel_width": {"requested": 80, "reported": 80},
-      "wifi_generation": 5,
-      "tx_power": {"requested_level": 4, "reported_level": 4, "reported_dbm": 20.0}
-    },
-    "wifi": {"ssid": "lab-test-01", "hidden": false,
-             "security": {"encryption": "wpa2", "password": "testpass123"}},
-    "ip": {"subnet": "192.168.120.0/24", "gateway": "192.168.120.1",
-           "dhcp_range": {"start": "192.168.120.10", "end": "192.168.120.250"},
-           "dns_server": "192.168.10.21"},
-    "internet": {"enabled": true},
-    "captive_portal": {"enabled": false, "url": null},
-    "clients": [{"mac": "aa:bb:cc:dd:ee:01", "ip": "192.168.120.10"}]
-  }
-  ```
+{"detail": {"code": 1006, "reason": "device_busy",
+            "message": "Another operation on this adapter is still running; retry after Retry-After"}}
+```
 
-  | Section | Content |
-  |---|---|
-  | `reservation` | `expires_at` (UTC) and `expires_in` (seconds); always present. |
-  | `restarts` | Watchdog repairs counted over the reservation (see below); always present. |
-  | `error` | Set only with `runtime_state: start_failed` (2.4); `null` otherwise. |
-  | `radio` | Band, channel, channel width (`requested`, and `reported` by the radio: lower when hostapd fell back to 20 MHz on 2.4 GHz), Wi-Fi generation, TX power. |
-  | `wifi` | SSID, hidden flag, `security` (encryption and password, returned so test devices can be connected). |
-  | `ip` | Subnet, gateway, DHCP range and the DNS server announced to clients. |
-  | `internet`, `captive_portal` | Whether NAT is enabled; whether the portal is on, and its URL. |
-  | `clients` | Connected clients (`mac`, `ip`, and `captive_authorized` with a portal). The count is the list length. |
+| Operation | Can it answer `503 / 1006`? |
+|---|---|
+| `GET /access-point/{reservation_id}` | Yes, but never during a start, `restoring_ap` or `restoring_dhcp`: then it answers immediately. |
+| `DELETE /access-point/{reservation_id}`, Internet, QoS profile | Yes. |
+| `POST /access-point/{reservation_id}` (create) | Only for the same body on an access point that already runs (its `200` case). A create that starts an access point answers `202` immediately. |
+| `GET` and `DELETE /reservations/{reservation_id}`, `POST /reservations`, `GET /status`, `GET /antennas...` | Never. |
 
-  While the network is not running, or while the watchdog restores it, only
-  `interface`, `active`, `runtime_state`, `reservation` and `restarts` are
-  set; the other sections are `null`.
-- Wi-Lab's watchdog checks every running AP about every 5 seconds and restarts
-  it with the same settings and reservation, up to 3 times per hour per
-  antenna; a fourth failure within the hour quarantines the antenna. While this
-  happens, `GET /access-point/{reservation_id}` and `GET /api/v2/status` report `runtime_state`:
+**Read the access point.** `GET /api/v2/access-point/{reservation_id}` returns the access point
+in sections:
 
-  | `runtime_state` | Meaning | Client action |
-  |---|---|---|
-  | `starting` | A create is running (2.3). | Poll until the outcome. |
-  | `start_failed` | The last create failed for a non-radio reason; see `error` (2.4). | A new create, or `DELETE /access-point/{reservation_id}` to clear it. |
-  | `restoring_ap` | The AP is being restarted. Clients will need to reconnect. | Wait. Do not send a create. |
-  | `restoring_dhcp` | Only DHCP is being restarted. The AP stays up. | Wait. |
-  | `dhcp_failed` | DHCP could not be repaired alone (a restart failed, or dnsmasq died more than 3 times in an hour). Within 5 s the watchdog restarts the whole network (`restoring_ap`). | Wait. |
-  | `restore_failed` | The AP restart failed for a non-radio reason (also a cleanup that failed once). The AP is down (`active: false`); the watchdog retries after 15 s, 30 s, 60 s, 120 s, then every 5 minutes while the reservation is valid. | Wait for `runtime_state` to clear, or `DELETE /access-point/{reservation_id}` to stop the retries (the reservation stays valid), or create a new network. |
-  | `stop_failed` | After a `DELETE /access-point/{reservation_id}` answered `503 / 1012` (also in `GET /status`). Only the owner's stop sets it: a failed expiry, rollback or background cleanup is retried by the server and shows as `cleanup_failed`: the stop did not complete, usually because hostapd stayed stuck in the kernel for a few seconds after a driver firmware timeout. The network is half stopped and the watchdog leaves it alone. | Repeat `DELETE /access-point/{reservation_id}` after `Retry-After` (5 s). |
+```json
+{
+  "interface": "wlx7419f8176286", "active": true, "runtime_state": null,
+  "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3471},
+  "restarts": {"ap": 0, "dhcp": 0, "last_at": null, "last_reason": null},
+  "error": null,
+  "radio": {
+    "band": "5ghz", "channel": 36,
+    "channel_width": {"requested": 80, "reported": 80},
+    "wifi_generation": 5, "enable_generation_fallback": true, "enable_ht_vht_capab": true,
+    "tx_power": {"requested_level": 4, "reported_level": 4, "reported_dbm": 20.0}
+  },
+  "wifi": {"ssid": "lab-test-01", "hidden": false,
+           "security": {"encryption": "wpa2", "password": "testpass123"}},
+  "ip": {"subnet": "192.168.120.0/24", "gateway": "192.168.120.1",
+         "dhcp_range": {"start": "192.168.120.10", "end": "192.168.120.250"},
+         "dns_server": "192.168.10.21"},
+  "internet": {"enabled": true},
+  "captive_portal": {"enabled": false, "url": null},
+  "clients": [{"mac": "aa:bb:cc:dd:ee:01", "ip": "192.168.120.10"}]
+}
+```
 
-- An AP restart clears traffic shaping and QoS profiles: reapply them after a
-  `restoring_ap` phase.
-- **You do not need to poll `runtime_state` all the time.** A repair that
-  starts and ends between two reads leaves `runtime_state` at `null`, but
-  `GET /access-point/{reservation_id}` always has a `restarts` section that counts the repairs
-  over the whole reservation (it never decreases, also when you recreate the
-  network):
+| Section | Content |
+|---|---|
+| `reservation` | `expires_at` (UTC) and `expires_in` (seconds). Always present. |
+| `restarts` | The repairs of the watchdog during the reservation (see below). Always present. |
+| `error` | Set only with `runtime_state: start_failed` ([2.4](#24-handle-the-answer-and-the-outcome)). If not, `null`. |
+| `radio` | Band, channel, channel width (`requested`, and `reported` by the radio), Wi-Fi generation, the two `enable_*` settings, TX power. `reported` is lower than `requested` when hostapd fell back to 20 MHz on 2.4 GHz. |
+| `wifi` | SSID, hidden flag, `security` (encryption and password). The password is returned so that test devices can connect. |
+| `ip` | Subnet, gateway, DHCP range and the DNS server that the access point announces to the clients. |
+| `internet`, `captive_portal` | If NAT is enabled. If the portal is on, and its URL. |
+| `clients` | The connected clients (`mac`, `ip`, and `captive_authorized` with a portal). The number of clients is the length of the list. |
+
+While the access point is not up, or while the watchdog restores it, only `interface`, `active`,
+`runtime_state`, `reservation` and `restarts` are set. The other sections are `null`.
+
+**The watchdog and `runtime_state`.** The watchdog of Wi-Lab examines each access point about
+every 5 seconds. If the access point failed, the watchdog restarts it with the same settings and
+the same reservation. Each antenna has a repair budget (`watchdog:` in `config.yaml`; in the
+example configuration, 3 restarts in 60 minutes). The next failure in that time quarantines the
+antenna. During a repair, `GET /access-point/{reservation_id}` reports `runtime_state`:
+
+| `runtime_state` | `active` | Meaning | Client action |
+|---|---|---|---|
+| `null` | `true` | The access point is up. | Use it. |
+| `null` | `false` | No access point on this reservation. | Send a create. |
+| `starting` | `false` | A create runs ([2.3](#23-send-it-then-poll)). | Poll every 1 s to 2 s until the result. |
+| `start_failed` | `false` | The last create failed, and the cause is not the radio. See `error` ([2.4](#24-handle-the-answer-and-the-outcome)). | Show the error. Send a new create, or `DELETE /access-point/{reservation_id}` to clear the state. |
+| `restoring_ap` | `false` | The watchdog restarts the access point. The clients must connect again. | Poll. Do not send a create. |
+| `restoring_dhcp` | `true` | The watchdog restarts only DHCP. The access point stays up. | Poll. Do not send a create. |
+| `dhcp_failed` | `true` | The watchdog could not repair DHCP alone: a restart failed, or the DHCP repair budget is used. In 5 s the watchdog restarts the full access point (`restoring_ap`). | Poll. Do not send a create. |
+| `restore_failed` | `false` | The restart of the access point failed, and the cause is not the radio (also a cleanup that failed one time). The access point is down. The watchdog tries again after 15 s, 30 s, 60 s, 120 s, then every 5 minutes while the reservation is valid. | Poll until `runtime_state` is `null`. Or send `DELETE /access-point/{reservation_id}` to stop the retries (the reservation stays valid). Or send a new create. |
+| `stop_failed` | any | A `DELETE /access-point/{reservation_id}` answered `503 / 1012`. The access point is half stopped and the watchdog does not touch it. The usual cause: hostapd stays stuck in the kernel for some seconds after a driver firmware timeout. | Repeat `DELETE /access-point/{reservation_id}` after `Retry-After` (5 s). |
+
+Only the stop that the owner sends sets `stop_failed`. The server retries a failed cleanup after
+an expiry, a rollback or a release by itself, and `GET /status` shows it as `cleanup_failed`.
+
+- A restart of the access point removes the traffic shaping, the QoS profile and the sign-ins of
+  the captive portal. Apply the QoS profile again after a `restoring_ap` phase.
+- **It is not necessary to poll `runtime_state` continuously.** A repair that starts and ends
+  between two reads leaves `runtime_state` at `null`. But the `restarts` section counts the
+  repairs of the full reservation. It never decreases, also when you create the access point
+  again:
 
   ```json
   "restarts": {"ap": 1, "dhcp": 0, "last_at": "2026-11-25T22:40:12Z", "last_reason": "hostapd_not_running"}
   ```
 
-  Read it before and after a test: if `restarts.ap` grew, the AP was down for
-  a moment (devices disconnected, QoS profiles and captive portal sign-ins
-  lost) and the test may need to be repeated. `restarts.dhcp` counts DHCP-only
-  repairs, during which the AP stayed up. `last_reason` is
-  `hostapd_not_running`, `hostapd_not_enabled`, `dnsmasq_not_running`,
-  `dhcp_failed` or `network_check_failed`.
-- If the restart fails because of the radio (including a hostapd crash on
-  every internal start), or the AP fails more than 3 times in an hour, the
-  antenna is quarantined and the reservation is invalidated **at once**, with
-  no notification. The next call
-  with the ID returns `404`: reserve again (see
-  [3.2](#32-radio-failures-such-as-a-hostapd-crash)). If the restart fails for
-  another reason, the reservation stays valid and `runtime_state` is
-  `restore_failed` until a retry succeeds.
-- `GET /api/v2/status` reports `recovery_state` (`recovering` or `unavailable`)
-  for quarantined antennas. They can show `reservation: null` but are **not**
-  allocatable.
-- To stop the AP but keep the antenna: `DELETE /access-point/{reservation_id}`. To finish: release
-  the reservation.
+  Read it before and after a test. If `restarts.ap` increased, the access point was down for a
+  moment: the clients disconnected, and the QoS profile and the captive portal sign-ins were
+  lost. It is possible that you must do the test again. `restarts.dhcp` counts the repairs of
+  DHCP only, during which the access point stayed up. `last_reason` is `hostapd_not_running`,
+  `hostapd_not_enabled`, `dnsmasq_not_running`, `dhcp_failed` or `network_check_failed`.
+- If a restart fails because of the radio, or the repair budget is used, the server quarantines
+  the antenna and invalidates the reservation **immediately**. There is no notification: the
+  next call with the ID answers `404` with `reason: reservation_invalidated`. Reserve again
+  (see [3.2](#32-radio-failures-such-as-a-hostapd-crash)).
+- To stop the access point and keep the antenna, send `DELETE /access-point/{reservation_id}`.
+  To finish, release the reservation.
 
 ### 2.7 Captive portal
 
-With `"captive_portal": {"enabled": true}`, each client that joins the AP is held behind a
-simple portal until it signs in. Use it to check how a device detects a
+With `"captive_portal": {"enabled": true}`, the access point holds each client that connects
+behind a simple portal until the client signs in. Use it to examine how a device detects a
 captive network. Without the flag, nothing changes.
 
 Until the client signs in:
 
-- DNS queries are answered by the AP with the gateway address, so connectivity
-  checks resolve and reach the portal even when `internet.enabled` is `false`.
-- HTTP requests on port 80, to any host, are redirected (`302`) to the portal
-  page, `http://<gateway>:8081/` (the port is `captive_portal_port` in the
-  server configuration; `captive_portal.url` gives the exact address).
-- Any other forwarded traffic, including HTTPS, is rejected.
+- The access point answers the DNS queries with the gateway address. Thus the connectivity
+  checks of the client reach the portal, also when `internet.enabled` is `false`.
+- HTTP requests on port 80, to any host, are redirected (`302`) to the portal page,
+  `http://<gateway>:8081/`. The port is `captive_portal_port` in the server configuration.
+  `captive_portal.url` gives the address.
+- All other forwarded traffic, HTTPS included, is rejected.
 
-The page, titled **WiLab Captive Portal**, shows the SSID, band and channel,
-subnet, gateway, DHCP range, the client's IP and MAC address, whether the
-network has Internet access, and when the network expires. Its **Sign in**
-button releases only the client that pressed it, identified by its MAC and IP
-address. Other clients stay on the portal. There is no API to sign a client
-in.
+The page has the title **WiLab Captive Portal**. It shows the SSID, the band and the channel, the
+subnet, the gateway, the DHCP range, the IP and MAC address of the client, the Internet setting
+of the access point, and the expiry. Its **Sign in** button releases only the client that pushed
+it. Wi-Lab identifies the client by its MAC and IP address. The other clients stay on the
+portal. There is no API to sign a client in.
 
-After sign-in, the client uses the DNS server from the configuration and the
-network's normal Internet setting: with `internet.enabled: false` it stays
-offline. `GET /access-point/{reservation_id}` reports `captive_portal.enabled`, `captive_portal.url`
-and, for each client, `captive_authorized`.
+After the sign-in, the client uses the DNS server from the configuration and the Internet
+setting of the access point: with `internet.enabled: false` it stays offline.
+`GET /access-point/{reservation_id}` reports `captive_portal.enabled`, `captive_portal.url` and,
+for each client, `captive_authorized`.
 
 Notes:
 
-- Clients are detected through their HTTP connectivity checks. Wi-Lab does not
-  advertise the portal via DHCP option 114 (RFC 8910) and does not intercept
-  HTTPS.
-- A client that obtains a new IP address, or changes its MAC address, must
-  sign in again. Sign-ins are cleared when the AP stops, the reservation ends
-  or the watchdog restarts the AP.
-- The portal listens on `captive_portal_port` (8081 in the example configuration) and dnsmasq
-  answers DNS on port 53, both on the AP gateway address only. Every AP uses
-  its own gateway address, so several captive APs can run at the same time.
+- The clients find the portal through their HTTP connectivity checks. Wi-Lab does not announce
+  the portal with DHCP option 114 (RFC 8910) and does not intercept HTTPS.
+- A client that gets a new IP address, or changes its MAC address, must sign in again. The
+  sign-ins are removed when the access point stops, when the reservation ends, or when the
+  watchdog restarts the access point.
+- The portal listens on `captive_portal_port` (8081 in the example configuration). dnsmasq
+  answers DNS on port 53. The two listen only on the gateway address of the access point. Each
+  access point has its own gateway address, thus many captive access points can run at the same
+  time.
 
 ### 2.8 Service health: `degraded` and quarantined antennas
 
-The client must check `GET /api/v2/status` to know whether every antenna is
-usable. Poll it (for example every 10–30 s) and show the result to the user.
+To know if each antenna is usable, the API client must read `GET /api/v2/status`. Poll it every
+10 s to 30 s and show the result to the user.
 
 `service` is the state of Wi-Lab:
 
 | Field | Value | Meaning |
 |---|---|---|
-| `health` | `good` | Every health check passes. |
-| `health` | `degraded` | At least one entry in `degraded_reasons`. |
-| `degraded_reasons` | list | Why `health` is `degraded`; empty when `good`. |
-| `free_antennas` | `N` | Antennas a reservation would get now: not reserved, not quarantined, not held by a failed cleanup. `0`: a reserve answers `409 / 1005` or `503 / 1002`, `1003`. |
-| `restart_required` | `null` or object | Security updates on the host that need a restart of Wi-Lab or a reboot; never done automatically and never `degraded`. Always present. |
+| `health` | `good` | All health checks are satisfactory. |
+| `health` | `degraded` | `degraded_reasons` has a minimum of one entry. |
+| `degraded_reasons` | list | Why `health` is `degraded`. Empty when `good`. |
+| `free_antennas` | `N` | The antennas that a reservation can get now: not reserved, not quarantined, not held by a failed cleanup. With `0`, a reserve answers `409 / 1005`, `503 / 1002` or `503 / 1003`. |
+| `restart_required` | `null` or object | Security updates on the host that need a restart of Wi-Lab or a reboot. Wi-Lab never does the restart by itself. It does not make `health` `degraded`. Always present. |
 
-`free_antennas` is a hint for a dashboard or a queue: to get an antenna, reserve
-it (`POST /api/v2/reservations`), since another client may take the last free one
-in between.
+`free_antennas` is a hint for a dashboard or a queue. To get an antenna, reserve it
+(`POST /api/v2/reservations`): a different API client can take the last free antenna before you.
 
-`degraded_reasons` says why, with a stable `code` and the `interface` it
-concerns (`null` for the whole service). `GET /api/v2/antennas` gives the state
-of each antenna, the same `free_antennas` and `reservation_policy`:
+Each entry of `degraded_reasons` has a stable `code`, the `interface` that it is about (`null`
+for the full service) and a `message` for display. `GET /api/v2/antennas` gives the state of each
+antenna, the same `free_antennas`, and `reservation_policy`:
 
 ```json
 GET /api/v2/status
@@ -555,349 +562,493 @@ GET /api/v2/antennas
 }
 ```
 
-| `service.degraded_reasons[].code` | Meaning | Client action |
-|---|---|---|
-| `antenna_quarantined` | The antenna has `recovery_state`: `recovering` (Wi-Lab is resetting and probing it) or `unavailable` (no USB reset running; re-probed after 30 s, backing off to every 15 min). | Do not count it as available. It may return by itself; report it if `unavailable` persists. |
-| `access_point_being_repaired` | A reserved AP has `runtime_state`: `restoring_ap`, `restoring_dhcp`, `dhcp_failed` (whole network restarted within 5 s) or `restore_failed` (AP down, retried with backoff). See [2.6](#26-after-the-ap-is-running). | Owner: wait (or `DELETE /access-point/{reservation_id}` on `restore_failed`). Others: nothing to do. |
-| `access_point_stop_incomplete` | A `DELETE /access-point/{reservation_id}` on that antenna answered `503 / 1012`: the network is half stopped (`runtime_state: stop_failed`). | Its owner repeats the DELETE; others do nothing. |
-| `hostapd_not_running`, `dnsmasq_not_running` | The AP or DHCP process of that network is not alive. | Report it; the watchdog normally repairs it within seconds. |
-| `nat_rule_missing` | That network has Internet enabled but lost its NAT rule. | Report it; Internet does not work there until the watchdog repairs it. |
-| `command_stuck` | A host command (`ip`, `iw`, `usbreset`, ...) did not exit even after SIGKILL: usually a hung Wi-Fi driver. Set also when no antenna is reserved. | Report it: the adapter may need a reset or the host a reboot. |
-| `loop_stalled` | A Wi-Lab background loop has not run for 3 minutes. Wi-Lab restarts itself as soon as no reservation is active. | Report it; release reservations you no longer need. |
-| `cleanup_failed` | The cleanup after a release or expiry failed (for example hostapd stuck in the kernel). The antenna is held, not reservable; Wi-Lab repeats the cleanup after 5 s, 15 s, 60 s, then every 5 minutes. | Nothing: reserve another antenna, or wait. If it persists, an operator checks the host. |
+The codes of `degraded_reasons`, with their meaning and the client action, are in
+[Error codes](error-codes.md#servicedegraded_reasons-codes-get-status).
 
-The checks that run host commands are refreshed every 10 s in the background,
-so a problem can take up to 10 s to appear. The detail of every check
-(processes, NAT rules, upstream link, OS updates, stuck commands, stalled loops,
-time of the last check) is `checks` of `GET /api/v2/status`, for operators and
-monitoring views; clients only need `service`.
+The server refreshes the checks that run host commands every 10 s in the background. Thus a
+problem can take 10 s to show. `checks` of `GET /api/v2/status` has the detail of each check
+(processes, NAT rules, upstream link, OS updates, stuck commands, stalled loops, time of the last
+check). It is for operators and monitoring views. An API client needs only `service`.
 
-- Each antenna has `reservation` (`null` when no reservation holds it;
-  `{expires_at, expires_in}` otherwise, both `null` when unlimited) and
-  `access_point_active` (a network runs on it).
-- `reservation: null` does **not** mean the antenna can be reserved: an entry
-  with `recovery_state` is excluded from allocation.
-- How a client learns that *its* antenna was quarantined: every call with the
-  reservation ID, including the polling of a create, returns `404` with
-  `detail.reason: reservation_invalidated`. There is no other notification:
-  discard the ID and reserve again.
-- New reservations skip quarantined antennas silently while another antenna is
-  free. When none is allocatable because of quarantine, reserve returns `503`
-  with `1002` (recovery in progress, retry after `Retry-After`) or `1003`
-  (nothing is recovering).
+- Each antenna has `reservation`. It is `null` when no reservation holds the antenna. If not, it
+  is `{expires_at, expires_in}`, with the two values `null` for an unlimited reservation.
+- Each antenna has `access_point_active`: an access point runs on it.
+- A quarantined antenna has `recovery_state`: `recovering` (Wi-Lab resets it and examines it) or
+  `unavailable` (no USB reset runs; Wi-Lab examines it again after 30 s, then at longer
+  intervals, to a maximum of 15 minutes).
+- `reservation: null` does **not** mean that you can reserve the antenna: the server never gives
+  an antenna that has `recovery_state`.
+- An API client learns that *its* antenna is quarantined in one way only. Each call with the
+  reservation ID, the polling of a create included, answers `404` with
+  `detail.reason: reservation_invalidated`. Discard the ID and reserve again.
+- A new reservation skips the quarantined antennas while a different antenna is free. When no
+  antenna can be given because of a quarantine, the reserve answers `503 / 1002` (a recovery
+  runs) or `503 / 1003` (no recovery runs).
 
 ## 3. Sequence diagram
 
-The whole client flow, from the reservation to the release, with every answer
-a client must handle (the same answers, one action each, are listed in
-[3.1](#31-what-to-do-with-each-answer)). `id` is the `reservation_id`; every call carries
-`Authorization: Bearer <token>` (a `401` anywhere means a wrong token: fix it,
-never retry). Phases 4 and 5 are optional; the release (phase 6) also stops the
-AP.
+The diagram shows the full flow of an API client, from the reservation to the release, with each
+answer that the API client must handle. The same answers, with one action each, are in
+[3.1](#31-what-to-do-with-each-answer). `id` is the `reservation_id`. Each call has the header
+`Authorization: Bearer <token>`. A `401` means a wrong token: correct it, never retry. Phases 4
+and 5 are optional. The release (phase 6) also stops the access point.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant C as Client
+    participant C as API client
     participant W as Wi-Lab API
 
     rect rgba(128,128,128,0.08)
-    Note over C,W: Phase 0 - before reserving (optional, no reservation needed)
+    Note over C,W: Phase 0 - before the reservation (optional, no reservation necessary)
     C->>W: GET /antennas
     W-->>C: free_antennas, reservation_policy, antennas[] (reservation, access_point_active, recovery_state)
-    Note over C: allow_unlimited tells whether duration_seconds 0 is accepted.<br/>Entries with recovery_state are not allocatable.
+    Note over C: allow_unlimited tells if duration_seconds 0 is accepted.<br/>The server never gives an antenna with recovery_state.
     end
 
     rect rgba(128,128,128,0.08)
     Note over C,W: Phase 1 - reserve an antenna
-    loop Until 200, or until the client gives up
+    loop Until 200, or until the API client stops
         C->>W: POST /reservations {duration_seconds, interface (optional)}
         alt 200
             W-->>C: reservation_id, interface, display_name, expires_at, expires_in
-            Note over C: Keep id and interface. Leave the loop
+            Note over C: Keep id and interface. Go out of the loop
         else 409 / 1005 all antennas reserved (with interface: that antenna)
             W-->>C: next_available_at, next_available_in (null if no release is scheduled)
-            Note over C: Automatic retry allowed: wait next_available_in<br/>(or a backoff of 10 to 60 s when null), then repeat
+            Note over C: Automatic retry permitted: wait next_available_in<br/>(or a backoff of 10 s to 60 s when null), then repeat
         else 503 / 1002 + Retry-After 10
-            W-->>C: an antenna is being recovered, nothing allocatable now
-            Note over C: Automatic retry allowed: wait Retry-After, then repeat
+            W-->>C: an antenna is in recovery, no antenna can be given now
+            Note over C: Automatic retry permitted: wait Retry-After, then repeat
         else 503 / 1003
-            W-->>C: no antenna discovered or usable, no recovery running
-            Note over C: Right after a service start: wait for discovery (up to 30 s),<br/>check GET /status, then retry. With interface: that antenna is quarantined,<br/>reserve without interface. Otherwise stop and ask an operator
+            W-->>C: no antenna found or usable, no recovery runs
+            Note over C: Immediately after a service start: wait for the discovery (30 s maximum),<br/>read GET /status, then retry. With interface: that antenna is quarantined,<br/>reserve without interface. In other cases, stop and tell an operator
         else 422
-            W-->>C: duration outside min/max, 0 while unlimited is off, or unknown interface
-            Note over C: Fix the body. Never repeat the same body
+            W-->>C: duration out of the limits, 0 while unlimited is off, or unknown interface
+            Note over C: Correct the body. Never repeat the same body
         end
     end
     end
 
     rect rgba(128,128,128,0.08)
-    Note over C,W: Phase 2 - read what the antenna can use (no reservation needed)
+    Note over C,W: Phase 2 - read what the antenna can use (no reservation necessary)
     C->>W: GET /antennas/{interface}/capabilities
     alt 200
-        W-->>C: encryptions, bands: wifi_generations (widths) and usable channels (widths)
+        W-->>C: encryptions, bands: wifi_generations (widths) and channels (widths)
         Note over C: Build the body: band, then generation, then width,<br/>then a channel whose channel_widths contains that width.<br/>wpa1 only with wifi_generation 4 at 20 MHz
     else 503
-        W-->>C: the radio cannot be read now (unplugged, being reset)
-        Note over C: Retry after a few seconds, or create with the defaults (20 MHz, 802.11n)
+        W-->>C: the radio cannot be read now (unplugged, in a reset)
+        Note over C: Repeat after 5 s, or create with the defaults (20 MHz, 802.11n)
     else 404
         W-->>C: no managed antenna has this interface
-        Note over C: Should not happen with an interface from the reservation: reserve again
+        Note over C: Not expected with the interface of a reservation: reserve again
     end
     end
 
     rect rgba(128,128,128,0.08)
-    Note over C,W: Phase 3 - create the AP (asynchronous: POST, then poll GET)
+    Note over C,W: Phase 3 - create the access point (asynchronous: POST, then poll GET)
     C->>W: POST /access-point/{id} {radio, wifi, internet, captive_portal}
     alt 202 runtime_state starting
-        W-->>C: accepted, same schema as GET /access-point/{reservation_id}
-        Note over W: In the background: prepares the radio, starts hostapd, waits for the AP<br/>(10 s, 75 s on DFS), gateway, DHCP, NAT, isolation. Radio failure: up to<br/>3 starts 1 s apart, then one after 5 s, then one after 10 s
-        loop every 1-2 s while runtime_state is starting
+        W-->>C: accepted, same schema as GET /access-point/{id}
+        Note over W: In the background: prepares the radio, starts hostapd, waits for the access point<br/>(10 s, 75 s on DFS), gateway, DHCP, NAT, isolation. Radio failure: a maximum of<br/>3 starts 1 s apart, then one after 5 s, then one after 10 s
+        loop every 1 s to 2 s while runtime_state is starting
             C->>W: GET /access-point/{id}
             alt runtime_state starting
-                W-->>C: still starting (answered at once)
+                W-->>C: the start runs (immediate answer)
             else active true, runtime_state null
-                W-->>C: the network
-                Note over C: Done. Leave the loop
+                W-->>C: the access point
+                Note over C: Done. Go out of the loop
             else runtime_state start_failed + error
                 W-->>C: error.code 1013, error.stage, error.message, reservation still valid
-                Note over C: No automatic retry. Show the message.<br/>A new create starts again, or release the id if you give up
+                Note over C: No automatic retry. Show the message.<br/>Send a new create, or release the id
             else 404 reason reservation_invalidated
-                W-->>C: every start failed, antenna quarantined
-                Note over C: Terminal. Do NOT release the id. Reserve again (phase 1)
+                W-->>C: all starts failed, antenna quarantined
+                Note over C: Do NOT release the id. Reserve again (phase 1)
             else 404 reason reservation_expired
-                W-->>C: expired, also before the next start could run
-                Note over C: Reserve again if needed
+                W-->>C: expired, or too little time for the next start
+                Note over C: Reserve again if necessary
             end
         end
     else 200
-        W-->>C: the same body on a network already running with it: the network
+        W-->>C: the same body on an access point that already runs with it: the access point
         Note over C: Done
     else 422
-        W-->>C: message starts with the field path (radio.channel: ..., wifi.security.password: ...)
-        Note over C: Fix that field. Never repeat the same body
+        W-->>C: the message starts with the field path (radio.channel: ..., wifi.security.password: ...)
+        Note over C: Correct that field. Never repeat the same body
     else 409 / 1008 access_point_already_active
-        W-->>C: a network with different settings runs or is starting
-        Note over C: Read it with GET /access-point/{reservation_id}, or DELETE /access-point/{reservation_id} first
+        W-->>C: an access point with other settings runs or starts
+        Note over C: Read it with GET /access-point/{id}, or DELETE /access-point/{id} first
     else 409 / 1012 stop_incomplete
-        W-->>C: the last DELETE /access-point/{reservation_id} did not complete
-        Note over C: Repeat DELETE /access-point/{reservation_id} until 200, then the create
+        W-->>C: the last DELETE /access-point/{id} did not complete
+        Note over C: Repeat DELETE /access-point/{id} until 200, then the create
     else 409 / 1009 restoration_in_progress
-        W-->>C: the watchdog is repairing this AP
-        Note over C: Do not create. Poll GET /access-point/{reservation_id} until runtime_state is null
+        W-->>C: the watchdog repairs this access point
+        Note over C: Do not create. Poll GET /access-point/{id} until runtime_state is null
     else 404
-        W-->>C: the reservation id is no longer valid, detail.reason says why
+        W-->>C: the reservation id is no longer valid, detail.reason gives the cause
         Note over C: invalidated or expired: reserve again. released or not_found: stop
-    else transport error (no answer)
-        Note over C: Send the SAME create again, or poll GET /access-point/{reservation_id}:<br/>the same body never starts a second AP
+    else lost answer (timeout, connection closed)
+        Note over C: Send the SAME create again, or poll GET /access-point/{id}:<br/>the same body never starts a second access point
     end
-    Note over C,W: DELETE /access-point/{reservation_id} or DELETE /reservations/{id} during starting cancels the start
+    Note over C,W: DELETE /access-point/{id} or DELETE /reservations/{id} during starting cancels the start
     end
 
     rect rgba(128,128,128,0.08)
-    Note over C,W: Phase 4 - while the AP is in use
-    par Owner polls its network (every 5 to 30 s)
+    Note over C,W: Phase 4 - while the access point is in use
+    par Owner polls its access point (every 5 s to 30 s)
         C->>W: GET /access-point/{id}
         alt 200, runtime_state null
-            W-->>C: active, radio, wifi, ip, internet, captive_portal, clients, reservation
+            W-->>C: active, radio, wifi, ip, internet, captive_portal, clients, reservation, restarts
         else 200, runtime_state restoring_ap
-            W-->>C: active false, sections null: the AP is being restarted
-            Note over C: Wait. Clients must reconnect. Reapply QoS profiles afterwards
+            W-->>C: active false, sections null: the watchdog restarts the access point
+            Note over C: Poll. The clients must connect again. Then apply the QoS profile again
         else 200, runtime_state restoring_dhcp or dhcp_failed
-            W-->>C: DHCP is being repaired, the whole network restarts within 5 s if needed
-            Note over C: Wait
+            W-->>C: the watchdog repairs DHCP, or restarts the access point in 5 s
+            Note over C: Poll
         else 200, runtime_state restore_failed
-            W-->>C: AP down, the watchdog retries (15 s, 30 s, 60 s, 120 s, then every 5 min)
-            Note over C: Wait, or DELETE /access-point/{reservation_id} to stop the retries, or create again
+            W-->>C: access point down, the watchdog retries (15 s, 30 s, 60 s, 120 s, then every 5 min)
+            Note over C: Poll, or DELETE /access-point/{id} to stop the retries, or create again
         else 200, runtime_state stop_failed
-            W-->>C: a previous stop did not complete
-            Note over C: Repeat DELETE /access-point/{reservation_id} (phase 5)
+            W-->>C: the last stop did not complete
+            Note over C: Repeat DELETE /access-point/{id} (phase 5)
         else 503 / 1006 + Retry-After 2
-            W-->>C: another operation holds the antenna, nothing changed
-            Note over C: Automatic retry allowed after Retry-After
+            W-->>C: a different operation holds the antenna, nothing changed
+            Note over C: Automatic retry permitted after Retry-After
         else 404
             W-->>C: expired, released or invalidated (quarantine)
-            Note over C: The AP is gone. Reserve again if needed
+            Note over C: The access point is gone. Reserve again if necessary
         end
-    and Anyone polls the service (every 10 to 30 s)
+    and Any API client polls the service (every 10 s to 30 s)
         C->>W: GET /status
-        W-->>C: service {health, free_antennas, degraded_reasons, restart_required}, recovery_state, runtime_state
-        Note over C: Show degraded with the affected antenna
+        W-->>C: service {health, free_antennas, degraded_reasons, restart_required}, checks
+        Note over C: Show degraded with the antenna of each reason
     end
-    opt Change the running network
-        C->>W: POST /access-point/{reservation_id}/internet/enable or disable, POST or DELETE .../qos/profile
+    opt Change the access point
+        C->>W: POST /access-point/{id}/internet/enable or disable, POST or DELETE /reservations/{id}/qos/profile
         alt 200
             W-->>C: applied
         else 409 / 1007
-            W-->>C: no running network on this reservation
-            Note over C: Create the network first
+            W-->>C: no access point runs on this reservation
+            Note over C: Create the access point first
+        else 409 / 1012
+            W-->>C: the last stop did not complete
+            Note over C: Repeat DELETE /access-point/{id} until 200
         else 503 / 1006 + Retry-After 2
             W-->>C: antenna busy, nothing changed
-            Note over C: Automatic retry allowed after Retry-After
+            Note over C: Automatic retry permitted after Retry-After
         else 404
-            W-->>C: reservation gone
+            W-->>C: the reservation id is no longer valid
         end
     end
     end
 
     rect rgba(128,128,128,0.08)
-    Note over C,W: Phase 5 - stop the AP and keep the reservation (optional)
+    Note over C,W: Phase 5 - stop the access point and keep the reservation (optional)
     loop Until 200, 409 / 1007 or 404
         C->>W: DELETE /access-point/{id}
         alt 200
-            W-->>C: stopped (also cancels the retries of restore_failed)
+            W-->>C: stopped (also stops the retries of restore_failed, clears start_failed)
         else 409 / 1007
-            W-->>C: already inactive
+            W-->>C: no access point runs: nothing to do
         else 503 / 1006 + Retry-After 2
             W-->>C: antenna busy, nothing changed
-            Note over C: Automatic retry allowed after Retry-After
+            Note over C: Automatic retry permitted after Retry-After
         else 503 / 1012 + Retry-After 5
-            W-->>C: stop not completed even after 15 s of server retries, runtime_state stop_failed
-            Note over C: Automatic retry allowed: repeat the DELETE after Retry-After.<br/>The watchdog leaves the half-stopped network alone
+            W-->>C: the stop did not complete after 15 s of server retries, runtime_state stop_failed
+            Note over C: Automatic retry permitted: repeat the DELETE after Retry-After.<br/>The watchdog does not touch the half-stopped access point
         else 404
-            W-->>C: reservation gone (the AP was stopped with it)
+            W-->>C: the reservation ended (the server stopped the access point with it)
         end
     end
     end
 
     rect rgba(128,128,128,0.08)
-    Note over C,W: Phase 6 - release (also stops the AP), or let the reservation expire
+    Note over C,W: Phase 6 - release (also stops the access point), or let the reservation expire
     C->>W: DELETE /reservations/{id}
     alt 200
-        W-->>C: released (always, even if the cleanup failed: then the server<br/>keeps the antenna out of the pool and repeats the cleanup by itself)
+        W-->>C: released (always, also if the cleanup failed: then the server<br/>keeps the antenna out of the pool and repeats the cleanup)
     else 404
         W-->>C: already expired, released or invalidated
         Note over C: Nothing to do
     end
-    Note over W: At expires_at Wi-Lab stops the AP and frees the antenna without any call.<br/>Creating or restarting an AP never extends the reservation
+    Note over W: At expires_at Wi-Lab stops the access point and frees the antenna without a call.<br/>A create or a restart of the access point never extends the reservation
     end
 ```
 
 ### 3.1 What to do with each answer
 
-Every answer leads to exactly one of these actions:
+Sections 3.1 to 3.4 are **the retry rules** of the API. The six rules:
+
+1. **Retry automatically only an answer that has a `Retry-After` header.** These are `503` with
+   code `1002`, `1006` or `1012`. Send the same request again after that number of seconds.
+2. **`409 / 1005` is ordinary contention.** Wait `detail.next_available_in`, or use a backoff.
+3. **Do not retry** a `401`, `403`, `422`, `500`, `503 / 1003` or a different `409`. Correct the
+   request or the state first.
+4. **The server retries the radio failures itself** during a create. The API client never repeats
+   a create because a start failed ([3.2](#32-radio-failures-such-as-a-hostapd-crash)).
+5. **A lost answer is not an answer of the server.** What to do depends on the operation
+   ([3.3](#33-what-to-do-after-a-lost-answer)).
+6. **Poll at the recommended intervals** ([3.4](#34-polling-intervals-and-timeouts)).
+
+Each answer leads to one of these six actions:
 
 | Action | Meaning |
 |---|---|
-| **DONE** | Success. Go on. |
-| **WAIT** | The server is working on it. Send nothing that changes the network; read the state again (`GET /access-point/{reservation_id}`) every few seconds. |
-| **REPEAT** | Send the **same** request again (same ID, same body) after `Retry-After`. Automatic retries are allowed only here. |
-| **FIX** | The request is wrong. Change it; never resend the same one. |
-| **RESERVE AGAIN** | The reservation ID is gone. Stop using it, **do not release it**, and reserve again (`POST /reservations`) if you still need an AP. You may get another antenna. |
-| **STOP** | A problem the client cannot solve. Show `detail.message`, check `GET /status`, and ask an operator. No automatic retry. |
+| **DONE** | Success. Continue. |
+| **WAIT** | The server works on it. Send nothing that changes the access point. Read `GET /access-point/{reservation_id}` again at the polling interval. |
+| **REPEAT** | Send the **same** request again (same ID, same body) after the given time. Automatic retries are permitted only here. |
+| **FIX** | The request or the state is wrong. Change it. Never send the same request again. |
+| **RESERVE AGAIN** | The reservation ID is no longer valid. Stop its use, **do not release it**, and reserve again (`POST /reservations`) if you still need an access point. It is possible that you get a different antenna. |
+| **STOP** | A problem that the API client cannot solve. Show `detail.message`, read `GET /status`, and tell an operator. No automatic retry. |
 
-| Call | Answer | Action | Notes |
+The server sets no limit on the number of repeats. The column **Maximum** is a recommendation
+for the API client: after it, change to **STOP**. The meaning of each code is in
+[Error codes](error-codes.md).
+
+**Answers of all operations:**
+
+| Operation | Answer | Action | Wait before the repeat | Maximum | Notes |
+|---|---|---|---|---|---|
+| All | `401` | FIX | — | — | The token is missing or wrong. |
+| All | `500` | STOP | — | — | Unexpected server error. On Internet enable or disable: the firewall rules were not applied. |
+| All with a `reservation_id` | `404`, `reason: reservation_invalidated` or `reservation_expired` | RESERVE AGAIN | — | — | The antenna was quarantined, or the reservation expired. On a release: DONE. |
+| All with a `reservation_id` | `404`, `reason: reservation_released` or `reservation_not_found` | DONE | — | — | The reservation was released (by you or by an operator), or the ID was never valid, or it ended more than one hour ago. There is nothing to release. |
+| `GET` and `DELETE /access-point/{reservation_id}`, Internet, QoS profile | `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | A different operation holds the antenna. Nothing changed. If `GET /access-point/{reservation_id}` shows `starting` or `restoring_ap`, wait for `runtime_state: null` first, then repeat. |
+| Operations with a body | `422` | FIX | — | — | The message starts with the path of the refused field, for example `radio.channel_width: ...`. |
+
+**`POST /reservations` (reserve):**
+
+| Answer | Action | Wait before the repeat | Maximum | Notes |
+|---|---|---|---|---|
+| `200` | DONE | — | — | Keep `reservation_id` and `interface`. |
+| `409 / 1005` | REPEAT | `next_available_in` seconds. If it is `null`: a backoff of 10 s to 60 s. | The time that your test can wait | All antennas are reserved (with `interface`: that antenna). An antenna whose cleanup failed counts as reserved until the next cleanup of the server. `next_available_in` is an estimate. It is `null` when no release is scheduled (unlimited reservations). |
+| `503 / 1002` + `Retry-After: 10` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). `Retry-After` is a polling interval, not a promise. |
+| `503 / 1003` | STOP | — | — | No antenna is usable and no recovery runs. Exception 1: immediately after a service start, wait a maximum of 30 s for the discovery, read `GET /status`, then reserve one time more. Exception 2: with `interface`, that antenna is quarantined: reserve without `interface`. |
+| `422` | FIX | — | — | `duration_seconds` is out of the limits, or `0` while unlimited reservations are off, or `interface` is not a managed antenna. |
+
+**`GET /antennas/{interface}/capabilities`:**
+
+| Answer | Action | Wait before the repeat | Maximum | Notes |
+|---|---|---|---|---|
+| `503` (no `Retry-After`) | REPEAT | 5 s | 3 times | The radio cannot be read now (unplugged or in a reset). Alternative: create with the defaults (20 MHz, 802.11n). |
+| `404` | FIX | — | — | No managed antenna has this interface. If the interface came from your reservation, reserve again. |
+
+**`POST /access-point/{reservation_id}` (create):**
+
+| Answer | Action | Wait before the repeat | Maximum | Notes |
+|---|---|---|---|---|
+| `202` | WAIT | — | — | Poll `GET /access-point/{reservation_id}` every 1 s to 2 s (table below). |
+| `200` | DONE | — | — | The same body on an access point that already runs with it. |
+| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | Only for the same body on an access point that runs. Nothing changed. |
+| `409 / 1008` | FIX | — | — | An access point with **different** settings runs or starts. Read it with `GET /access-point/{reservation_id}`. To replace it, send `DELETE /access-point/{reservation_id}` first. |
+| `409 / 1012` | FIX | — | — | The last stop did not complete. Repeat `DELETE /access-point/{reservation_id}` until `200`, then send the create again. |
+| `409 / 1009` | WAIT | — | — | The watchdog repairs the access point. Poll until `runtime_state` is `null`. Then create only if `active` is `false`. |
+
+**`GET /access-point/{reservation_id}` (read, poll):**
+
+| Answer | Action | Notes |
+|---|---|---|
+| `200`, `runtime_state: null`, `active: true` | DONE | The access point is up. |
+| `200`, `runtime_state: null`, `active: false` | DONE | No access point on this reservation. Send a create if you need one. |
+| `200`, `runtime_state: starting` | WAIT | Read again in 1 s to 2 s. For the maximum time, see [2.3](#23-send-it-then-poll). |
+| `200`, `runtime_state: start_failed` | STOP | The failure is not a radio failure (`error.code` `1013`, `error.stage`, `error.message`). The reservation is still valid. Do not retry automatically. A new create starts again. Release the ID if you stop. |
+| `200`, `restoring_ap`, `restoring_dhcp`, `dhcp_failed` | WAIT | The watchdog repairs the access point. Read again in 1 s to 2 s. After `restoring_ap`, the clients connect again and you must apply the QoS profile again. |
+| `200`, `restore_failed` | WAIT | The access point is down and the watchdog retries. Alternatives: `DELETE /access-point/{reservation_id}`, or a new create. |
+| `200`, `stop_failed` | FIX | Repeat the `DELETE /access-point/{reservation_id}` that answered `503 / 1012`. |
+
+**`DELETE /access-point/{reservation_id}` (stop):**
+
+| Answer | Action | Wait before the repeat | Maximum | Notes |
+|---|---|---|---|---|
+| `200` | DONE | — | — | The access point is stopped, or the start is cancelled, or `start_failed` is cleared. The reservation stays. |
+| `409 / 1007` | DONE | — | — | No access point runs. Also the usual end of a stop that first answered `503 / 1006`. |
+| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | The antenna is busy, or the rollback of a cancelled start took more than 30 s. Repeat until `200` or `409 / 1007`: the two mean "stopped". |
+| `503 / 1012` + `Retry-After: 5` | REPEAT | `Retry-After` (5 s) | 12 times (60 s) | The stop did not complete. The server repeated it every 2 s for 15 s before this answer (hostapd stuck in the kernel). Rare. Repeat until `200`. After the maximum, release the reservation: the release always answers `200` and the server continues the cleanup. |
+
+**Internet (`.../internet/enable`, `.../internet/disable`) and QoS profile:**
+
+| Operation | Answer | Action | Notes |
 |---|---|---|---|
-| any | `401` | FIX | Wrong or missing token. |
-| any call with an ID | `404` + `reason: reservation_invalidated` or `reservation_expired` | RESERVE AGAIN | The ID was invalidated (its antenna was quarantined: radio failures, also during a watchdog restart) or expired. Never release it. On a release: DONE. |
-| | `404` + `reason: reservation_released` or `reservation_not_found` | DONE | Released (by you or release-all), never existed, or ended more than an hour ago. Nothing to release. |
-| `GET`/`DELETE /access-point/{reservation_id}`, Internet, TX power, QoS | `503 / 1006` + `Retry-After: 2` | REPEAT | Another operation holds the antenna. Nothing was changed. Never on the release; on the create see its row. |
-| `POST /reservations` | `200` | DONE | Keep `reservation_id` and `interface`. |
-| | `409 / 1005` | REPEAT | All antennas reserved (with `interface`: that one). Wait `next_available_in`, or a backoff of 10–60 s when it is `null`. |
-| | `503 / 1002` + `Retry-After: 10` | REPEAT | An antenna is being recovered. |
-| | `503 / 1003` | STOP | No usable antenna. Right after a service start, wait up to 30 s for discovery and check `GET /status` first. With `interface`: that antenna is quarantined; reserve without it. |
-| | `422` | FIX | `duration_seconds` out of limits, `0` while unlimited reservations are off, or `interface: ...` not a managed antenna. |
-| `GET /antennas/{interface}/capabilities` | `503` | REPEAT | After a few seconds; the radio is being reset. Or create with the defaults. |
-| | `404` | RESERVE AGAIN | The antenna is no longer managed. |
-| `POST /access-point/{reservation_id}` (create) | `202` | WAIT | Start accepted: poll `GET /access-point/{reservation_id}` every 1–2 s (rows below). |
-| | `200` | DONE | The same body on a network already running with it: the network. |
-| | `503 / 1006` + `Retry-After: 2` | REPEAT | Only for the same body on a running network: another operation holds the antenna. Nothing was changed. |
-| | `422` | FIX | The message starts with the field path, e.g. `radio.channel_width: ...`. |
-| | `409 / 1008` | FIX | A network with **different** settings runs or is starting (the same body answers `202` or `200`). Read it with `GET /access-point/{reservation_id}`; `DELETE /access-point/{reservation_id}` first to replace it. |
-| | `409 / 1012` | REPEAT | The last `DELETE /access-point/{reservation_id}` did not complete: repeat it until `200`, then send the create again. |
-| | `409 / 1009` | WAIT | Until `runtime_state` is `null`, then create only if `active` is `false`. |
-| | `500 / 500` | STOP | An unexpected server error. |
-| | no answer (timeout, connection lost) | REPEAT | Send the **same** create again, or poll `GET /access-point/{reservation_id}`: the same body never starts a second AP. |
-| `GET /access-point/{reservation_id}` | `200`, `runtime_state: starting` | WAIT | A create is running; read again in 1–2 s. |
-| | `200`, `runtime_state: start_failed` | STOP | Non-radio failure (`error.code` `1013`, `error.stage`, `error.message`), rolled back; the reservation is still valid. A new create starts again; release the ID if you give up. |
-| | `200`, `runtime_state: null` | DONE | |
-| | `200`, `restoring_ap`, `restoring_dhcp`, `dhcp_failed` | WAIT | The watchdog is repairing the network. After `restoring_ap`, devices reconnect and QoS profiles must be reapplied. |
-| | `200`, `restore_failed` | WAIT | The AP is down and the watchdog retries. Or `DELETE /access-point/{reservation_id}` to give up, or create again. |
-| | `200`, `stop_failed` | REPEAT | Repeat the `DELETE /access-point/{reservation_id}` that answered `503 / 1012`. |
-| Internet, TX power, QoS | `409 / 1007` | FIX | No running network: create it first. |
-| | `409 / 1012` | REPEAT | The last stop did not complete: repeat `DELETE /access-point/{reservation_id}` until `200`. |
-| | `422` | FIX | Includes a TX power the driver does not support and an unknown QoS `profile_id`. |
-| QoS profile start | `409 / 1010` | FIX | A profile already runs: stop it first. |
-| QoS profile stop | `409 / 1011` | DONE | No profile runs. |
-| `DELETE /access-point/{reservation_id}` | `200` | DONE | The reservation stays. |
-| | `409 / 1007` | DONE | Already inactive. Also the normal end of a stop that answered `503 / 1006` because a start was slow to cancel (more than 30 s): repeat until `200` or `409 / 1007`; both mean stopped. |
-| | `503 / 1012` + `Retry-After: 5` | REPEAT | The stop did not complete, even after the server repeated it for 15 s (hostapd stuck in the kernel). Rare. Repeat until `200`. |
-| `DELETE /reservations/{id}` | `200` | DONE | Always, even if the cleanup failed: the server then keeps the antenna out of the pool and repeats the cleanup by itself. |
-| | `404` (any reason) | DONE | Nothing left to release: the release is idempotent. |
+| Internet, QoS profile | `200` | DONE | |
+| Internet, QoS profile | `409 / 1007` | FIX | No access point runs. Create it first. |
+| Internet, QoS profile | `409 / 1012` | FIX | The last stop did not complete. Repeat `DELETE /access-point/{reservation_id}` until `200`. |
+| Start a QoS profile | `409 / 1010` | FIX | A profile already runs. Stop it first. |
+| Stop a QoS profile | `409 / 1011` | DONE | No profile runs. |
+| Start a QoS profile | `422` | FIX | Also an unknown `profile_id`. |
+
+**`DELETE /reservations/{reservation_id}` (release):**
+
+| Answer | Action | Notes |
+|---|---|---|
+| `200` | DONE | Always, also if the cleanup failed: then the server keeps the antenna out of the pool and repeats the cleanup. |
+| `404` (each reason) | DONE | There is nothing to release. |
 
 ### 3.2 Radio failures (such as a hostapd crash)
 
-The client never needs to know **why** the radio failed (hostapd crash,
-driver firmware timeout, unplugged adapter): the answer code is enough. What
-happens, from the most to the least common case:
+The API client does not need to know **why** the radio failed (hostapd crash, driver firmware
+timeout, unplugged adapter). The answer is sufficient. There are two cases. The first is much
+more frequent.
 
-1. **The server absorbs it: WAIT.** Wi-Lab starts the AP again by itself
-   during the create: up to 3 times 1 s apart, then after 5 s and after
-   10 s. The polling just shows `starting` a little longer, then the network.
-   The same holds for a watchdog restart of a running AP: `GET /access-point/{reservation_id}`
-   shows `restoring_ap`, then `runtime_state: null`, and `restarts.ap` grows.
-   Nearly every hostapd crash ends here.
-2. **The reservation is invalidated: RESERVE AGAIN.** It happens when every
-   start of the create failed, or a watchdog restart of a running AP fails on
-   every internal start, or the AP fails for the fourth time in an hour. The
-   next call with the ID answers `404` with `detail.reason:
-   reservation_invalidated`. The antenna is quarantined (`recovery_state` in
-   `GET /status`). Do not release the ID; a new reservation gets another
-   antenna.
+1. **The server absorbs the failure: WAIT.** During a create, Wi-Lab starts the access point
+   again by itself: a maximum of 3 starts 1 s apart, then one after 5 s, then one after 10 s. The
+   polling shows `starting` for a longer time, then the access point. The watchdog does the same
+   for an access point that runs: `GET /access-point/{reservation_id}` shows `restoring_ap`, then
+   `runtime_state: null`, and `restarts.ap` increases.
+2. **The server invalidates the reservation: RESERVE AGAIN.** This occurs when all the starts of
+   the create failed, or when a restart by the watchdog fails because of the radio, or when the
+   repair budget of the antenna is used. The next call with the ID answers `404` with
+   `detail.reason: reservation_invalidated`. The antenna is quarantined (`recovery_state` in
+   `GET /antennas`). Do not release the ID. A new reservation gets a different antenna.
 
-A client that maps the answers with the table in 3.1 handles both cases
-without special code for crashes.
+An API client that obeys the tables in 3.1 handles the two cases without special code for
+crashes.
+
+### 3.3 What to do after a lost answer
+
+A lost answer is a transport timeout or a closed connection: the API client does not know if the
+server did the operation. The server has no idempotency key.
+
+| Operation | After a lost answer | How to know the result |
+|---|---|---|
+| All `GET` operations | Repeat immediately. A `GET` changes nothing. | — |
+| `POST /reservations` | **Do not repeat blindly.** It is possible that the server reserved an antenna whose ID you do not know. Read `GET /antennas` first. | If `free_antennas` did not decrease (or, with `interface`, the `reservation` of that antenna is `null`), the request did not arrive: send it again. If not, an antenna is possibly reserved without a known ID: it becomes free when that reservation expires. Then reserve again. |
+| `POST /access-point/{reservation_id}` | Send the same body again, or poll `GET /access-point/{reservation_id}`. | `202`: the start runs. `200`: the access point runs. The same body never starts a second access point. If the poll shows `active: false` and `runtime_state: null`, the request did not arrive: send it again. |
+| `DELETE /access-point/{reservation_id}` | Repeat. | `200` or `409 / 1007`: stopped. `409 / 1007` means that the first request stopped the access point. |
+| `DELETE /reservations/{reservation_id}` | Repeat. | `200` or `404`: released. `404` with `reservation_released` means that the first request released it. |
+| `POST .../internet/enable`, `.../internet/disable` | Repeat. The operation is idempotent. | `internet.enabled` of `GET /access-point/{reservation_id}`. |
+| Start a QoS profile | Repeat. | `409 / 1010` means that a profile runs: read `GET /reservations/{reservation_id}/qos/profile`. |
+| Stop a QoS profile | Repeat. | `409 / 1011` means that no profile runs: done. |
+
+- Repeat a maximum of 3 times, with 2 s between the repeats. Then stop and examine the connection
+  to the server.
+- An antenna that a lost reserve holds with an **unlimited** reservation stays reserved until an
+  operator releases it. Thus prefer a limited `duration_seconds`.
+
+### 3.4 Polling intervals and timeouts
+
+**Polling intervals:**
+
+| What | Interval | Until |
+|---|---|---|
+| `GET /access-point/{reservation_id}` during a start (`starting`) | 1 s to 2 s | A result ([2.4](#24-handle-the-answer-and-the-outcome)). Usual: 0.5 s to 6 s. Worst case: about 80 s, or about 7 minutes on a DFS channel. |
+| `GET /access-point/{reservation_id}` during a repair (`restoring_ap`, `restoring_dhcp`, `dhcp_failed`, `restore_failed`) | 1 s to 2 s | `runtime_state` is `null`, or the answer is `404`. |
+| `GET /access-point/{reservation_id}` while the access point is in use | 5 s to 30 s | The end of the test. Or read `restarts` before and after the test only. |
+| `GET /status` | 10 s to 30 s | Always. The server refreshes its checks every 10 s (`check_interval_seconds`). |
+
+`GET /status` runs no host command and answers immediately. Do not poll faster than 1 s.
+
+**Waits that the server gives:**
+
+| Answer | Wait |
+|---|---|
+| `503 / 1006` | `Retry-After: 2` |
+| `503 / 1012` (stop) | `Retry-After: 5` |
+| `503 / 1002` (reserve) | `Retry-After: 10` |
+| `409 / 1005` (reserve) | `detail.next_available_in` seconds, or a backoff of 10 s to 60 s when it is `null` |
+
+Always read the `Retry-After` header: do not write these numbers in the code of the API client.
+
+**HTTP timeout of the API client.** Use 30 s for each request, and 60 s for the stop and the
+release.
+
+| Operation | The longest time before the server answers |
+|---|---|
+| `GET /status`, `GET /antennas...`, `GET /reservations/{reservation_id}`, `POST /reservations` | Immediate: these calls do not wait for an antenna. |
+| `POST /access-point/{reservation_id}` | Immediate (`202`). In its `200` case: a wait of 5 s for the antenna. |
+| `GET /access-point/{reservation_id}`, Internet, QoS profile | A wait of 5 s for the antenna (then `503 / 1006`), plus the operation. |
+| `DELETE /access-point/{reservation_id}` | 30 s when it cancels a start (then `503 / 1006`). 15 s or more when the server repeats a stop that did not complete (then `503 / 1012`). |
+| `DELETE /reservations/{reservation_id}` | Usually less than 2 s. 30 s or more when it cancels a start or when the cleanup is slow. |
 
 ## 4. Reference client logic
 
 ```python
+def send(call):
+    """Send a request. Repeat it only for an answer that has a Retry-After header."""
+    for _ in range(30):
+        r = call()
+        if r.status_code == 503 and "Retry-After" in r.headers:
+            sleep(int(r.headers["Retry-After"]))
+            continue
+        return r
+    raise GiveUp(r.status_code, r.json())
+
+
 def create_ap(api, reservation_id, body):
     url = f"/access-point/{reservation_id}"
     try:
-        r = api.post(url, json=body, timeout=30)
+        r = send(lambda: api.post(url, json=body, timeout=30))
     except TransportError:
-        r = None  # Safe: polling (or the same create again) never starts a second AP.
-    if r is not None and r.status_code not in (200, 202):
-        raise CreateFailed(r.status_code, r.json())  # 422, 409: fix; no automatic retry.
-    network = r.json() if r is not None else {"runtime_state": "starting"}
-    while network.get("runtime_state") == "starting":
+        # Lost answer. The same body never starts a second access point.
+        r = send(lambda: api.post(url, json=body, timeout=30))
+    if r.status_code not in (200, 202):
+        raise CreateFailed(r.status_code, r.json())  # 422, 409, 404: no automatic retry.
+    access_point = r.json()
+    while access_point["runtime_state"] == "starting":
         sleep(1.5)
-        r = api.get(url, timeout=30)
+        r = send(lambda: api.get(url, timeout=30))
         if r.status_code == 404:
             reason = r.json()["detail"]["reason"]
             if reason in ("reservation_invalidated", "reservation_expired"):
                 raise ReserveAgain(reason)  # Do not release this ID.
             raise ReservationGone(reason)
-        network = r.json()
-    if network["runtime_state"] == "start_failed":
-        raise CreateFailed(network["error"])  # Reservation still valid; no automatic retry.
-    return network  # active, runtime_state null
+        access_point = r.json()
+    if access_point["runtime_state"] == "start_failed":
+        raise CreateFailed(access_point["error"])  # Reservation still valid; no automatic retry.
+    return access_point  # active true, runtime_state null
 ```
-
-The same loop also serves a client that lost the `POST` answer: polling shows
-`starting` or the outcome; if it shows a network that is not running and no
-`starting`, the `POST` did not arrive and can be sent again.
 
 ## 5. What happens on the server
 
-The client sees only the outcome; the following is useful to interpret it.
-Details and diagrams are in [Architecture](architecture.md).
+The API client sees only the result. This section helps you to understand it. The details and
+the diagrams are in [Architecture](architecture.md).
 
-- **Classified radio failures** include a `hostapd` crash (segfault), a beacon
-  rejected during interface setup, a timeout while preparing the radio, and an
-  AP that does not reach the `ENABLED` state in time. They are radio failures in
-  every create. The server retries them during the start (up to 5 starts);
-  if all fail, the reservation is invalidated (polling: `404`,
-  `reservation_invalidated`).
-- **Unclassified failures** (for example `hostapd` exiting with code 1, a
-  gateway, DHCP or captive portal startup error) are rolled back and shown as
-  `runtime_state: start_failed` with `error` (`code` 1013, `stage`). They do not
-  count as radio failures and do not invalidate the reservation.
-- **Unsafe cleanup**: if Wi-Lab cannot roll back a failed start, it invalidates
-  the reservation and quarantines the antenna immediately (polling: `404`,
-  `reservation_invalidated`), without further starts.
-- **Quarantine and USB recovery**: a quarantined USB antenna may be reset
-  automatically in the background. Until it is verified, it is reported as
-  `recovering` and cannot be reserved; other antennas stay available. See
+- **Radio failures.** These are a hostapd crash (segfault), a beacon that is rejected during the
+  interface setup, a timeout during the preparation of the radio, an antenna that disappears, and
+  an access point that does not get to the `ENABLED` state in time. The server retries them
+  during the start (a maximum of 5 starts). If all starts fail, the server quarantines the
+  antenna and invalidates the reservation (polling: `404`, `reservation_invalidated`).
+- **Other failures.** Examples are hostapd that exits with code 1, and an error of the gateway,
+  of DHCP or of the captive portal. The server rolls back the start and shows
+  `runtime_state: start_failed` with `error` (`code` 1013, `stage`). They are not radio failures
+  and do not invalidate the reservation.
+- **Rollback that fails.** If Wi-Lab cannot roll back a failed start, it quarantines the antenna
+  and invalidates the reservation immediately (polling: `404`, `reservation_invalidated`). There
+  are no more starts.
+- **Too little time.** If the reservation expires before the next start can complete, the server
+  ends the reservation (polling: `404`, `reservation_expired`).
+- **Quarantine and USB recovery.** Wi-Lab can reset a quarantined USB antenna automatically in
+  the background. Until Wi-Lab examines it with success, the antenna is `recovering` and cannot
+  be reserved. The other antennas stay available. See
   [Architecture](architecture.md#8-quarantine-and-automatic-usb-recovery) and the
   [manual recovery procedure](architecture.md#82-manual-recovery).
+
+## 6. Swagger UI and the OpenAPI schema
+
+The API reference is generated from the code. It has the schema, the answers and the examples of
+each operation, and the same error tables and retry rules as this guide.
+
+| Address | Content |
+|---|---|
+| `http://<host>:8080/docs` | Swagger UI. It can send requests. |
+| `http://<host>:8080/redoc` | ReDoc. The same contract, read only. |
+| `http://<host>:8080/openapi.json` | The OpenAPI schema, for client generators. |
+
+`8080` is `api_port` of the example configuration.
+
+To send requests from Swagger UI:
+
+1. Open `http://<host>:8080/docs`.
+2. Click **Authorize** (top right).
+3. Enter the `auth_token` of `config.yaml`.
+4. Open an operation, click **Try it out**, then **Execute**.
+
+- **The token is masked.** After **Execute**, the cURL box of Swagger UI shows `********` in
+  place of the values of `Authorization` and `X-Confirm-Password`. The request that Swagger UI
+  sends has the correct values. If you copy the cURL command, put the token back.
+- **Operation IDs are stable names.** Each operation has an explicit `operationId`, for example
+  `create_reservation`, `create_access_point`, `get_access_point`, `stop_access_point` and
+  `release_reservation`. A client generator such as openapi-generator uses them as method names.
+- **One error type.** The schema has the components `ErrorResponse` and `ErrorDetail` for all
+  errors. Thus a generated client gets one error type.
+- **Examples.** Each operation has examples of its answers under **Responses → Examples**. The
+  create also has examples of its body (WPA2, Wi-Fi 5 at 80 MHz, Wi-Fi 6 only, legacy WPA,
+  captive portal).

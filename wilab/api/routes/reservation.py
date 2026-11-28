@@ -16,6 +16,7 @@ from ...api.dependencies import (
 from ...api.errors import ApiErrorCode, domain_error
 from ...config import AppConfig
 from ...devices import DeviceRegistry
+from ...models import Message, ReleaseAllResponse
 from ...reservation import (
     DeviceRecoveryUnavailable,
     NoDeviceAvailableError,
@@ -68,9 +69,9 @@ class ReservationCreateRequest(BaseModel):
 
 
 class ReservationResponse(BaseModel):
-    reservation_id: str
-    display_name: str
-    interface: str
+    reservation_id: str = Field(description="Secret ID of the reservation: the path parameter of every other call")
+    display_name: str = Field(description="Name of the antenna from the configuration, else its interface")
+    interface: str = Field(description="Linux interface name of the reserved antenna")
     expires_at: str | None = Field(
         None, description="Expiration timestamp in UTC (RFC 3339 with a Z suffix), null if unlimited",
         json_schema_extra={"format": "date-time", "examples": ["2026-11-19T23:00:00Z"]},
@@ -88,11 +89,16 @@ def _display_name_for(device_id: str, devices: DeviceRegistry) -> str:
 
 @router.post(
     "",
-    summary="Reserve an available Wi-Fi adapter",
+    summary="Reserve an antenna",
+    operation_id="create_reservation",
     response_model=ReservationResponse,
     responses={
-        200: {"description": "Device reserved successfully"},
+        200: {"description": "Antenna reserved. Keep `reservation_id`: no call returns it again."},
         401: {"description": "Unauthorized"},
+        422: {"description": (
+            "Invalid body: `duration_seconds` outside `reservation_policy` of `GET /antennas`, a wrong "
+            "JSON type, an unknown field, or an `interface` that is not a managed antenna."
+        )},
         409: {
             "description": (
                 "No adapter available, or the requested `interface` is reserved. An adapter "
@@ -129,19 +135,23 @@ def create_reservation(
     mgr: ReservationManager = Depends(get_reservation_manager),
     _auth: bool = Depends(require_token),
 ):
-    """Reserve the first available device for the given duration.
+    """Reserve the first free antenna, or the antenna given in `interface`, for `duration_seconds`.
 
-    An adapter in recovery or quarantine is excluded. If an alternative is
-    available it can still be reserved. Otherwise **503 / 1002** tells callers
-    to retry this reservation request after `Retry-After`, not to reuse an old
-    reservation ID. **503 / 1003** (every adapter quarantined, or no AP-capable
-    adapter detected yet) has no automatic retry recommendation.
+    The limits of `duration_seconds` are `reservation_policy` of `GET /antennas`.
+    A quarantined antenna is never given.
 
-    **Optional `interface`:** reserve that antenna only, never another one.
-    Taken by another reservation: **409 / 1005**, with `next_available_at` and
-    `next_available_in` of that reservation (`null` if unlimited). Being recovered:
-    **503 / 1002**; quarantined: **503 / 1003**. Not a managed antenna (see
-    `antennas[]` of `GET /antennas`): **422** `interface: ...`.
+    | Answer | Meaning | Client action |
+    |---|---|---|
+    | `200` | The antenna is reserved. | Keep `reservation_id`. |
+    | `409 / 1005` | All antennas are reserved, or the antenna in `interface` is. `detail.next_available_in` is an estimate (`null` if no release is scheduled). | Repeat after `next_available_in`, or after a backoff. |
+    | `503 / 1002` | No antenna is free and one is in recovery (USB reset). | Repeat this request after `Retry-After` (10 s). |
+    | `503 / 1003` | No antenna is usable and none is in recovery. With `interface`: that antenna is quarantined. | Do not retry automatically. Read `GET /status`. |
+    | `422` | The body is invalid, or `interface` is not in `antennas[]` of `GET /antennas`. | Correct the request. |
+
+    **Lost answer:** this request has no idempotency key. If the answer is lost
+    (timeout), the server can have reserved an antenna whose ID you do not know.
+    Do not repeat the request blindly: read `free_antennas` of `GET /antennas`
+    first. An antenna reserved this way becomes free when its reservation expires.
     """
     # Validate duration against config bounds
     duration = req.duration_seconds
@@ -199,9 +209,14 @@ def _build_response(r, devices: DeviceRegistry) -> ReservationResponse:
 
 @maintenance_router.delete(
     "/all",
-    summary="Release ALL reservations (maintenance only)",
+    summary="Release all reservations (maintenance only)",
+    operation_id="release_all_reservations",
+    response_model=ReleaseAllResponse,
     responses={
-        200: {"description": "All reservations released"},
+        200: {
+            "description": "All reservations released",
+            "content": {"application/json": {"example": {"detail": "2 reservation(s) released", "released": 2}}},
+        },
     },
 )
 def delete_all_reservations(
@@ -224,20 +239,26 @@ def delete_all_reservations(
 
 @router.get(
     "/{reservation_id}",
+    summary="Read a reservation",
+    operation_id="get_reservation",
     response_model=ReservationResponse,
     responses={
-        200: {"description": "Reservation details"},
+        200: {"description": "The reservation and the time that remains"},
         401: {"description": "Unauthorized"},
         404: {"description": "Reservation not found or expired"},
     },
 )
 def get_reservation(
     devices: DevicesDep,
-    reservation_id: str = Path(...),
+    reservation_id: str = Path(..., description="Reservation ID from `POST /reservations`"),
     mgr: ReservationManager = Depends(get_reservation_manager),
     _auth: bool = Depends(require_token),
 ):
-    """Get current reservation status by token."""
+    """Read the antenna and the remaining time of a reservation.
+
+    This call never waits for the antenna and never answers `503 / 1006`.
+    The state of the access point is in `GET /access-point/{reservation_id}`.
+    """
     r = mgr.get(reservation_id)
     if r is None:
         raise reservation_gone(mgr, reservation_id)
@@ -247,25 +268,35 @@ def get_reservation(
 
 @router.delete(
     "/{reservation_id}",
+    summary="Release a reservation",
+    operation_id="release_reservation",
+    response_model=Message,
     responses={
-        200: {"description": "Reservation released"},
+        200: {
+            "description": "Reservation released. The ID is no longer valid.",
+            "content": {"application/json": {"example": {"detail": "Reservation released"}}},
+        },
         401: {"description": "Unauthorized"},
         404: {"description": "Reservation not found or already expired"},
     },
 )
 def delete_reservation(
-    reservation_id: str = Path(...),
+    reservation_id: str = Path(..., description="Reservation ID from `POST /reservations`"),
     mgr: ReservationManager = Depends(get_reservation_manager),
     _auth: bool = Depends(require_token),
 ):
-    """Release a reservation, stop any network and clean up before freeing the device.
+    """Release a reservation. The server stops the access point, or cancels a start in progress.
 
-    An explicit network stop is not required. **The release never fails:**
-    `200` means the ID is gone. If the cleanup fails (for example hostapd stuck
-    in the kernel), the device stays held, so nobody can reserve it, and the
-    server repeats the cleanup in the background (5 s, 15 s, 60 s, then every
-    5 min); `GET /status` lists it in `service.degraded_reasons` as `cleanup_failed`.
-    For `404`, stop using the ID.
+    It is not necessary to stop the access point first. **The release never
+    fails and never answers `503`:** `200` means that the ID is no longer valid.
+    If the cleanup fails (for example hostapd stuck in the kernel), the server
+    keeps the antenna out of the pool and repeats the cleanup in the background
+    (after 5 s, 15 s, 60 s, then every 5 min). `GET /status` then lists
+    `cleanup_failed` in `service.degraded_reasons`.
+
+    A `404` means that the ID was already not valid: there is nothing to release.
+    If the answer is lost, repeat the request: a second release answers `404`
+    with `reason: reservation_released`.
     """
     removed = mgr.delete(reservation_id)
     if not removed:
