@@ -196,6 +196,23 @@ watchdog:
   #     ap_restores: {limit: 5}
 
 # ==================================================================================================
+# ANTENNA SELECTION
+# ==================================================================================================
+# How the server chooses an antenna when POST /api/v2/reservations has no `interface`.
+# A reservation with `interface` always gets that antenna. Reserved and quarantined antennas
+# are never chosen. Required. Values:
+#
+#   sequential:  the first free antenna in the antenna order:
+#                1. the antennas of the `antennas` section below, in the order of that section;
+#                2. then the antennas that the section does not list, sorted by interface name.
+#   round_robin: the free antenna that was not reserved for the longest time. An antenna never
+#                reserved comes first, in the antenna order of `sequential`. With one user, the
+#                antennas are used in turn, not always the same one. A restart of the service
+#                starts the turn again from the antenna order.
+#   random:      a free antenna chosen at random.
+antenna_selection: round_robin
+
+# ==================================================================================================
 # WiFi DEVICES (auto-discovered)
 # ==================================================================================================
 

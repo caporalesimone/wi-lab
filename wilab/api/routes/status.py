@@ -310,7 +310,7 @@ def assess(manager: NetworkManager, reservation_mgr: ReservationManager) -> dict
     if checks["loops"]["stale"]:
         reasons.append(_reason("loop_stalled", loops=", ".join(checks["loops"]["stale"])))
 
-    # Free: what a reserve would get now (ReservationManager._first_available).
+    # Free: what a reserve would get now (ReservationManager._choose_free).
     free = sum(1 for d in manager.devices.ids() if d not in reservations and d not in recovery)
     service = {
         "health": "degraded" if reasons else "good", "free_antennas": free, "degraded_reasons": reasons,

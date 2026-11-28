@@ -26,6 +26,7 @@ REQUIRED_SETTINGS = {
     "log_level": "INFO", "api_port": 8080, "captive_portal_port": 8081, "max_timeout": 86400, "min_timeout": 60,
     "allow_unlimited_reservation": False, "upstream_interface": "auto", "country_code": "IT",
     "protected_commands_password": None, "internet_enabled_by_default": True, "cors_origins": None,
+    "antenna_selection": "round_robin",
     "watchdog": {"ap_restores": {"limit": 3, "window_minutes": 60},
                  "dhcp_restarts": {"limit": 3, "window_minutes": 60}},
 }

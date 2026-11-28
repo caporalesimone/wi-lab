@@ -132,7 +132,7 @@ The sequence of calls for an API client is in
 ## Make Targets
 
 `make help` shows the full list. The [Makefile](../Makefile) is the only entry point for the
-checks. The CI (`.github/workflows/ci.yml`) is disabled until 5.0.0: it needs a refactoring.
+checks. The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci.md](../TODOs/infrastructure/ci.md)).
 
 | Target | Function |
 |---|---|
@@ -388,7 +388,7 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 
 ### Before a Commit
 
-Do these checks. All must be clean. No CI does them for you: CI (`.github/workflows/ci.yml`) is disabled until 5.0.0: it needs a refactoring.
+Do these checks. All must be clean. No CI does them for you: the repository has no CI until 5.0.0, it needs a refactoring.
 
 1. `make test-local-quick` (`make test-local` adds the coverage report).
 2. `make lint` (`make lint-fix` corrects the style problems that it can).

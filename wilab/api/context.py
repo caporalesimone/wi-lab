@@ -67,6 +67,8 @@ class AppContext:
             cleanup_due=manager.cleanup_due,
             cleanup_wait=manager.cleanup_wait, before_release=manager.cancel_start,
             on_expiry=manager.forget_finished_start,
+            selection=config.antenna_selection,
+            configured=[a.interface for a in config.antennas if not a.disable],
         )
         manager.expire_reservations = reservations.expire
         devices.on_retire(manager.forget_device)

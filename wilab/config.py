@@ -90,6 +90,10 @@ class WatchdogConfig(BaseModel):
         )
 
 
+# How a reservation without `interface` chooses among the free antennas (antenna_selection).
+AntennaSelection = Literal["sequential", "round_robin", "random"]
+
+
 class AppConfig(BaseModel):
     # Every rule lives here, so `--validate-config` and the service startup give
     # the same verdict (BUG-3). Messages never repeat the configured values.
@@ -124,6 +128,8 @@ class AppConfig(BaseModel):
     # Required: repair budgets of the watchdog (ap_restores, dhcp_restarts); per
     # kernel driver in the optional `drivers`.
     watchdog: WatchdogConfig
+    # Required: how POST /reservations without `interface` chooses an antenna.
+    antenna_selection: AntennaSelection
     cors_origins: list[str] | None = Field(
         ...,
         description="CORS allowed origins. If None or empty, CORS is disabled (secure for production). "

@@ -53,7 +53,7 @@ class ReservationCreateRequest(BaseModel):
     )
     interface: str | None = Field(
         None, description="Optional: reserve this antenna (an `interface` from `antennas[]` of `GET /antennas`). "
-        "Omitted or null: the first free antenna. Taken: `409 / 1005` with its expiry; "
+        "Omitted or null: a free antenna, chosen by the server setting `antenna_selection`. Taken: `409 / 1005` with its expiry; "
         "quarantined: `503 / 1002` or `1003`; not a managed antenna: `422`.",
         json_schema_extra={"example": "wlx7419f8176286"},
     )
@@ -135,7 +135,9 @@ def create_reservation(
     mgr: ReservationManager = Depends(get_reservation_manager),
     _auth: bool = Depends(require_token),
 ):
-    """Reserve the first free antenna, or the antenna given in `interface`, for `duration_seconds`.
+    """Reserve a free antenna, or the antenna given in `interface`, for `duration_seconds`.
+
+    Without `interface`, the server setting `antenna_selection` chooses the antenna.
 
     The limits of `duration_seconds` are `reservation_policy` of `GET /antennas`.
     A quarantined antenna is never given.

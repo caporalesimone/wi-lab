@@ -183,7 +183,7 @@ def test_the_api_can_use_80_with_the_portal_elsewhere():
 @pytest.mark.parametrize("key", [
     "api_port", "captive_portal_port", "max_timeout", "min_timeout", "allow_unlimited_reservation",
     "upstream_interface", "country_code", "protected_commands_password", "internet_enabled_by_default",
-    "cors_origins",
+    "cors_origins", "antenna_selection",
 ])
 def test_every_setting_is_required(key):
     """Whoever writes config.yaml chooses every value: no silent default."""

@@ -21,12 +21,12 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 | Item | Count |
 |---|---:|
 | ⚠️ Breaking changes | 17 |
-| ✨ New features | 24 |
+| ✨ New features | 25 |
 | 🐛 Bug fixes | 39 |
 | 🔧 Maintenance changes | 28 |
 | 🔄 CI/CD changes | 1 |
 | ✅ Test changes | 8 |
-| 📦 Commits since 3.0.0 | 271 |
+| 📦 Commits since 3.0.0 | 272 |
 
 Counts are the entries of the sections below and `git rev-list --count 3.0.0..HEAD`, as of 2026-11-28.
 
@@ -50,7 +50,7 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 
 **Configuration and host**
 
-- Every `config.yaml` setting is required, except `hostapd_debug_dir` and `antennas`. New settings include `log_level`, `dns_server`, `watchdog`, `captive_portal_port` and `protected_commands_password`. A missing key stops the service and names it: start from `config.example.yaml`.
+- Every `config.yaml` setting is required, except `hostapd_debug_dir` and `antennas`. New settings include `log_level`, `dns_server`, `watchdog`, `antenna_selection`, `captive_portal_port` and `protected_commands_password`. A missing key stops the service and names it: start from `config.example.yaml`.
 - The `networks` section is renamed `antennas`, and each entry must set `show_dfs_channels`. Wi-Lab manages every Wi-Fi radio that can be an access point: set `disable: true` for a radio that the host needs.
 - Ubuntu Server 25.04 or newer is required. The host network must be on systemd-networkd: NetworkManager is not supported, and the installer offers to disable it (Fable NM-1).
 - The systemd unit changed (`Type=notify`, `WatchdogSec=90s`, `KillMode=mixed`, `TimeoutStopSec=60s`, `RuntimeDirectory=wilab`, `RestartPreventExitStatus=78`): run the installer again.
@@ -65,6 +65,7 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 - DFS channels are offered for each antenna with `antennas[].show_dfs_channels`.
 - Antennas API: `GET /antennas` lists the antennas with their state, `GET /antennas/{interface}` gives one antenna with its `health`, and `.../capabilities` gives its encryptions, bands, channels and widths.
 - `POST /reservations` takes an optional `interface` to reserve one given antenna.
+- `antenna_selection` in `config.yaml` sets how a reservation without `interface` chooses the antenna: `sequential` (the first free antenna in a fixed order), `round_robin` (the antennas in turn; the example default) or `random`.
 - The same create body can be repeated safely: no second access point starts.
 - The server retries a radio failure during the create: 3 starts, then again after pauses, without a time budget. If every start fails, the antenna is quarantined (Fable REV-5).
 - Watchdog: it repairs a running access point (hostapd, dnsmasq, gateway, firewall rules, captive portal) with the same reservation and expiry (Fable WD-1, WD-2, WD-3, WD-7).
@@ -173,7 +174,7 @@ Only defects that 3.0.0 had. Defects made and corrected during the development o
 
 ### 🔄 CI/CD
 
-- The CI (`.github/workflows/ci.yml`) is disabled and marked "REFACTORING NEEDED": 5.0.0 defines it again. Until then, run `make test-local-quick`, `make lint` and `make type-check` before each commit.
+- The CI is removed: 5.0.0 defines it again. The old workflow is an example in `TODOs/infrastructure/ci.md`. Until then, run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 ### ✅ Tests
 

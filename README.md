@@ -79,7 +79,7 @@ To share the current API documentation offline, run
 `python scripts/export_api_docs.py --out api-docs`. The resulting ZIP contains
 OpenAPI JSON, Swagger UI and ReDoc. Pinned renderer assets are downloaded when
 building the bundle; the pages themselves do not require a running service.
-The CI (`.github/workflows/ci.yml`) is disabled until 5.0.0: it needs a refactoring.
+The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci.md](TODOs/infrastructure/ci.md)).
 Run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 Every setting is required: the service does not start if one is missing, so each value is a
@@ -105,6 +105,7 @@ cors_origins: null                      # or a list of trusted frontend origins
 max_timeout: 86400                      # 24 h
 min_timeout: 60                         # 1 min (hard floor: 10 s)
 allow_unlimited_reservation: false      # allow duration_seconds=0
+antenna_selection: round_robin          # sequential | round_robin | random (no `interface` given)
 
 # Networking
 dhcp_base_network: "192.168.120.0/24"   # Starting subnet for AP allocation

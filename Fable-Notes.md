@@ -224,7 +224,7 @@ Qui va tutto ciò che cambia quello che un client vede, e ciò che nella serie 4
 
 | Id | Cosa fare | Perché non nella serie 4 |
 |---|---|---|
-| CI | **Attività propedeutica, da ridefinire.** `ci.yml` è commentato e marcato "REFACTORING NEEDED" dal 2026-11-28 (usava Python 3.12, il server usa 3.14). Da rifare: la CI e i rilasci (`.github/workflows/`) prima del resto della serie 5. Le proposte raccolte finora sono il blocco B e C2 di [ARCH-11](#arch-11) (riepilogo della run, pulizia delle run delle PR, documentazione API nei rilasci con `swagger.html` autonomo, spec e immagine del frontend); vanno riviste, non prese come sono. | Nella serie 4 la CI resta com'è. |
+| CI | **Attività propedeutica, da ridefinire.** `ci.yml` è stato tolto il 2026-11-28 (commentato, GitHub avviava comunque una run; usava Python 3.12, il server usa 3.14): il vecchio workflow è l'esempio in [TODOs/infrastructure/ci.md](TODOs/infrastructure/ci.md). Da rifare: la CI e i rilasci (`.github/workflows/`) prima del resto della serie 5. Le proposte raccolte finora sono il blocco B e C2 di [ARCH-11](#arch-11) (riepilogo della run, pulizia delle run delle PR, documentazione API nei rilasci con `swagger.html` autonomo, spec e immagine del frontend); vanno riviste, non prese come sono. | Nella serie 4 la CI resta com'è. |
 | UI | **Refactor dell'interfaccia web.** Ancora da pensare; le idee raccolte sono in [TODOs/frontend/](TODOs/frontend/). | Lavoro grande, da progettare. |
 | [FS-22](#fs-22) | `POST /reservations` risponde `201` invece di `200`. | Cambia un codice di stato. |
 | [FS-19](#fs-19) | Un timeout di un comando sulla radio è un guasto radio (retry del server, quarantena), non `start_failed`. | Cambia l'esito che il client legge per lo stesso guasto. |
@@ -308,7 +308,7 @@ scritto.
 
 **B. CI e rilasci** (`.github/workflows/`): nella 5.0.0, attività propedeutica da ridefinire
 
-Oggi `ci.yml` ha due job, su ogni pull request e su `main`:
+Il vecchio `ci.yml` (tolto il 2026-11-28, ora esempio in `TODOs/infrastructure/ci.md`) aveva due job, su ogni pull request e su `main`:
 
 - **backend** (Python 3.12, `requirements-dev.txt`, che include `requirements.lock`): validazione di
   `config.example.yaml`, `make lint`, `make type-check`, `make test-local` (con il report di copertura

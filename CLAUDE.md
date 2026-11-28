@@ -60,7 +60,7 @@ The rules that matter most:
 ## Checks
 
 - After each change: `make test-local-quick`, `make lint`, `make type-check`. All must be clean.
-  The CI is disabled until 5.0.0 (refactoring needed): nothing does these checks for you.
+  There is no CI until 5.0.0 (`TODOs/infrastructure/ci.md`): nothing does these checks for you.
 - Add tests for each change.
 - **E2E tests** (`tests/e2e-tests`, `tests/long-run`): ask the user first, each time. Run them
   only when the system is idle. They reserve antennas and can disconnect USB devices.

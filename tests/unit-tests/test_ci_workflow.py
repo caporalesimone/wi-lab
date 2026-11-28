@@ -1,21 +1,20 @@
-"""The CI is disabled until 5.0.0 (release plan): nothing in the workflow can run."""
+"""The repository has no CI until 5.0.0 (release plan): no workflow can start a run."""
 
 from pathlib import Path
 
 import yaml
 
-WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml"
+ROOT = Path(__file__).resolve().parents[2]
+TODO = ROOT / "TODOs" / "infrastructure" / "ci.md"
 
 
-def test_ci_is_disabled_and_marked_for_refactoring():
-    text = WORKFLOW.read_text()
-    assert "CI DISABLED - REFACTORING NEEDED" in text
-    # Only comments: no trigger, no job.
-    assert yaml.safe_load(text) is None
-    assert all(not line or line.startswith("#") for line in text.splitlines())
+def test_there_is_no_workflow():
+    assert not (ROOT / ".github" / "workflows").exists()
 
 
-def test_the_old_workflow_is_kept_as_the_starting_point():
-    text = WORKFLOW.read_text()
-    old = "\n".join(line[2:] if line.startswith("# ") else "" for line in text.splitlines())
-    assert "make test-local" in old and "scripts/export_api_docs.py" in old and "npm run build:prod" in old
+def test_the_old_workflow_is_kept_in_the_todo_as_an_example():
+    text = TODO.read_text()
+    example = text.split("```yaml\n", 1)[1].split("```", 1)[0]
+    workflow = yaml.safe_load(example)
+    assert set(workflow["jobs"]) == {"backend", "frontend"}
+    assert "make test-local" in example and "npm run build:prod" in example

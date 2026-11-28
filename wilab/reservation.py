@@ -7,10 +7,11 @@ for a specified duration.
 
 import logging
 import math
+import random
 import secrets
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -129,8 +130,11 @@ class DeviceBusyError(Exception):
 class ReservationManager:
     """In-memory reservation store with thread-safe operations.
 
-    Allocates the devices of *devices* in the order they were added, and
-    serializes their cleanup with each device's lock.
+    Without a given device, *selection* chooses among the free devices:
+    `sequential` takes the first in the antenna order, `round_robin` the one not
+    reserved for the longest time, `random` any. The antenna order is the order
+    of *configured* (the `antennas` section), then the other interfaces by name.
+    Cleanups are serialized with each device's lock.
     """
 
     def __init__(
@@ -141,8 +145,18 @@ class ReservationManager:
         cleanup_wait: Callable[[str], float] | None = None,
         before_release: Callable[[str], object] | None = None,
         on_expiry: Callable[[str], object] | None = None,
+        selection: str = "sequential",
+        configured: Sequence[str] = (),
+        rng: random.Random | None = None,
     ) -> None:
         self._devices = devices
+        self._selection = selection
+        self._configured = {interface: index for index, interface in enumerate(configured)}
+        self._rng = rng or random.Random()
+        # round_robin: device -> sequence number of its last reservation (not a time:
+        # a clock step cannot change the order).
+        self._last_used: dict[str, int] = {}
+        self._uses = 0
         self._reservations: dict[str, Reservation] = {}   # reservation_id -> Reservation
         self._device_to_rid: dict[str, str] = {}           # device_id -> reservation_id
         self._lock = threading.RLock()
@@ -164,7 +178,7 @@ class ReservationManager:
     # ------------------------------------------------------------------
 
     def create(self, duration_seconds: int, device_id: str | None = None) -> Reservation:
-        """Reserve *device_id*, or the first available device when it is None.
+        """Reserve *device_id*, or a free device chosen by the selection when it is None.
 
         Raises:
             UnknownDeviceError: *device_id* is not a managed device.
@@ -175,14 +189,14 @@ class ReservationManager:
         if device_id is not None:
             return self._create_on(device_id, duration_seconds)
         with self._lock:
-            device_id = self._first_available()
+            device_id = self._choose_free()
             if device_id is not None:
                 return self._reserve(device_id, duration_seconds)
 
         # A failed cleanup keeps its device held; the background sweep repeats it.
         self._purge_expired(background=True)
         with self._lock:
-            device_id = self._first_available()
+            device_id = self._choose_free()
             if device_id is not None:
                 return self._reserve(device_id, duration_seconds)
             if any(self._blocked.values()) or len(self._blocked) == len(self._devices):
@@ -276,6 +290,8 @@ class ReservationManager:
         )
         self._reservations[reservation_id] = reservation
         self._device_to_rid[device_id] = reservation_id
+        self._uses += 1
+        self._last_used[device_id] = self._uses
         logger.info("Reservation created for device %s (duration %ds)", device_id, duration_seconds)
         return reservation
 
@@ -400,11 +416,23 @@ class ReservationManager:
     # Never wait for a device lock while holding self._lock.
     # ------------------------------------------------------------------
 
-    def _first_available(self) -> str | None:
-        for did in self._devices.ids():
-            if did not in self._device_to_rid and did not in self._blocked:
-                return did
-        return None
+    def _order(self, device_id: str) -> tuple[int, int, str]:
+        """The antenna order: the `antennas` section first, then by interface name."""
+        index = self._configured.get(device_id)
+        return (0, index, "") if index is not None else (1, 0, device_id)
+
+    def _choose_free(self) -> str | None:
+        """A free device chosen by the selection, or None. Call under self._lock."""
+        free = [did for did in self._devices.ids()
+                if did not in self._device_to_rid and did not in self._blocked]
+        if not free:
+            return None
+        if self._selection == "random":
+            return self._rng.choice(free)
+        if self._selection == "round_robin":
+            # Never reserved first (in the antenna order), then the oldest reservation.
+            return min(free, key=lambda did: (self._last_used.get(did, -1), self._order(did)))
+        return min(free, key=self._order)
 
     def _remove(self, reservation_id: str, reason: str) -> None:
         r = self._reservations.pop(reservation_id, None)

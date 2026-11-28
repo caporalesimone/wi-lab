@@ -42,7 +42,7 @@ make test-local
 make test-local-cov
 ```
 
-The CI (`.github/workflows/ci.yml`) is disabled until 5.0.0: it needs a refactoring.
+The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci.md](../TODOs/infrastructure/ci.md)).
 
 On 2026-11-28 the folder had 1155 tests in 67 test files, and one run took approximately
 80 seconds. To get the current numbers, run `make test-local-quick`.
