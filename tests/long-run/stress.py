@@ -157,7 +157,7 @@ def create(client: WiLab, antenna: Antenna, body: dict[str, Any], rec: Recorder)
         if state["wifi"]["ssid"] != body["ssid"]:
             rec.fail("wrong_ssid", interface=antenna.interface, got=state["wifi"]["ssid"])
         return "up"
-    if state.get("runtime_state") == "start_failed":
+    if state.get("state") == "start_failed":
         rec.fail("start_failed", interface=antenna.interface, error=state.get("error"),
                  request={k: v for k, v in body.items() if k != "password"})
         return "failed"
@@ -228,7 +228,7 @@ def assert_clean(client: WiLab, server: Server, rec: Recorder, interfaces: list[
     while True:
         status = client.status()
         listing = client.antennas()
-        recovering = [a["display_name"] for a in listing["antennas"] if a.get("recovery_state")]
+        recovering = [a["display_name"] for a in listing["antennas"] if a["state"] in ("recovering", "unavailable")]
         if not recovering or time.monotonic() > deadline:
             break
         rec.event("waiting_recovery", antennas=recovering)
@@ -238,7 +238,8 @@ def assert_clean(client: WiLab, server: Server, rec: Recorder, interfaces: list[
         problems.append(f"antennas still in recovery: {recovering}")
     if status["service"]["health"] == "degraded":
         problems.append(f"status degraded: {status["service"]["degraded_reasons"]}")
-    running = [a["interface"] for a in listing["antennas"] if a["access_point_active"]]
+    running = [a["interface"] for a in listing["antennas"]
+               if a["state"] not in ("free", "reserved", "recovering", "unavailable")]
     if running:
         problems.append(f"active networks: {running}")
     if server.pids("hostapd"):
@@ -343,7 +344,7 @@ def chaos_monkey(server: Server, targets: Targets, rng: random.Random, rec: Reco
 
 def _strike(server: Server, client: WiLab, antenna: Antenna, kind: str, rec: Recorder) -> None:
     before = _restarts(client, antenna)
-    if before is None or not before.get("active") or before.get("runtime_state"):
+    if before is None or not before.get("active") or before.get("state") != "active":
         return   # not a healthy dwelling network after all
     if kind == "ap":
         pid = server.hostapd_pid(antenna.interface)
@@ -361,7 +362,7 @@ def _strike(server: Server, client: WiLab, antenna: Antenna, kind: str, rec: Rec
     while time.monotonic() < deadline:
         state = _restarts(client, antenna)
         if (
-            state is not None and state.get("active") and not state.get("runtime_state")
+            state is not None and state.get("active") and state.get("state") == "active"
             and state["restarts"][kind] == before["restarts"][kind] + 1
         ):
             if kind == "ap":

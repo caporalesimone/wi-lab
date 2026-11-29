@@ -9,7 +9,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
-## [4.0.0] - Unreleased
+## [4.0.0] - 2026-11-29
 
 > **4.0.0 breaks backward compatibility.** An API client and a `config.yaml` written for 3.x do
 > not work with 4.0.0. There are no compatibility aliases.
@@ -21,14 +21,13 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 | Item | Count |
 |---|---:|
 | ⚠️ Breaking changes | 17 |
-| ✨ New features | 28 |
+| ✨ New features | 29 |
 | 🐛 Bug fixes | 39 |
 | 🔧 Maintenance changes | 29 |
-| 🔄 CI/CD changes | 1 |
 | ✅ Test changes | 8 |
-| 📦 Commits since 3.0.0 | 275 |
+| 📦 Commits since 3.0.0 | 276 |
 
-Counts are the entries of the sections below and `git rev-list --count 3.0.0..HEAD`, as of 2026-11-28.
+Counts are the entries of the sections below and `git rev-list --count 3.0.0..HEAD`, as of 2026-11-29.
 
 ### ⚠️ Breaking Changes
 
@@ -36,14 +35,14 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 
 - The API prefix is `/api/v2`. Every `/api/v1` path answers `404`.
 - All paths changed: reservations are under `/reservations`, access points under `/access-point/{reservation_id}`, antennas under `/antennas` (Fable API-6).
-- The create of an access point is asynchronous: `POST` answers `202`, then the client polls `GET` until the outcome (Fable API-4, API-5).
+- The create of an access point is asynchronous: `POST` answers `202`, then the client polls `GET` until `state` is no longer `starting` (Fable API-4, API-5).
 - The create body and the access point answer are grouped in sections: `radio`, `wifi`, `internet`, `captive_portal` (Fable API-8).
 - Every error body is `{"detail": {"code", "reason", "message"}}`. Every `409` and `503` has a code, and every `404` on a reservation ID has a stable `reason` (Fable API-2, API-3).
 - Requests are strict: an unknown field, a wrong JSON type, `band: "dual"` and `encryption: "wpa"` answer `422` (Fable API-10, REV-11, HAP-10).
 - Timestamps are RFC 3339 UTC with a `Z` suffix.
 - Internet access is one operation: `PUT /access-point/{reservation_id}/internet` with `{"enabled": true|false}` (Fable API-7).
 - `GET /status` has a new structure: `version`, `service` (`health`: `good` or `degraded`, with the reasons) and the health checks. The antennas and their state are in `GET /antennas` (Fable API-1).
-- Removed: the TX power endpoints (the level is set only in the create), `GET /debug` and `available-channels` (use `GET /antennas/{interface}/capabilities`). No endpoint lists the reservation IDs of other clients (Fable SEC-2).
+- Removed: the TX power endpoints (the level is set only in the create), `GET /debug` and `available-channels` (use `GET /antennas/{interface}/capabilities`).
 - Release all is `DELETE /reservations/all` and needs the `X-Confirm-Password` header.
 - A release stops the access point and cleans up before it frees the antenna. If the cleanup fails, the server keeps the antenna and repeats the cleanup.
 - `GET /qos/profiles` needs the token, like every other operation.
@@ -63,7 +62,7 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 - `radio.enable_generation_fallback: false` accepts only clients of the requested Wi-Fi generation or newer.
 - New `encryption: "wpa1"` (legacy WPA/TKIP) to test old clients, on antennas that support it (Fable HAP-10).
 - DFS channels are offered for each antenna with `antennas[].show_dfs_channels`.
-- Antennas API: `GET /antennas` lists the antennas with their state and the IP address of the API client that reserved each one, `GET /antennas/{interface}` gives one antenna with its `health`, and `.../capabilities` gives its encryptions, bands, channels and widths.
+- Antennas API: `GET /antennas` lists the antennas with their `state` (one value: free, reserved, access point, start, repair, cleanup or quarantine), the reservation ID and the IP address of the API client that reserved each one, `GET /antennas/{interface}` gives one antenna with its `health`, and `.../capabilities` gives its encryptions, bands, channels and widths.
 - `POST /reservations` takes an optional `interface` to reserve one given antenna.
 - `antenna_selection` in `config.yaml` sets how a reservation without `interface` chooses the antenna: `sequential` (the first free antenna in a fixed order), `round_robin` (the antennas in turn), `least_reserved` (the antenna with the least real time reserved; the example default) or `random`.
 - The same create body can be repeated safely: no second access point starts.
@@ -82,7 +81,8 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 - `make reload-drivers` reloads the kernel driver of the antennas, for an antenna whose firmware hangs (Fable ARCH-11 D1).
 - The DHCP subnet of an access point never overlaps an IPv4 route of the host.
 - The API schema and the Swagger and ReDoc pages can be exported for offline use.
-- Web UI: the card of an antenna that another user reserved shows "Reserved by" and the IP address of that user.
+- Web UI: each card shows the state of its antenna.
+- Web UI: the card of an antenna that another user reserved shows "Reserved by" with the IP address of that user, and its access point read only: grey, without the password, without buttons.
 - Web UI: the reservation dialog can choose the antenna; the create dialog offers only what the antenna supports, with the captive portal, the 802.11n/ac features and the generation fallback.
 - Web UI: a banner shows why the service is `degraded` and when a restart is required; a busy antenna (`503 / 1006`) is retried automatically.
 
@@ -175,10 +175,6 @@ Only defects that 3.0.0 had. Defects made and corrected during the development o
 - QoS catalogue rewritten with realistic values. Same ids.
 - QoS is marked experimental in Swagger and in `docs/`: it will change in a future version. Do not use it in a stable test setup.
 - Documented the safe recovery of a blocked USB antenna.
-
-### 🔄 CI/CD
-
-- The CI is removed: 5.0.0 defines it again. The old workflow is an example in `TODOs/infrastructure/ci.md`. Until then, run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 ### ✅ Tests
 

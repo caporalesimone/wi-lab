@@ -188,10 +188,10 @@ def test_api_reports_restore_failed_and_delete_stops_retries(monkeypatch, contex
     path = f"/api/v2/access-point/{reservation.reservation_id}"
     with TestClient(app) as client:
         network = client.get(path, headers=headers).json()
-        assert (network["active"], network["runtime_state"]) == (False, "restore_failed")
+        assert (network["active"], network["state"]) == (False, "restore_failed")
         system = client.get("/api/v2/status", headers=headers).json()
         assert system["service"]["health"] == "degraded"
-        assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["runtime_state"] == "restore_failed"
+        assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["state"] == "restore_failed"
         assert client.delete(path, headers=headers).status_code == 200
         assert manager.watchdog.state(reservation) is None
         assert client.delete(path, headers=headers).status_code == 409
@@ -478,7 +478,7 @@ def _until(predicate, timeout: float = 5.0):
 
 
 def test_restart_counters_live_as_long_as_the_reservation(scripted_creates, context):
-    """unit-test-14 (b): restarts in the 202 body and every runtime_state; kept across creates, zero when new."""
+    """unit-test-14 (b): restarts in the 202 body and every state; kept across creates, zero when new."""
     client, headers, manager, script = scripted_creates
     reservations = context.reservations
     rid = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 300}).json()[
@@ -497,7 +497,7 @@ def test_restart_counters_live_as_long_as_the_reservation(scripted_creates, cont
     script["go"].clear()
     created = client.post(url, headers=headers, json=body)
     assert created.status_code == 202 and created.json()["restarts"] == counted
-    assert state()["runtime_state"] == "starting" and state()["restarts"] == counted
+    assert state()["state"] == "starting" and state()["restarts"] == counted
     script["go"].set()
     assert _until(lambda: state()["active"])
     assert state()["restarts"] == counted
@@ -507,12 +507,12 @@ def test_restart_counters_live_as_long_as_the_reservation(scripted_creates, cont
     assert client.delete(url, headers=headers).status_code == 200
     script["fail"] = True
     failed = create_network(client, headers, url, body)[1].json()
-    assert failed["runtime_state"] == "start_failed" and failed["restarts"] == counted
+    assert failed["state"] == "start_failed" and failed["restarts"] == counted
     assert client.delete(url, headers=headers).status_code == 200
     for repair in ("restoring_ap", "restoring_dhcp"):
         manager.watchdog.states[reservation.device_id] = (reservation, repair)
         repaired = state()
-        assert repaired["runtime_state"] == repair and repaired["restarts"] == counted
+        assert repaired["state"] == repair and repaired["restarts"] == counted
     manager.watchdog.states.pop(reservation.device_id)
     assert client.delete(f"/api/v2/reservations/{rid}", headers=headers).status_code == 200
     fresh = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 300}).json()

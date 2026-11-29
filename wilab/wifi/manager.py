@@ -104,7 +104,7 @@ class NetworkStopError(RuntimeError):
     Answered `503 / 1012` (stop_incomplete) with `Retry-After`. The network
     stays in `active` so that repeating the stop finishes it; until
     then the watchdog leaves it alone and `GET /access-point/{reservation_id}` reports
-    `runtime_state: stop_failed`.
+    `state: stop_failed`.
     """
 
 

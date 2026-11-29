@@ -65,9 +65,9 @@ def test_one_create_retries_radio_failures_then_quarantines(monkeypatch, caplog,
         overall = client.get("/api/v2/status", headers=headers).json()
         # A quarantined adapter makes the service degraded even with no active network.
         listing = client.get("/api/v2/antennas", headers=headers).json()["antennas"]
-        assert (overall["service"]["health"], sum(a["access_point_active"] for a in listing)) == ("degraded", 0)
+        assert overall["service"]["health"] == "degraded"
         state = listing[0]
-        assert state["recovery_state"] == ("recovering" if authorized_port else "unavailable")
+        assert state["state"] == ("recovering" if authorized_port else "unavailable")
 
         if authorized_port is None:
             schedule.assert_not_called()
@@ -260,7 +260,7 @@ def test_api_viewers_share_recovery_guidance_and_examples():
     reserve = paths[RESERVE]["post"]["responses"]
     assert "headers" not in create["409"]
     # Asynchronous create: 202 starting; failures are read with GET /access-point/{reservation_id}.
-    assert create["202"]["content"]["application/json"]["example"]["runtime_state"] == "starting"
+    assert create["202"]["content"]["application/json"]["example"]["state"] == "starting"
     assert "1013" not in str(create.get("500", {}))
     # Its only 503 is 1006 for the same body on a running network (REV-11), never recovery codes.
     assert {e["value"]["detail"]["code"] for e in create["503"]["content"]["application/json"]["examples"].values()} == {1006}
@@ -280,12 +280,12 @@ def test_api_viewers_share_recovery_guidance_and_examples():
     assert status_examples["all_free"]["value"]["checked_at"].endswith("Z")
     listing = paths["/api/v2/antennas"]["get"]["responses"]["200"]["content"]["application/json"]["examples"]
     antennas = listing["quarantine_and_repair"]["value"]["antennas"]
-    assert antennas[0]["recovery_state"] == "unavailable"
+    assert antennas[0]["state"] == "unavailable"
     assert antennas[0]["reservation"] is None   # nulls kept in the examples
-    assert antennas[1]["runtime_state"] == "restoring_ap"
+    assert antennas[1]["state"] == "restoring_ap"
     content = paths["/api/v2/access-point/{reservation_id}"]["get"]["responses"]["200"]["content"]["application/json"]
     assert "example" not in content
-    assert content["examples"]["restoring_dhcp"]["value"]["runtime_state"] == "restoring_dhcp"
+    assert content["examples"]["restoring_dhcp"]["value"]["state"] == "restoring_dhcp"
 
 
 def test_framework_and_unexpected_api_errors_have_codes(monkeypatch, caplog, context, app):
@@ -302,7 +302,7 @@ def test_framework_and_unexpected_api_errors_have_codes(monkeypatch, caplog, con
             assert response.status_code == status
             assert response.json()["detail"]["code"] == status
         monkeypatch.setattr(
-            context.reservations, "snapshot",
+            context.reservations, "state_snapshot",
             Mock(side_effect=RuntimeError("internal detail must not be sent")),
         )
         response = client.get("/api/v2/status", headers=headers)
@@ -388,7 +388,7 @@ def test_runtime_recovery_status_is_reported_without_reading_radio(monkeypatch, 
     with TestClient(app) as client:
         response = client.get(path, headers=headers)
         assert response.status_code == 200 and not response.json()["active"]
-        assert response.json()["runtime_state"] == "restoring_ap"
+        assert response.json()["state"] == "restoring_ap"
         expiry = response.json()["reservation"]["expires_at"]
         assert expiry.endswith("Z")
         reserved = client.get(f"/api/v2/reservations/{reservation.reservation_id}", headers=headers)
@@ -398,7 +398,7 @@ def test_runtime_recovery_status_is_reported_without_reading_radio(monkeypatch, 
         assert create.json()["detail"]["code"] == 1009  # restoration_in_progress
         system = client.get("/api/v2/status", headers=headers).json()
         assert system["service"]["health"] == "degraded"
-        assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["runtime_state"] == "restoring_ap"
+        assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["state"] == "restoring_ap"
     radio_status.assert_not_called()
 
 

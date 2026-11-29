@@ -52,11 +52,11 @@ class FakeHttp {
 }
 
 function status(fields: Partial<NetworkStatus>): NetworkStatus {
-  return { interface: 'wlan0', active: false, runtime_state: null, ...fields } as NetworkStatus;
+  return { interface: 'wlan0', active: false, state: 'reserved', ...fields } as NetworkStatus;
 }
 
-const starting = status({ runtime_state: 'starting' });
-const running = status({ active: true });
+const starting = status({ state: 'starting' });
+const running = status({ active: true, state: 'active' });
 
 function httpError(code: number, detail: object | null = null, headers: Record<string, string> = {}): Answer {
   return () => throwError(() => new HttpErrorResponse({
@@ -128,13 +128,13 @@ describe('WilabApiService.startNetwork', () => {
 
   it('202 then start_failed ends with the error to show', () => {
     const failed = status({
-      runtime_state: 'start_failed',
+      state: 'start_failed',
       error: { code: 1013, reason: 'startup_failed', message: 'Failed to configure DHCP', stage: 'dhcp' },
     } as Partial<NetworkStatus>);
     http.posts.push(ok(starting));
     http.gets.push(ok(starting), ok(failed));
     const outcome = run();
-    assert.equal(outcome.values.at(-1)?.runtime_state, 'start_failed');
+    assert.equal(outcome.values.at(-1)?.state, 'start_failed');
     assert.equal(outcome.values.at(-1)?.error?.stage, 'dhcp');
     assert.equal(outcome.completed, true);
   });
@@ -174,14 +174,14 @@ describe('WilabApiService.startNetwork', () => {
 
   it('a cancelled start ends with the inactive network, not with success', () => {
     // The client stopped or released meanwhile: the server rolled back.
-    const cancelled = status({ active: false, runtime_state: null });
+    const cancelled = status({ active: false, state: 'reserved' });
     http.posts.push(ok(starting));
     http.gets.push(ok(starting), ok(cancelled));
     const outcome = run();
     const last = outcome.values.at(-1);
     assert.equal(outcome.completed, true);
     assert.equal(last?.active, false);
-    assert.equal(last?.runtime_state, null);
+    assert.equal(last?.state, 'reserved');
   });
 
   it('unsubscribing stops the polling', () => {

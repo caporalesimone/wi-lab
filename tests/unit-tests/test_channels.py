@@ -279,9 +279,9 @@ class TestAntennasAPI:
         from wilab.wifi.discovery import DeviceInfo
         monkeypatch.setattr(antennas, "detect_device", lambda i: DeviceInfo("usb", "2-1", "mt7921u"))
         antenna = client.get('/api/v2/antennas/wls16', headers={'Authorization': valid_token}).json()
-        assert list(antenna) == ["interface", "display_name", "device", "reservation", "access_point_active", "reserved_seconds", "health"]
+        assert list(antenna) == ["interface", "display_name", "device", "state", "reservation", "reserved_seconds", "health"]
         assert antenna["device"] == {"bus": "usb", "address": "2-1", "driver": "mt7921u"}
-        assert antenna["reservation"] is None and antenna["access_point_active"] is False
+        assert antenna["reservation"] is None and antenna["state"] == "free"
         data = client.get('/api/v2/antennas/wls16/capabilities', headers={'Authorization': valid_token}).json()
         assert list(data) == ["interface", "encryptions", "bands"]
         assert data["interface"] == "wls16"
@@ -302,12 +302,13 @@ class TestAntennasAPI:
     def test_the_antenna_state_is_its_entry_of_the_list(self, client, valid_token, reservation_id, context, monkeypatch):
         """Reserved and quarantined: the same fields and values as antennas[] of GET /antennas."""
         headers = {'Authorization': valid_token}
-        monkeypatch.setattr(context.reservations, "recovery_snapshot", lambda: {"wls16": False})
+        reservations = context.reservations.state_snapshot()[0]
+        monkeypatch.setattr(context.reservations, "state_snapshot", lambda: (reservations, {"wls16": False}))
         status = {a["interface"]: a for a in client.get('/api/v2/antennas', headers=headers).json()["antennas"]}
         for interface, entry in status.items():
             antenna = client.get(f'/api/v2/antennas/{interface}', headers=headers).json()
             assert {k: antenna[k] for k in entry} == entry
-        assert status["wls16"]["recovery_state"] == "unavailable"
+        assert status["wls16"]["state"] == "unavailable"
         assert any(a["reservation"] is not None for a in status.values())
 
     def test_only_the_capabilities_read_the_radio(self, client, valid_token, context, monkeypatch):

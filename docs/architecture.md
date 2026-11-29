@@ -161,26 +161,26 @@ The rules for the API client (when to repeat a request) are in the
 
 | Fault | How the server finds it | What the server does | What the API client sees |
 |---|---|---|---|
-| hostapd stops with `SIGSEGV`, or stops after its output shows a failed beacon setup and a failed interface initialization | hostapd is a foreground child process. The server reads its exit status between two status probes and reads its output continuously. | Radio failure. Rollback, then a new start: a maximum of 3 starts 1 s apart, then one start after 5 s and one after 10 s. After the third failed round: quarantine. | `runtime_state: starting`, then the access point. If all starts fail: `404` with `reservation_invalidated`. |
+| hostapd stops with `SIGSEGV`, or stops after its output shows a failed beacon setup and a failed interface initialization | hostapd is a foreground child process. The server reads its exit status between two status probes and reads its output continuously. | Radio failure. Rollback, then a new start: a maximum of 3 starts 1 s apart, then one start after 5 s and one after 10 s. After the third failed round: quarantine. | `state: starting`, then the access point. If all starts fail: `404` with `reservation_invalidated`. |
 | hostapd does not answer, reports `DISABLED`, or is not `ENABLED` in time | `hostapd_cli status` on the private control socket, 1 s for each probe. Time limit 10 s, or 75 s with a DFS channel. | Same as above. | Same as above. |
 | `ip link down`, `iw set type managed` or `ip addr flush` does not end before the start of hostapd | Time limit of the command (8 s). | Same as above (`HostapdRadioFailure`, "radio preparation timed out"). | Same as above. |
 | The interface of the antenna disappears (USB antenna lost, reset by the driver) | `/sys/class/net/<interface>` is absent after a failed attempt or at the interface check. | Radio failure, whatever hostapd reported. No immediate new start. The pauses of 5 s and 10 s give the antenna time to come back. After the third failed round: quarantine with a radio fault, thus USB recovery. | Same as above. |
-| hostapd stops with another exit status | Exit status of the child process, without a radio symptom in its output. | Rollback. No retry. The reservation stays valid. | `runtime_state: start_failed`, `error.code: 1013`, `error.stage: hostapd`. |
-| Another stage fails: Internet block, gateway address, DHCP, captive portal, NAT, isolation, host guard | The command or the process of the stage fails. | Rollback of the full access point. No retry. The reservation stays valid. | `runtime_state: start_failed`, `error.code: 1013`, `error.stage` is the stage. |
+| hostapd stops with another exit status | Exit status of the child process, without a radio symptom in its output. | Rollback. No retry. The reservation stays valid. | `state: start_failed`, `error.code: 1013`, `error.stage: hostapd`. |
+| Another stage fails: Internet block, gateway address, DHCP, captive portal, NAT, isolation, host guard | The command or the process of the stage fails. | Rollback of the full access point. No retry. The reservation stays valid. | `state: start_failed`, `error.code: 1013`, `error.stage` is the stage. |
 | The rollback fails (a process or a rule can still be there) | `release_device()` fails. | Quarantine. USB recovery only if the cause was a radio failure or the interface is gone. | `404` with `reservation_invalidated`. |
-| An unexpected exception occurs in a start | `run_startup` and the create job catch every exception. | Rollback, then `start_failed`. The job always has a result. | `runtime_state: start_failed`, `error.code: 1013`. |
+| An unexpected exception occurs in a start | `run_startup` and the create job catch every exception. | Rollback, then `start_failed`. The job always has a result. | `state: start_failed`, `error.code: 1013`. |
 
 **While an access point runs** ([section 7](#7-after-the-start-watchdog))
 
 | Fault | How the server finds it | What the server does | What the API client sees |
 |---|---|---|---|
-| hostapd stops | The watcher thread of the antenna reads the exit status of the process every 5 s. A lost control connection starts this check after 0.5 s. | It writes the last 40 output lines of hostapd to the journal. It restores the access point with the same settings. Budget: 3 restores in 60 minutes for each antenna. | `runtime_state: restoring_ap`. A create answers `409 / 1009`. The clients disconnect. `restarts.ap` increases. |
+| hostapd stops | The watcher thread of the antenna reads the exit status of the process every 5 s. A lost control connection starts this check after 0.5 s. | It writes the last 40 output lines of hostapd to the journal. It restores the access point with the same settings. Budget: 3 restores in 60 minutes for each antenna. | `state: restoring_ap`. A create answers `409 / 1009`. The clients disconnect. `restarts.ap` increases. |
 | hostapd hangs, or the access point is not `ENABLED` | `STATUS` on the control connection, 1 s. Three answers "not `ENABLED`" in sequence (15 s), or six probes without an answer in sequence (30 s). | Same restore as above. | Same as above. |
 | The restore fails with a radio failure, or the access point fails again after the budget is used | Result of the new start; count of restores in the window. | Quarantine with a radio fault, thus USB recovery for a USB antenna. | `404` with `reservation_invalidated`. `GET /status` is `degraded` (`antenna_quarantined`). |
-| The restore fails for another cause, or its cleanup fails while the interface is present | Result of the new start or of the cleanup. | New attempt after 15, 30, 60, 120 s, then every 300 s. A second failed cleanup in sequence: quarantine without USB reset. | `runtime_state: restore_failed`. The API client can wait, stop the access point or send a create. |
-| dnsmasq stops | The watcher thread reads the exit status of the process every 5 s. | It starts dnsmasq again and keeps the leases. Budget: 3 restarts in 60 minutes. If the budget is used or the restart fails, it restores the full access point. | `runtime_state: restoring_dhcp`, then possibly `dhcp_failed` for one tick. `restarts.dhcp` increases. |
+| The restore fails for another cause, or its cleanup fails while the interface is present | Result of the new start or of the cleanup. | New attempt after 15, 30, 60, 120 s, then every 300 s. A second failed cleanup in sequence: quarantine without USB reset. | `state: restore_failed`. The API client can wait, stop the access point or send a create. |
+| dnsmasq stops | The watcher thread reads the exit status of the process every 5 s. | It starts dnsmasq again and keeps the leases. Budget: 3 restarts in 60 minutes. If the budget is used or the restart fails, it restores the full access point. | `state: restoring_dhcp`, then possibly `dhcp_failed` for one tick. `restarts.dhcp` increases. |
 | The gateway address, `net.ipv4.ip_forward`, the NAT rules, the Internet block rules or the isolation rules are gone (for example after a firewall reload) | Check every 30 s on a healthy access point. | Repair in place and a `WARNING` in the journal. The access point is not interrupted. | Nothing. `restarts` does not change. |
-| The captive portal server, its rules, or the host guard are gone | Same check every 30 s. | Restore of the full access point, through the restore budget. | `runtime_state: restoring_ap`; `restarts.last_reason: network_check_failed`. |
+| The captive portal server, its rules, or the host guard are gone | Same check every 30 s. | Restore of the full access point, through the restore budget. | `state: restoring_ap`; `restarts.last_reason: network_check_failed`. |
 | A radar event on a DFS channel | The `STATUS` answer shows state `DFS` or another channel. | This is not a fault. The watchdog counts no miss for a maximum of 75 s and records the new channel. | The access point stays. Its answer shows the channel that hostapd uses. |
 | The USB antenna disappears | hostapd stops or does not answer; then the cleanup or the new start finds that the interface is absent. | The cleanup skips the interface reset. Quarantine with a radio fault, then USB recovery. If the interface stays absent, the antenna becomes `unavailable` and discovery retires it. | `404` with `reservation_invalidated`. |
 
@@ -189,7 +189,7 @@ The rules for the API client (when to repeat a request) are in the
 
 | Fault | How the server finds it | What the server does | What the API client sees |
 |---|---|---|---|
-| hostapd does not stop (blocked in the kernel after a firmware timeout of the driver) | No exit 2 s after `SIGTERM` and 2 s after `SIGKILL`. | Stop requested by the API client: the server repeats the stop every 2 s for a maximum of 15 s. NAT, host guard and isolation stay until hostapd stops. The watchdog does not repair this access point. | `503 / 1012` with `Retry-After: 5`; `runtime_state: stop_failed`. |
+| hostapd does not stop (blocked in the kernel after a firmware timeout of the driver) | No exit 2 s after `SIGTERM` and 2 s after `SIGKILL`. | Stop requested by the API client: the server repeats the stop every 2 s for a maximum of 15 s. NAT, host guard and isolation stay until hostapd stops. The watchdog does not repair this access point. | `503 / 1012` with `Retry-After: 5`; `state: stop_failed`. |
 | The cleanup of a release or an expiry fails | `release_device()` fails. | The reservation ID ends. The antenna stays held and is not allocatable. The server repeats the cleanup after 5, 15, 60 s, then every 300 s. | The release answers `200`. `GET /status` is `degraded` (`cleanup_failed`). |
 | A start runs when a stop, a release or the shutdown arrives | The cancel event of the create job. | The wait for hostapd and the pauses stop at the next check. The start rolls back. | `200` for the stop or the release. A stop answers `503 / 1006` if the rollback is not complete after 30 s. |
 
@@ -197,8 +197,8 @@ The rules for the API client (when to repeat a request) are in the
 
 | Fault | How the server finds it | What the server does | What the API client sees |
 |---|---|---|---|
-| A quarantined USB antenna | Quarantine with a radio fault ([section 8](#8-quarantine-and-automatic-usb-recovery)). | A maximum of 10 rounds, a minimum of 60 s apart: `usbreset` of that one USB device, verification, and a probe access point with DHCP. | Reserve: `503 / 1002` with `Retry-After: 10` if no other antenna is free. `recovery_state: recovering`. |
-| A quarantined antenna without USB recovery, or after 10 failed rounds | State `unavailable`. | A probe without USB reset after 30, 60, 120, 300, 600 s, then every 900 s ([section 8.1](#81-re-probe-of-unavailable-antennas)). A good probe makes the antenna allocatable again. | Reserve: `503 / 1003` if no antenna is usable. `recovery_state: unavailable`. |
+| A quarantined USB antenna | Quarantine with a radio fault ([section 8](#8-quarantine-and-automatic-usb-recovery)). | A maximum of 10 rounds, a minimum of 60 s apart: `usbreset` of that one USB device, verification, and a probe access point with DHCP. | Reserve: `503 / 1002` with `Retry-After: 10` if no other antenna is free. `state: recovering`. |
+| A quarantined antenna without USB recovery, or after 10 failed rounds | State `unavailable`. | A probe without USB reset after 30, 60, 120, 300, 600 s, then every 900 s ([section 8.1](#81-re-probe-of-unavailable-antennas)). A good probe makes the antenna allocatable again. | Reserve: `503 / 1003` if no antenna is usable. `state: unavailable`. |
 | The interface of a free antenna is gone | Discovery does not find it for 4 scans (approximately 2 minutes). | Discovery retires the antenna. If the interface comes back, discovery adds it as a new antenna. | The antenna leaves `GET /antennas`. |
 | A host command does not end | Each command has a time limit (8 s by default, 1 s for a status probe, 15 s for `usbreset`). `iptables` waits a maximum of 5 s for the xtables lock. | `SIGKILL`. The operation fails as a command failure and its caller rolls back or tries again. | The result of the operation that failed (see the tables above). |
 | A host command stays blocked in the kernel | No exit 2 s after `SIGKILL` (`CommandStuck`). | The operation fails and releases the antenna lock. The server keeps a count of these processes. It does not restart itself ([section 12](#12-known-limitations)). | `GET /status` is `degraded` (`command_stuck`, `checks.commands.stuck`). |
@@ -814,8 +814,8 @@ flowchart TD
     T -->|no| REL["release the reservation as expired, no quarantine<br/>GET: 404 reservation_expired"]
     N -->|3| Q["layer 3: quarantine the antenna, invalidate the reservation<br/>GET: 404 reservation_invalidated"]
     Q --> U{"USB antenna, radio fault,<br/>not the upstream interface?"}
-    U -->|yes| REC["schedule USB recovery<br/>recovery_state = recovering"]
-    U -->|no| UN["recovery_state = unavailable"]
+    U -->|yes| REC["schedule USB recovery<br/>state = recovering"]
+    U -->|no| UN["state = unavailable"]
 ```
 
 | Layer | Where | Cause | Limit |
@@ -834,7 +834,7 @@ Notes:
   can wait 75 s for the radar check, thus the worst case is some minutes.
 - **What is not retried.** Failures of the gateway, DHCP, captive portal, NAT, isolation and
   host guard stages, and a hostapd exit without a radio symptom, are not retried. If the
-  rollback is successful, the job stays as `runtime_state: start_failed` with `error` (`1013`
+  rollback is successful, the job stays as `state: start_failed` with `error` (`1013`
   and the failed `stage`). This does not count as a radio failure. The reservation stays valid
   and keeps the antenna. A new create or a stop of the access point removes the failed job.
 - **The kind belongs to the exception, not to the attempt (Fable HAP-3, ARCH-2).** A radio
@@ -948,7 +948,7 @@ sequenceDiagram
         A-->>C: 422 "radio.channel: ..." or "radio.channel_width: ..."
     end
     A->>J: StartJob(reservation, request) in NetworkManager.start_jobs, thread started
-    A-->>C: 202 runtime_state starting (same schema as GET /access-point/{reservation_id})
+    A-->>C: 202 state starting (same schema as GET /access-point/{reservation_id})
     J->>RM: hold the reservation, wait for the antenna lock
     loop Layer 2: a maximum of 3 rounds, pauses 5 s and 10 s (antenna lock held, cancel examined)
     J->>NM: start_network(device, request, allow_internal_retry = round 1, cancelled)
@@ -991,7 +991,7 @@ sequenceDiagram
         Note over J: job kept as start_failed with error 1013 and stage, reservation kept
     end
     end
-    loop every 1 s to 2 s until runtime_state is not starting
+    loop every 1 s to 2 s until state is not starting
         C->>A: GET /access-point/{reservation_id}
         A-->>C: starting from the job (no antenna lock), then the result
     end
@@ -1008,7 +1008,7 @@ sequenceDiagram
         alt stop_failed (a stop did not complete)
             WD->>WD: no action (a repair cancels the stop of the API client)
         else hostapd stopped, or not ENABLED 3 times (a probe without answer counts half)
-            WD->>WD: runtime_state restoring_ap (budget 3 in 60 min for each antenna)
+            WD->>WD: state restoring_ap (budget 3 in 60 min for each antenna)
             WD->>NM: start the access point again with the same request
             alt radio failure in the restore, or 4th failure in the window
                 WD->>RM: quarantine, invalidate (the owner then gets 404)
@@ -1028,7 +1028,7 @@ sequenceDiagram
     else no access point runs (stop, Internet, QoS)
         A-->>C: 409 / 1007
     else
-        A-->>C: 200 (GET adds runtime_state from WD, or stop_failed from NM)
+        A-->>C: 200 (GET adds state from WD, or stop_failed from NM)
     end
     end
 
@@ -1125,7 +1125,7 @@ flowchart TD
     T["tick every 5 s, or after a wake-up"] --> L{"antenna lock free?"}
     L -->|no| T
     L -->|yes| A{"active access point with a current reservation,<br/>not expired, no release in progress?"}
-    A -->|no| CLR["clear runtime_state"] --> T
+    A -->|no| CLR["clear the repair state"] --> T
     A -->|yes| SF{"stop_failed?"}
     SF -->|yes| T
     SF -->|no| P{"hostapd process alive?"}
@@ -1141,7 +1141,7 @@ flowchart TD
     V -->|"no (other losses repaired in place)"| T
     V -->|"yes: restore on the next tick"| RA
     DH -->|"no, fewer than 3 DHCP restarts<br/>in the last 60 min"| RD["restoring_dhcp: start dnsmasq again only"]
-    DH -->|"no, 3 DHCP restarts in the last 60 min"| DF["runtime_state = dhcp_failed<br/>until the next tick"]
+    DH -->|"no, 3 DHCP restarts in the last 60 min"| DF["state = dhcp_failed<br/>until the next tick"]
     RD -->|success| T
     RD -->|"restart failed"| DF
     DF -->|"next tick"| RA
@@ -1150,7 +1150,7 @@ flowchart TD
     RA -->|yes| Q["teardown, quarantine with a radio fault,<br/>invalidate the reservation"]
     RS -->|success| T
     RS -->|"radio failure, or cleanup failed<br/>with the interface gone"| Q
-    RS -->|"other failure, or cleanup failed<br/>with the interface present (REV-10)"| RF["runtime_state = restore_failed<br/>reservation kept"]
+    RS -->|"other failure, or cleanup failed<br/>with the interface present (REV-10)"| RF["state = restore_failed<br/>reservation kept"]
     RF --> RT{"new attempt due?<br/>15, 30, 60, 120 s, then 300 s"}
     RT -->|"no, or the API client sent a create or a stop"| T
     RT -->|yes| RS2["teardown, start again"]
@@ -1217,7 +1217,7 @@ Rules:
   budget is used, the next tick restores the full access point through the restore budget.
   `dhcp_failed` is visible only in the time between the two ticks.
 - **Failed restore (WD-2).** A restore that fails for a cause that is not a radio failure is
-  not silent. `runtime_state` becomes `restore_failed` (thus `GET /status` is `degraded`) and
+  not silent. `state` becomes `restore_failed` (thus `GET /status` is `degraded`) and
   the watchdog tries again with `RETRY_BACKOFF` while the reservation is valid. The attempts
   stop when one is successful, when the reservation ends (release, expiry, quarantine), or when
   the API client sends a create or a stop. A radio failure in an attempt quarantines the
@@ -1340,7 +1340,7 @@ Use this procedure in these cases:
 
 - The automatic recovery was not possible (not a USB antenna, refused target, upstream
   interface).
-- The automatic recovery used all its attempts (`recovery_state: unavailable`) and the
+- The automatic recovery used all its attempts (`state: unavailable`) and the
   periodic re-probe continues to fail.
 
 The procedure resets **one USB device**, never a hub or the controller. A successful reset does
@@ -1491,8 +1491,8 @@ journal one time as a warning. Set `upstream_interface` to force an interface.
   (`ant=...`, `res=...`).
 - Discovery logs each added antenna with its USB port (or `non-USB`), its driver and its
   watchdog budgets. The first scan also logs the skipped interfaces with the cause.
-- `GET /api/v2/antennas` shows `runtime_state` (watchdog) and `recovery_state` (quarantine) for
-  each antenna. `GET /api/v2/antennas/{interface}` adds `health`: the use of the watchdog
+- `GET /api/v2/antennas` shows the `state` of each antenna: quarantine, cleanup, start, repair
+  by the watchdog, or the access point. `GET /api/v2/antennas/{interface}` adds `health`: the use of the watchdog
   budgets, the quarantines and the last USB reset.
 - `GET /api/v2/status` shows `service.health`, the `degraded_reasons` and, in `checks`, the
   detail of each health check. The codes of `degraded_reasons` are in

@@ -73,7 +73,7 @@ def idle(base_url: str, token: str) -> Iterator[WiLab]:
     client = WiLab(base_url, token)
     listing = client.antennas()
     busy = [a["display_name"] for a in listing["antennas"] if a.get("reservation")]
-    unhealthy = [a["display_name"] for a in listing["antennas"] if a.get("recovery_state") or a.get("runtime_state")]
+    unhealthy = [a["display_name"] for a in listing["antennas"] if a["state"] not in ("free", "reserved", "active")]
     assert not busy and not unhealthy, f"service not idle (reserved: {busy}, unhealthy: {unhealthy})"
     assert len(listing["antennas"]) >= 2, "the long run needs two antennas"
     yield client

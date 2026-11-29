@@ -54,6 +54,9 @@ The rules that matter most:
 - Every API operation needs the Bearer token, has an explicit `operation_id`, a `summary`, a
   response schema, and documents each status it can answer. Every error uses the envelope
   `{"detail": {"code", "reason", "message"}}` (`wilab/api/errors.py`).
+- **Strong rule: data that is already in another API.** If the user asks to add data to an API
+  operation, and another operation already gives the same data, stop. Tell the user where the
+  data is, and get an explicit confirmation before you make a change.
 - Every new error code goes in `ApiErrorCode`, in `docs/error-codes.md` and in the error table
   of the Swagger introduction (`API_DESCRIPTION` in `wilab/api/__init__.py`).
 

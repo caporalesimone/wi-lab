@@ -32,7 +32,7 @@ def test_create_delete_cycles_on_all_antennas(wilab: WiLab, server: Server) -> N
     for antenna, results in zip(antennas, per_antenna, strict=True):
         assert results == Counter({(200, None): cycles, ("delete", 200): cycles}), antenna.display_name
         entry = wilab.device(antenna.interface)
-        assert not entry.get("recovery_state"), entry
+        assert entry["state"] not in ("recovering", "unavailable"), entry
     journal = server.journal(start)
     assert "quarantin" not in journal.lower()
     assert "Traceback" not in journal
@@ -49,7 +49,7 @@ def test_network_stays_up_for_15_minutes(wilab: WiLab, server: Server) -> None:
     while time.monotonic() < end:
         status = wilab.status()
         entry = wilab.device(antenna.interface)
-        if entry.get("runtime_state") or entry.get("recovery_state") or status["service"]["health"] == "degraded":
+        if entry["state"] not in ("free", "reserved", "active") or status["service"]["health"] == "degraded":
             anomalies.append((time.strftime("%H:%M:%S"), status["service"]["health"], entry))
         time.sleep(10)
     assert anomalies == []

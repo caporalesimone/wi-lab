@@ -175,8 +175,8 @@ def test_hold_while_the_other_antenna_churns(idle: WiLab, server, base_url, toke
                 rec.fail("hold_read", status=response.status_code, body=response.text[:300])
             else:
                 state = response.json()
-                if not state["active"] or state["runtime_state"] is not None:
-                    rec.fail("hold_not_healthy", active=state["active"], runtime_state=state["runtime_state"])
+                if not state["active"] or state["state"] != "active":
+                    rec.fail("hold_not_healthy", active=state["active"], state=state["state"])
                 if state["restarts"]["ap"] != restarts:
                     rec.fail("hold_restarted", restarts=state["restarts"])
                     restarts = state["restarts"]["ap"]

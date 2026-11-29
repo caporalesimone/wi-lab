@@ -53,7 +53,7 @@ def test_antenna_gone_at_create_is_waited_for_by_the_server(
     assert "response" in result, "the create did not end within 150 s"
     response = result["response"]
     assert response.status_code == 200, response.text
-    assert not wilab.device(antenna.interface).get("recovery_state")
+    assert wilab.device(antenna.interface)["state"] not in ("recovering", "unavailable")
     assert "Startup rollback failed" not in server.journal(start)
 
 
@@ -65,7 +65,7 @@ def test_free_antenna_unplug_and_replug(wilab: WiLab, server: Server, first_inte
     server.set_usb_authorized(port, 1)
     assert server.wait_interface(first_interface)
     time.sleep(3)
-    assert not wilab.device(first_interface).get("recovery_state")
+    assert wilab.device(first_interface)["state"] not in ("recovering", "unavailable")
     antenna = wilab.reserve(first_interface)
     assert wilab.create(antenna).status_code == 200
 
@@ -86,7 +86,7 @@ def _quarantine_while_gone(wilab: WiLab, server: Server, interface: str) -> str:
     answers = wilab.gone_answers(antenna.reservation_id)
     assert set(answers.values()) == {(404, "reservation_invalidated")}, answers
     status = wilab.status()
-    assert wilab.device(interface)["recovery_state"] == "recovering"
+    assert wilab.device(interface)["state"] == "recovering"
     assert status["service"]["health"] == "degraded"
     return port
 
@@ -100,7 +100,7 @@ def test_antenna_gone_across_three_creates_recovers_by_usb_recovery(
     time.sleep(5)
     server.set_usb_authorized(port, 1)
     assert server.wait_interface(first_interface)
-    assert wait_for(lambda: not wilab.device(first_interface).get("recovery_state"), timeout=150)
+    assert wait_for(lambda: wilab.device(first_interface)["state"] not in ("recovering", "unavailable"), timeout=150)
     assert "USB recovery verified" in server.journal(start)
     antenna = wilab.reserve(first_interface)
     assert wilab.create(antenna).status_code == 200
@@ -125,11 +125,11 @@ def test_antenna_gone_with_active_network(wilab: WiLab, server: Server, first_in
     def settled() -> bool:
         entry = wilab.device(first_interface)
         network = wilab.http.get(f"/access-point/{antenna.reservation_id}").status_code
-        restored = network == 200 and not entry.get("runtime_state") and not entry.get("recovery_state")
-        return restored or (network == 404 and not entry.get("recovery_state"))
+        restored = network == 200 and entry["state"] in ("active", "reserved")
+        return restored or (network == 404 and entry["state"] not in ("recovering", "unavailable"))
 
     assert wait_for(settled, timeout=RECOVERY_WINDOW + 60, interval=10)
-    assert wilab.device(first_interface).get("recovery_state") != "unavailable"
+    assert wilab.device(first_interface)["state"] != "unavailable"
     assert "Startup rollback failed" not in server.journal(start)
 
 
@@ -141,7 +141,7 @@ def test_unavailable_antenna_is_reprobed_without_restart(
     start = time.time()
     port = _quarantine_while_gone(wilab, server, first_interface)
     assert wait_for(
-        lambda: wilab.device(first_interface).get("recovery_state") == "unavailable",
+        lambda: wilab.device(first_interface)["state"] == "unavailable",
         timeout=RECOVERY_WINDOW + 60, interval=15,
     )
     assert "USB recovery exhausted" in server.journal(start)
@@ -157,7 +157,7 @@ def test_unavailable_antenna_is_reprobed_without_restart(
     server.set_usb_authorized(port, 1)
     assert server.wait_interface(first_interface)
     assert wait_for(
-        lambda: not wilab.device(first_interface).get("recovery_state"), timeout=REPROBE_WINDOW, interval=15,
+        lambda: wilab.device(first_interface)["state"] not in ("recovering", "unavailable"), timeout=REPROBE_WINDOW, interval=15,
     )
     assert "passed the probe and is allocatable again" in server.journal(start)
     antenna = wilab.reserve(first_interface)

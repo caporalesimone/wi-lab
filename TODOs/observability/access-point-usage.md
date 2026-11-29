@@ -19,7 +19,7 @@ Wi-Fi 4, 5 and 6, how long with WPA3, and the other combinations that the table 
 
 | Value | Definition |
 |---|---|
-| Time of use | Seconds from the end of a start (`runtime_state: null`, `active: true`) to the stop of the access point. |
+| Time of use | Seconds from the end of a start (`state: active`) to the stop of the access point. |
 | Number of access points | Starts that completed. |
 | Failed starts | Starts that ended in `start_failed` or quarantine, for each dimension that the request names. |
 

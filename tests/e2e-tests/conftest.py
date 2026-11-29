@@ -77,7 +77,7 @@ def wilab(_token: str) -> Iterator[WiLab]:
     busy = [entry["display_name"] for entry in listing["antennas"] if entry.get("reservation")]
     unhealthy = [
         entry["display_name"] for entry in listing["antennas"]
-        if entry.get("recovery_state") or entry.get("runtime_state")
+        if entry["state"] not in ("free", "reserved", "active")
     ]
     if busy or unhealthy:
         client.close()

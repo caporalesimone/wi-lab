@@ -46,7 +46,7 @@ def test_concurrent_cycles_with_status_polling(wilab: WiLab, server: Server) -> 
 
     for antenna, results in zip(antennas, per_antenna, strict=True):
         assert results == Counter({(200, None): 10, ("delete", 200): 10}), antenna.display_name
-        assert not wilab.device(antenna.interface).get("recovery_state")
+        assert wilab.device(antenna.interface)["state"] not in ("recovering", "unavailable")
     assert set(status_codes) == {200}, status_codes
     journal = server.journal(start)
     assert "xtables lock" not in journal
@@ -130,7 +130,7 @@ def test_host_is_guarded_from_ap_clients(wilab: WiLab, server: Server, captive_p
 def _network_up(wilab: WiLab, antenna: Antenna) -> bool:
     response = wilab.network(antenna)
     body = response.json()
-    return response.status_code == 200 and body.get("active") is True and not body.get("runtime_state")
+    return response.status_code == 200 and body.get("active") is True and body.get("state") == "active"
 
 
 def _ap_restarts(wilab: WiLab, antenna: Antenna) -> int:
@@ -162,7 +162,7 @@ def test_lost_host_guard_restores_the_network(wilab: WiLab, server: Server) -> N
         first = _input_rules(rules)[0]
         assert f"-i {antenna.interface}" in first and first.endswith(f"-j {chain}"), first
     assert server.chain_rules(chain) and server.chain_rules(chain, ipv6=True)
-    assert not wilab.device(antenna.interface).get("recovery_state")
+    assert wilab.device(antenna.interface)["state"] not in ("recovering", "unavailable")
     journal = server.journal(start)
     assert "host guard" in journal
     assert "quarantin" not in journal.lower()

@@ -19,6 +19,27 @@
     border-left: 4px solid #bdbdbd;
     opacity: 0.55;
   }
+
+  // Another user's access point: the same content as an owned card, grey and read only.
+  &.card-watched {
+    filter: grayscale(1);
+  }
+}
+
+// The small lines under the title: interface, total reserved time, state, reserved by.
+.info-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: rgba(0, 0, 0, 0.6);
+
+  mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+  }
 }
 
 mat-card-header {
@@ -45,6 +66,24 @@ mat-card-title {
   gap: 8px;
   font-size: 1.25rem;
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.header-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.header-badges {
+  display: flex;
+  gap: 8px;
+
+  &:empty {
+    display: none;
+  }
 }
 
 .network-info {
@@ -296,7 +335,23 @@ button {
 }
 
 .reserved-total {
-  white-space: nowrap;
+  .reserved-total-value {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.antenna-state {
+  .state-badge {
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-weight: 500;
+
+    &.tone-ok { background-color: #e8f5e9; color: #2e7d32; }
+    &.tone-idle { background-color: #e3f2fd; color: #1565c0; }
+    &.tone-neutral { background-color: #eeeeee; color: #616161; }
+    &.tone-wait { background-color: #fff8e1; color: #ef6c00; }
+    &.tone-fault { background-color: #ffebee; color: #c62828; }
+  }
 }
 
 @media (max-width: 600px) {

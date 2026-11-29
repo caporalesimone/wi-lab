@@ -480,9 +480,6 @@
   },
   "AntennaDetails": {
    "properties": {
-    "access_point_active": {
-     "type": "boolean"
-    },
     "device": {
      "anyOf": [
       {
@@ -502,20 +499,6 @@
     "interface": {
      "type": "string"
     },
-    "recovery_state": {
-     "anyOf": [
-      {
-       "enum": [
-        "recovering",
-        "unavailable"
-       ],
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "reservation": {
      "anyOf": [
       {
@@ -529,34 +512,33 @@
     "reserved_seconds": {
      "type": "integer"
     },
-    "runtime_state": {
-     "anyOf": [
-      {
-       "enum": [
-        "starting",
-        "start_failed",
-        "restoring_ap",
-        "restoring_dhcp",
-        "dhcp_failed",
-        "restore_failed",
-        "stop_failed"
-       ],
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+    "state": {
+     "enum": [
+      "unavailable",
+      "recovering",
+      "cleaning_up",
+      "stop_failed",
+      "starting",
+      "start_failed",
+      "restoring_ap",
+      "restoring_dhcp",
+      "dhcp_failed",
+      "restore_failed",
+      "active",
+      "reserved",
+      "free"
+     ],
+     "type": "string"
     }
    },
    "required": [
-    "access_point_active",
     "device",
     "display_name",
     "health",
     "interface",
     "reservation",
-    "reserved_seconds"
+    "reserved_seconds",
+    "state"
    ],
    "type": "object"
   },
@@ -643,34 +625,23 @@
        "type": "null"
       }
      ]
+    },
+    "reservation_id": {
+     "type": "string"
     }
    },
+   "required": [
+    "reservation_id"
+   ],
    "type": "object"
   },
   "AntennaState": {
    "properties": {
-    "access_point_active": {
-     "type": "boolean"
-    },
     "display_name": {
      "type": "string"
     },
     "interface": {
      "type": "string"
-    },
-    "recovery_state": {
-     "anyOf": [
-      {
-       "enum": [
-        "recovering",
-        "unavailable"
-       ],
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
     },
     "reservation": {
      "anyOf": [
@@ -685,32 +656,31 @@
     "reserved_seconds": {
      "type": "integer"
     },
-    "runtime_state": {
-     "anyOf": [
-      {
-       "enum": [
-        "starting",
-        "start_failed",
-        "restoring_ap",
-        "restoring_dhcp",
-        "dhcp_failed",
-        "restore_failed",
-        "stop_failed"
-       ],
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+    "state": {
+     "enum": [
+      "unavailable",
+      "recovering",
+      "cleaning_up",
+      "stop_failed",
+      "starting",
+      "start_failed",
+      "restoring_ap",
+      "restoring_dhcp",
+      "dhcp_failed",
+      "restore_failed",
+      "active",
+      "reserved",
+      "free"
+     ],
+     "type": "string"
     }
    },
    "required": [
-    "access_point_active",
     "display_name",
     "interface",
     "reservation",
-    "reserved_seconds"
+    "reserved_seconds",
+    "state"
    ],
    "type": "object"
   },
@@ -1184,24 +1154,19 @@
     "restarts": {
      "$ref": "#/components/schemas/RestartsInfo"
     },
-    "runtime_state": {
-     "anyOf": [
-      {
-       "enum": [
-        "starting",
-        "start_failed",
-        "restoring_ap",
-        "restoring_dhcp",
-        "dhcp_failed",
-        "restore_failed",
-        "stop_failed"
-       ],
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+    "state": {
+     "enum": [
+      "starting",
+      "start_failed",
+      "restoring_ap",
+      "restoring_dhcp",
+      "dhcp_failed",
+      "restore_failed",
+      "stop_failed",
+      "active",
+      "reserved"
+     ],
+     "type": "string"
     },
     "wifi": {
      "anyOf": [
@@ -1217,7 +1182,8 @@
    "required": [
     "active",
     "interface",
-    "reservation"
+    "reservation",
+    "state"
    ],
    "type": "object"
   },

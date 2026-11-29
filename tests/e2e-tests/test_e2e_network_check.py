@@ -49,7 +49,7 @@ def test_lost_gateway_and_nat_rule_are_repaired_in_place(wilab: WiLab, server: S
     assert wait_for(lambda: _has_address(antenna.interface, gateway), timeout=45, interval=2)
     assert _masquerade_rule(server, antenna.interface) is not None
     body = wilab.http.get(f"/access-point/{antenna.reservation_id}").json()
-    assert body["active"] is True and not body.get("runtime_state")
+    assert body["active"] is True and body["state"] == "active"
     journal = server.journal(start)
     assert "repaired in place" in journal
     assert "gateway address" in journal and "NAT POSTROUTING rule" in journal
@@ -78,7 +78,7 @@ def test_disabled_internet_stays_disabled(wilab: WiLab, server: Server) -> None:
         assert block, "no wilab-block rule"
         network = wilab.http.get(f"/access-point/{rid}").json()
         assert network["internet"]["enabled"] is False, network
-        assert network["active"] is True and network["runtime_state"] is None, network
+        assert network["active"] is True and network["state"] == "active", network
 
     disabled()
     time.sleep(40)

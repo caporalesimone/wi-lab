@@ -475,7 +475,7 @@ def create_network(client, headers, url, body, timeout: float = 5.0):
     end = time.monotonic() + timeout
     while True:
         outcome = client.get(url, headers=headers)
-        if outcome.status_code != 200 or outcome.json()["runtime_state"] != "starting":
+        if outcome.status_code != 200 or outcome.json()["state"] != "starting":
             return created, outcome
         if time.monotonic() > end:
             raise AssertionError("the start did not end")

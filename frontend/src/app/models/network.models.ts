@@ -1,9 +1,16 @@
 export type RecoveryState = 'recovering' | 'unavailable';
+/** `state` of an antenna in GET /antennas: one value, the first that applies in this order. */
+export type AntennaStatus =
+  'unavailable' | 'recovering' | 'cleaning_up' | 'stop_failed' |
+  'starting' | 'start_failed' | 'restoring_ap' | 'restoring_dhcp' | 'dhcp_failed' | 'restore_failed' |
+  'active' | 'reserved' | 'free';
+/** `state` of GET /access-point/{reservation_id}: an operation in progress, or `active` / `reserved`. */
+export type AccessPointState = RuntimeState | 'active' | 'reserved';
 export type RuntimeState =
   'starting' | 'start_failed' |
   'restoring_ap' | 'restoring_dhcp' | 'dhcp_failed' | 'restore_failed' | 'stop_failed';
 
-/** Why an asynchronous create failed (runtime_state start_failed). */
+/** Why the last create failed (state start_failed). */
 export interface StartError {
   code: number;
   reason: string;
@@ -47,6 +54,8 @@ export interface AntennaCapabilities {
 
 /** The same reservation object as in the reservation and network answers. */
 export interface StatusReservation {
+  /** ID of the reservation: every API client with the token can read it. */
+  reservation_id: string;
   expires_at: string | null;
   expires_in: number | null;
   /** IP address of the API client that made the reservation; null if not known. */
@@ -56,13 +65,11 @@ export interface StatusReservation {
 export interface InterfaceInfo {
   interface: string;
   display_name: string;
+  state: AntennaStatus;
   /** null: no reservation holds the antenna. Unlimited: both fields null. */
   reservation: StatusReservation | null;
-  access_point_active: boolean;
   /** Real time that reservations held the antenna since the server started. */
-  reserved_seconds?: number;
-  recovery_state?: RecoveryState;
-  runtime_state?: RuntimeState;
+  reserved_seconds: number;
 }
 
 export interface ReservationPolicy {
@@ -134,7 +141,7 @@ export interface ReservationResponse {
 export interface NetworkStatus {
   interface: string;
   active: boolean;
-  runtime_state?: RuntimeState | null;
+  state: AccessPointState;
   reservation: {
     expires_at: string | null;
     expires_in: number | null;

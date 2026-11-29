@@ -1,8 +1,8 @@
 """Asynchronous create: 202 + polling of GET /access-point/{reservation_id}, cancel by release or stop.
 
 The contract agreed with the client developers (4.0.0):
-- POST answers 202 with the network in `runtime_state: starting`, the same schema as GET;
-- GET shows `starting`, then the network (`runtime_state: null`), `start_failed` with
+- POST answers 202 with the network in `state: starting`, the same schema as GET;
+- GET shows `starting`, then the network (`state: active`), `start_failed` with
   `error`, or 404 with the reason when the reservation ended;
 - the same body again answers 202 while starting and 200 once running; another body 409 / 1008;
 - DELETE of the reservation or of the network cancels a start in progress.
@@ -87,15 +87,15 @@ def test_create_answers_202_and_the_network_appears_by_polling(api):
     script["release"].clear()
     created = client.post(ap(url), headers=headers, json=BODY)
     assert created.status_code == 202
-    assert (created.json()["active"], created.json()["runtime_state"]) == (False, "starting")
+    assert (created.json()["active"], created.json()["state"]) == (False, "starting")
     polled = _state(client, headers, url)
-    assert polled.json()["runtime_state"] == "starting"
+    assert polled.json()["state"] == "starting"
     assert set(created.json()) == set(polled.json())  # same schema as GET (the library reads the body)
     status = client.get("/api/v2/status", headers=headers).json()
-    assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["runtime_state"] == "starting"
+    assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["state"] == "starting"
     assert status["service"]["health"] != "degraded"
     script["release"].set()
-    done = _wait_until(lambda: (r := _state(client, headers, url).json())["runtime_state"] is None and r)
+    done = _wait_until(lambda: (r := _state(client, headers, url).json())["state"] == "active" and r)
     assert done["active"] is True and done["error"] is None
 
 
@@ -116,13 +116,13 @@ def test_non_radio_failure_is_start_failed_until_a_new_create_or_a_stop(api):
     client, headers, url, script, _manager = api
     script["outcome"] = "stage"
     assert client.post(ap(url), headers=headers, json=BODY).status_code == 202
-    failed = _wait_until(lambda: (r := _state(client, headers, url).json())["runtime_state"] == "start_failed" and r)
+    failed = _wait_until(lambda: (r := _state(client, headers, url).json())["state"] == "start_failed" and r)
     assert failed["error"]["code"] == 1013 and failed["error"]["stage"] == "dhcp"
     assert client.get(url, headers=headers).status_code == 200  # the reservation is still valid
-    assert _state(client, headers, url).json()["runtime_state"] == "start_failed"  # stays visible
+    assert _state(client, headers, url).json()["state"] == "start_failed"  # stays visible
     assert client.delete(ap(url), headers=headers).status_code == 200
     cleared = _state(client, headers, url).json()
-    assert (cleared["active"], cleared["runtime_state"], cleared["error"]) == (False, None, None)
+    assert (cleared["active"], cleared["state"], cleared["error"]) == (False, "reserved", None)
     script["outcome"] = "ok"
     assert client.post(ap(url), headers=headers, json=BODY).status_code == 202
     _wait_until(lambda: _state(client, headers, url).json()["active"])
@@ -163,7 +163,7 @@ def test_stop_during_a_start_cancels_it_and_keeps_the_reservation(api):
     assert client.post(ap(url), headers=headers, json=BODY).status_code == 202
     assert client.delete(ap(url), headers=headers).status_code == 200
     state = _state(client, headers, url).json()
-    assert (state["active"], state["runtime_state"]) == (False, None)
+    assert (state["active"], state["state"]) == (False, "reserved")
     assert client.get(url, headers=headers).status_code == 200
     assert not manager.start_jobs
 
@@ -210,7 +210,7 @@ def test_start_failed_always_carries_1013_also_for_an_unexpected_error(api):
         manager.start_network = start_network
         assert client.post(ap(url), headers=headers, json=BODY).status_code == 202
         failed = _wait_until(
-            lambda: (r := _state(client, headers, url).json())["runtime_state"] == "start_failed" and r,
+            lambda: (r := _state(client, headers, url).json())["state"] == "start_failed" and r,
         )
         assert (failed["error"]["code"], failed["error"]["reason"]) == (1013, "startup_failed")
         assert failed["error"]["stage"] is None and failed["error"]["message"]
@@ -254,7 +254,7 @@ def test_unexpected_error_in_a_start_leaves_nothing_running(real_start, monkeypa
     client, headers, url, manager, stop = real_start
     monkeypatch.setattr(manager.isolation_manager, "add_network", Mock(side_effect=error))
     assert client.post(ap(url), headers=headers, json=BODY).status_code == 202
-    failed = _wait_until(lambda: (r := _state(client, headers, url).json())["runtime_state"] == "start_failed" and r)
+    failed = _wait_until(lambda: (r := _state(client, headers, url).json())["state"] == "start_failed" and r)
     assert (failed["error"]["code"], failed["error"]["stage"]) == (1013, "isolation")
     device = failed["interface"]
     stop.assert_called_with(device)   # the rollback stopped hostapd
@@ -311,12 +311,12 @@ def test_a_cancel_that_times_out_is_503_then_the_real_state_and_a_working_stop(a
     assert not job.thread.is_alive()
     state = _state(client, headers, url)
     assert state.status_code == 200
-    assert (state.json()["active"], state.json()["runtime_state"]) == (True, None)
+    assert (state.json()["active"], state.json()["state"]) == (True, "active")
     assert client.delete(ap(url), headers=headers).status_code == 200
     assert device not in manager.active
     assert manager.start_jobs == {}
     after = _state(client, headers, url).json()
-    assert (after["active"], after["runtime_state"]) == (False, None)
+    assert (after["active"], after["state"]) == (False, "reserved")
 
 
 # --------------------------------------------------------------------------- unit-test-9
@@ -442,7 +442,7 @@ def test_start_failed_does_not_pass_to_the_next_reservation_after_an_expiry(api,
     client, headers, url, script, manager = api
     script["outcome"] = "stage"
     assert client.post(ap(url), headers=headers, json=BODY).status_code == 202
-    _wait_until(lambda: _state(client, headers, url).json()["runtime_state"] == "start_failed")
+    _wait_until(lambda: _state(client, headers, url).json()["state"] == "start_failed")
     reservations = context.reservations
     rid = url.rsplit("/", 1)[1]
     old = reservations.get(rid)
@@ -453,10 +453,10 @@ def test_start_failed_does_not_pass_to_the_next_reservation_after_an_expiry(api,
     new = client.post(RESERVE, headers=headers, json={"duration_seconds": 300})
     assert new.status_code == 200 and new.json()["interface"] == old.device_id
     entry = next(a for a in client.get("/api/v2/antennas", headers=headers).json()["antennas"] if a["interface"] == old.device_id)
-    assert "runtime_state" not in entry
+    assert entry["state"] == "reserved"   # not start_failed of the old reservation
     state = _state(client, headers, f"{RESERVE}/{new.json()['reservation_id']}")
     assert state.status_code == 200
-    assert (state.json()["runtime_state"], state.json()["error"]) == (None, None)
+    assert (state.json()["state"], state.json()["error"]) == ("reserved", None)
     assert manager.start_jobs == {}
 
 
@@ -577,7 +577,7 @@ def test_release_during_a_start_whose_rollback_fails_is_a_release(stuck_rollback
     quarantine.assert_not_called()
     status = client.get("/api/v2/status", headers=headers).json()
     antenna = next(a for a in client.get("/api/v2/antennas", headers=headers).json()["antennas"] if a["interface"] == device)
-    assert antenna.get("recovery_state") in (None, "ok")
+    assert antenna["state"] == "cleaning_up"
     assert any(r["code"] == "cleanup_failed" for r in status["service"]["degraded_reasons"])
     # Not the client's to repeat any more (REV-9).
     assert not any(r["code"] == "access_point_stop_incomplete" for r in status["service"]["degraded_reasons"])

@@ -30,7 +30,7 @@ def _kill_only_hostapd(server: Server) -> None:
 def _restored(wilab: WiLab, antenna: Antenna) -> bool:
     response = wilab.http.get(f"/access-point/{antenna.reservation_id}")
     body = response.json()
-    return response.status_code == 200 and body.get("active") is True and not body.get("runtime_state")
+    return response.status_code == 200 and body.get("active") is True and body.get("state") == "active"
 
 
 def test_ap_is_restored_after_each_hostapd_crash(wilab: WiLab, server: Server) -> None:
@@ -43,7 +43,7 @@ def test_ap_is_restored_after_each_hostapd_crash(wilab: WiLab, server: Server) -
         # The watchdog ticks every 5 s; the restore takes about 1 s.
         assert wait_for(lambda: _restored(wilab, antenna), timeout=45, interval=2), f"crash {crash + 1}"
         assert server.iw_info(antenna.interface).get("type") == "AP"
-        assert not wilab.device(antenna.interface).get("recovery_state")
+        assert wilab.device(antenna.interface)["state"] not in ("recovering", "unavailable")
         time.sleep(10)
     journal = server.journal(start)
     assert "quarantin" not in journal.lower()
@@ -101,11 +101,11 @@ def test_failed_restore_is_reported_and_retried(wilab: WiLab, server: Server) ->
     with server.hold_dhcp_port(antenna.interface):   # taken when the watchdog stops dnsmasq
         # Restore fails on dnsmasq: reported, not silent, and not a quarantine.
         assert wait_for(
-            lambda: _network(wilab, antenna).get("runtime_state") == "restore_failed", timeout=45, interval=2,
+            lambda: _network(wilab, antenna).get("state") == "restore_failed", timeout=45, interval=2,
         )
         assert _network(wilab, antenna)["active"] is False
         assert wilab.status()["service"]["health"] == "degraded"
-        assert not wilab.device(antenna.interface).get("recovery_state")
+        assert wilab.device(antenna.interface)["state"] not in ("recovering", "unavailable")
     # Port free again: the next retry (15 s, then 30 s) brings the network back.
     assert wait_for(lambda: _restored(wilab, antenna), timeout=90, interval=3)
     journal = server.journal(start)
@@ -121,10 +121,10 @@ def test_delete_stops_the_retries_and_keeps_the_reservation(wilab: WiLab, server
     _kill_only_hostapd(server)
     with server.hold_dhcp_port(antenna.interface):   # taken when the watchdog stops dnsmasq
         assert wait_for(
-            lambda: _network(wilab, antenna).get("runtime_state") == "restore_failed", timeout=45, interval=2,
+            lambda: _network(wilab, antenna).get("state") == "restore_failed", timeout=45, interval=2,
         )
         assert wilab.delete_network(antenna) == 200
-        assert _network(wilab, antenna).get("runtime_state") is None
+        assert _network(wilab, antenna).get("state") == "reserved"
     time.sleep(35)  # past two retry delays: nothing may come back
     assert _network(wilab, antenna)["active"] is False
     assert wilab.http.get(f"/reservations/{antenna.reservation_id}").status_code == 200
@@ -155,7 +155,7 @@ def test_dnsmasq_is_restarted_after_each_crash(wilab: WiLab, server: Server) -> 
         )
         assert wait_for(lambda: _restored(wilab, antenna), timeout=15, interval=1)
         time.sleep(6)  # at least one more watchdog tick
-        assert _network(wilab, antenna).get("runtime_state") is None
+        assert _network(wilab, antenna).get("state") == "active"
     journal = server.journal(start)
     assert journal.count(f"Restarting DHCP on {antenna.interface} (") == 2
     assert f"Restoring AP on {antenna.interface}" not in journal  # DHCP alone was enough
@@ -171,7 +171,7 @@ def test_failed_dhcp_restart_restores_the_whole_network(wilab: WiLab, server: Se
     with server.hold_dhcp_port(antenna.interface):   # taken before the watchdog restarts dnsmasq
         # DHCP restart fails -> network restore -> fails on DHCP too -> restore_failed (WD-2).
         assert wait_for(
-            lambda: _network(wilab, antenna).get("runtime_state") == "restore_failed", timeout=45, interval=2,
+            lambda: _network(wilab, antenna).get("state") == "restore_failed", timeout=45, interval=2,
         )
     assert wait_for(lambda: _restored(wilab, antenna), timeout=90, interval=3)
     assert len(server.dnsmasq_pids(antenna.interface)) == 1
@@ -261,9 +261,9 @@ def test_create_during_a_repair_answers_1009_and_never_starts_a_second_ap(
         most_hostapd = max(most_hostapd, len(server.pids("hostapd")))
         network = wilab.network(antenna)
         if network.status_code == 200:
-            states.append(network.json().get("runtime_state"))
+            states.append(network.json().get("state"))
             seen_repair = (409, 1009) in answers or "restoring_ap" in states
-            if seen_repair and network.json().get("active") is True and states[-1] is None:
+            if seen_repair and network.json().get("active") is True and states[-1] == "active":
                 repaired = True
                 break
         time.sleep(0.2)

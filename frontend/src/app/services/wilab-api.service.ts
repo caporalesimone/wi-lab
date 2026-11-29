@@ -121,11 +121,11 @@ export class WilabApiService {
   }
 
   /**
-   * Asynchronous create: the POST answers 202 with runtime_state "starting", then
+   * Asynchronous create: the POST answers 202 with state "starting", then
    * GET /access-point/{reservation_id} is polled until the start ends (REV-13).
    * Emits the 202 body first (the card shows "starting" at once), then the final
    * network: `active: true` (the AP is up), "start_failed" (see `error`), or
-   * `active: false` with runtime_state null (the start was cancelled, e.g. from
+   * `active: false` with state "reserved" (the start was cancelled, e.g. from
    * another tab). A 404 while polling (reservation ended) is an error with
    * detail.reason. A poll without an answer, a 5xx or a 503 / 1006 is skipped:
    * the server is still working. Each poll waits for the previous one
@@ -138,13 +138,13 @@ export class WilabApiService {
       exhaustMap(() => this.http.get<NetworkStatus>(url, { headers: this.getHeaders() }).pipe(
         catchError((error: HttpErrorResponse) => isTransient(error) ? EMPTY : throwError(() => error)),
       )),
-      first(status => status.runtime_state !== 'starting'),
+      first(status => status.state !== 'starting'),
       timeout({ first: CREATE_POLL_LIMIT_MS }),
     );
     return this.http.post<NetworkStatus>(url, config, { headers: this.getHeaders() }).pipe(
       // The same body on a running network can answer 1006 (REV-11): repeat it.
       retryWhenBusy(),
-      switchMap(created => created.runtime_state !== 'starting' ? of(created) : concat(of(created), poll)),
+      switchMap(created => created.state !== 'starting' ? of(created) : concat(of(created), poll)),
       catchError(this.handleError)
     );
   }

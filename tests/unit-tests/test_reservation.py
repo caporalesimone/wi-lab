@@ -543,11 +543,11 @@ def test_slow_ap_start_does_not_block_other_radio_or_status(valid_token, monkeyp
             ).result(timeout=3)
             assert started.status_code == 200 and started.json()["active"] is True
             first_state = pool.submit(client.get, network(first_id), headers=headers).result(timeout=2)
-            assert first_state.json()["runtime_state"] == "starting"   # answered while the start holds the device
+            assert first_state.json()["state"] == "starting"   # answered while the start holds the device
             status = pool.submit(client.get, "/api/v2/antennas", headers=headers).result(timeout=2)
-            assert status.status_code == 200 and sum(a["access_point_active"] for a in status.json()["antennas"]) == 1
+            assert status.status_code == 200 and [a["state"] for a in status.json()["antennas"]].count("active") == 1
             assert all(n["reservation"] for n in status.json()["antennas"])
-            assert [n["access_point_active"] for n in status.json()["antennas"]].count(True) == 1
+            assert sorted(n["state"] for n in status.json()["antennas"]) == ["active", "starting"]
         finally:
             finish.set()
         done = _wait_for(lambda: client.get(network(first_id), headers=headers).json()["active"])

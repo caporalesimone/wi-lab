@@ -30,7 +30,7 @@ def _nothing_left(wilab: WiLab, server: Server, antenna: Antenna) -> None:
 def test_non_radio_failure_ends_in_start_failed(wilab: WiLab, server: Server) -> None:
     """e2e-test-1: dnsmasq cannot bind UDP 67, so the start fails on DHCP and rolls back.
 
-    The polling ends in `runtime_state: start_failed` with `error` 1013 / stage
+    The polling ends in `state: start_failed` with `error` 1013 / stage
     `dhcp`; the reservation stays valid, nothing is left on the host, `/status`
     is not degraded, `DELETE /access-point/{reservation_id}` clears the error and a new create works.
     """
@@ -42,7 +42,7 @@ def test_non_radio_failure_ends_in_start_failed(wilab: WiLab, server: Server) ->
         response = wilab.wait_start(antenna, timeout=120)
         assert response.status_code == 200, response.text
         state = response.json()
-        assert state["runtime_state"] == "start_failed", state
+        assert state["state"] == "start_failed", state
         assert state["active"] is False
         error = state["error"]
         assert (error["code"], error["reason"], error["stage"]) == (1013, "startup_failed", "dhcp"), error
@@ -52,11 +52,11 @@ def test_non_radio_failure_ends_in_start_failed(wilab: WiLab, server: Server) ->
         _nothing_left(wilab, server, antenna)
         status = wilab.status()
         assert status["service"]["health"] != "degraded", status["service"]["degraded_reasons"]
-        assert wilab.device(antenna.interface).get("runtime_state") == "start_failed"
+        assert wilab.device(antenna.interface)["state"] == "start_failed"
 
         assert wilab.delete_network(antenna) == 200
         cleared = wilab.network(antenna).json()
-        assert cleared["runtime_state"] is None and cleared["error"] is None, cleared
+        assert cleared["state"] == "reserved" and cleared["error"] is None, cleared
     response = wilab.create(antenna)
     assert response.status_code == 200, response.text
 
@@ -79,8 +79,8 @@ def test_stop_during_a_start_cancels_it_and_keeps_the_reservation(wilab: WiLab, 
 
     On a DFS channel, when the antenna offers one, the start waits about 60 s
     for the radar check, so the stop surely lands inside it. Expected: `200`,
-    or `503 / 1006` and then `200`; the reservation stays, the network is not
-    active with no `runtime_state`, no AP and no rule is left, and the next
+    or `503 / 1006` and then `200`; the reservation stays, the network has
+    `state: reserved`, no AP and no rule is left, and the next
     create works.
     """
     antenna = wilab.reserve()
@@ -90,7 +90,7 @@ def test_stop_during_a_start_cancels_it_and_keeps_the_reservation(wilab: WiLab, 
     assert accepted.status_code == 202, accepted.text
     if dfs:
         time.sleep(3)   # well inside the radar check
-        assert wilab.network(antenna).json()["runtime_state"] == "starting"
+        assert wilab.network(antenna).json()["state"] == "starting"
 
     answers = _stop(wilab, antenna)
     assert answers[-1] == (200, None), answers
@@ -98,7 +98,7 @@ def test_stop_during_a_start_cancels_it_and_keeps_the_reservation(wilab: WiLab, 
 
     assert wilab.http.get(f"/reservations/{antenna.reservation_id}").status_code == 200
     network = wilab.network(antenna).json()
-    assert network["active"] is False and network["runtime_state"] is None, network
+    assert network["active"] is False and network["state"] == "reserved", network
     _nothing_left(wilab, server, antenna)
     response = wilab.create(antenna)
     assert response.status_code == 200, response.text
@@ -126,7 +126,7 @@ def test_expiry_stops_the_network(wilab: WiLab, server: Server) -> None:
         entry = wilab.device(antenna.interface)
         return (
             gone_reason(wilab.network(antenna)) == "reservation_expired"
-            and entry["reservation"] is None and entry["access_point_active"] is False
+            and entry["reservation"] is None and entry["state"] == "free"
             and server.iw_info(antenna.interface).get("type") != "AP"
         )
 
@@ -158,7 +158,7 @@ def test_stop_of_a_frozen_hostapd(wilab: WiLab, server: Server) -> None:
         if stopped.status_code == 503:
             assert detail_code(stopped) == 1012, stopped.text
             assert stopped.headers.get("Retry-After") == "5"
-            assert wilab.network(antenna).json()["runtime_state"] == "stop_failed"
+            assert wilab.network(antenna).json()["state"] == "stop_failed"
             again = wilab.post_network(antenna)
             assert (again.status_code, detail_code(again)) == (409, 1012), again.text
             server.kill(pids[0], "CONT")

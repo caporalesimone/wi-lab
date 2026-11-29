@@ -431,12 +431,12 @@ class WiLab:
         return self.http.get(f"/access-point/{antenna.reservation_id}")
 
     def wait_start(self, antenna: Antenna, timeout: float = 360) -> httpx.Response:
-        """Poll GET /access-point/{reservation_id} until `runtime_state` is no longer `starting`; the raw answer."""
+        """Poll GET /access-point/{reservation_id} until `state` is no longer `starting`; the raw answer."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             time.sleep(1)
             response = self.network(antenna)
-            if response.status_code != 200 or response.json().get("runtime_state") != "starting":
+            if response.status_code != 200 or response.json().get("state") != "starting":
                 return response
         raise TimeoutError(f"{antenna.interface} still starting after {timeout:.0f} s")
 
@@ -451,7 +451,7 @@ class WiLab:
     def _start_outcome(response: httpx.Response) -> httpx.Response:
         """The polled end of a start, so that `status_code == 200` means "the network is up".
 
-        GET /access-point/{reservation_id} answers 200 also when the start failed (`runtime_state:
+        GET /access-point/{reservation_id} answers 200 also when the start failed (`state:
         start_failed` with `error`) or left no network: that is returned as a 500
         whose `detail` is the error (code 1013), which `detail_code` reads.
         """
@@ -459,7 +459,7 @@ class WiLab:
             return response
         state = response.json()
         detail = state.get("error") or {
-            "code": 500, "reason": state.get("runtime_state") or "access_point_not_active",
+            "code": 500, "reason": state.get("state") if state.get("state") != "reserved" else "access_point_not_active",
             "message": f"The start ended without a network: {state}",
         }
         return httpx.Response(500, json={"detail": detail}, request=response.request)
@@ -529,7 +529,7 @@ def reserve_with_budget(wilab: WiLab, server: Server, ap: int = 0, dhcp: int = 0
     """
     for entry in wilab.antennas()["antennas"]:
         interface = entry["interface"]
-        if entry.get("recovery_state") or entry.get("reservation") is not None:
+        if entry["state"] != "free":
             continue
         if budget_left(wilab, interface, "ap_restores") >= ap and budget_left(wilab, interface, "dhcp_restarts") >= dhcp:
             return wilab.reserve(interface=interface)

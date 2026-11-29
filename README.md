@@ -9,9 +9,9 @@ Typical use-cases: automated wireless testing, RF/antenna benchmarking, classroo
 ## How It Works
 
 1. **Multiple WiFi interfaces** — every AP-capable adapter is discovered automatically (`config.yaml` can give it a display name) and managed independently.
-2. **Reservation system** — before touching an interface you acquire a time-limited (or unlimited) reservation token via the API. The token is an 8-char hex string; when it expires the AP is torn down automatically. A device is not reassigned until cleanup succeeds. If cleanup fails, the device stays held for retry; other free devices remain available.
-3. **One AP per interface** — while reserved, you can create a WiFi network (hostapd), configure DHCP (dnsmasq), enable/disable Internet (iptables NAT), and adjust TX power (under debugging, not stable yet) — all via REST calls.
-4. **Web frontend** — an Angular SPA shows every interface as a card (available / owned / occupied), lets you reserve, configure, and monitor networks from the browser. The auth token is entered at runtime via a login dialog.
+2. **Reservation system** — before touching an interface you acquire a time-limited (or unlimited) reservation token via the API. The reservation ID is an 8-char hex string. `GET /api/v2/antennas` shows it to every API client with the token. When the reservation expires, Wi-Lab stops the access point. A device is not reassigned until cleanup succeeds. If cleanup fails, the device stays held for retry; other free devices remain available.
+3. **One AP per interface** — while reserved, you can create a WiFi network (hostapd), configure DHCP (dnsmasq), and enable or disable Internet (iptables NAT) — all via REST calls. The TX power level is set only in the create, and it is not stable.
+4. **Web frontend** — an Angular SPA shows every antenna as a card with its interface, total reserved time and state. You can reserve, configure and monitor access points from the browser. The card of an antenna that a different user reserved shows its access point in grey, without the password and without buttons. The auth token is entered at runtime via a login dialog.
 5. **Web API** — every operation is also available programmatically (`/api/v2/…`), with full Swagger UI at `http://<host>:8080/docs`. Useful for scripting, SDKs, or CI integration.
 
 ---
@@ -190,14 +190,14 @@ curl -X POST http://localhost:8080/api/v2/reservations \
 #   "expires_in": 900
 # }
 
-# 2. Create a WiFi network on the reserved device (asynchronous: answers 202, "runtime_state": "starting")
+# 2. Create a WiFi network on the reserved device (asynchronous: answers 202, "state": "starting")
 curl -X POST http://localhost:8080/api/v2/access-point/a1b2c3d4 \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
   -d '{"radio": {"band": "2.4ghz", "channel": 6, "tx_power_level": 4},
        "wifi": {"ssid": "TestNetwork", "security": {"encryption": "wpa2", "password": "mypassword"}}}'
 
-# 3. Poll every 1-2 s until "runtime_state" is no longer "starting" ("active": true: the AP is up)
+# 3. Poll every 1-2 s until "state" is no longer "starting" ("state": "active": the AP is up)
 curl http://localhost:8080/api/v2/access-point/a1b2c3d4 \
   -H "Authorization: Bearer change-me"
 

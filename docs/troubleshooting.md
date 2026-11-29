@@ -159,7 +159,7 @@ Script:
 Symptoms:
 
 - `GET /api/v2/status` shows `service.health: degraded` with the reason `antenna_quarantined`.
-- `GET /api/v2/antennas` shows the antenna with `recovery_state: unavailable`, or `recovering`
+- `GET /api/v2/antennas` shows the antenna with `state: unavailable`, or `recovering`
   for a long time.
 - A create ended with `404` and `reason: reservation_invalidated`.
 - Fewer antennas can be reserved.

@@ -98,13 +98,13 @@ def test_create_is_asynchronous_and_idempotent(wilab: WiLab) -> None:
     accepted = wilab.http.post(url, json=body)
     assert accepted.status_code == 202, accepted.text
     assert time.monotonic() - started < 3
-    assert accepted.json()["runtime_state"] == "starting"
+    assert accepted.json()["state"] == "starting"
     assert set(accepted.json()) == set(wilab.http.get(url).json())  # the schema of GET
     deadline = time.monotonic() + 120
-    while (state := wilab.http.get(url).json())["runtime_state"] == "starting":
+    while (state := wilab.http.get(url).json())["state"] == "starting":
         assert time.monotonic() < deadline
         time.sleep(1)
-    assert state["active"] is True and state["runtime_state"] is None, state
+    assert state["active"] is True and state["state"] == "active", state
     again = wilab.http.post(url, json=body)
     assert again.status_code == 200 and again.json()["active"] is True
 

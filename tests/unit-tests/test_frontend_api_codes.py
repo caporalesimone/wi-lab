@@ -31,9 +31,9 @@ def test_create_polls_and_quarantine_is_detected_by_reason():
     """Asynchronous create: the card reads start_failed and the 404 reason, not a status code."""
     service = (APP / "services/wilab-api.service.ts").read_text()
     create = service.split("public startNetwork(", 1)[1].split("\n  public ", 1)[0]
-    assert "runtime_state !== 'starting'" in create and "timer(" in create
+    assert "status.state !== 'starting'" in create and "timer(" in create
     card = (APP / "components/network-card/network-card.component.ts").read_text()
-    assert "runtime_state === 'start_failed'" in card
+    assert "network.state === 'start_failed'" in card
     # Every 404 reason becomes a sentence (REV-13), invalidated included.
     assert "reservationGoneText(err)" in card
     recovery = (APP / "services/recovery-response.ts").read_text()

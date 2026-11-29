@@ -6,10 +6,11 @@ nel [CHANGELOG](CHANGELOG.md) e in [docs/](docs/): qui non si ripete.
 <a id="cap-1"></a>
 ## 1. Come lavorare
 
-### 1.1 Da dove ripartire (stato del 2026-11-28)
+### 1.1 Da dove ripartire (stato del 2026-11-29)
 
-- Versione in corso: **4.0.0**, non rilasciata, **in chiusura**. Branch `fix/reservation-lifecycle`,
-  mai spinto. La prossima è la **4.1.0**.
+- Versione in corso: **4.0.0**, datata 2026-11-29 nel CHANGELOG, **PR verso `main` in apertura**.
+  Branch `fix/reservation-lifecycle`, spinto su `origin`. Dopo il merge: tag `4.0.0`. La prossima è
+  la **4.1.0**.
 - **Decisione del 2026-11-28: la 4.1.0 non esiste più.** Né la 4.0.0 né la 4.1.0 erano mai state
   rilasciate: il progetto è tornato a 4.0.0 e il CHANGELOG ha una sola sezione 4.0.0 con il risultato
   finale (dove le due erano in conflitto vale la scelta più recente). Nella storia del repository
@@ -23,11 +24,17 @@ nel [CHANGELOG](CHANGELOG.md) e in [docs/](docs/): qui non si ripete.
   roadmap della serie 5. Il piano è il [capitolo 2](#cap-2).
 - **Macchina:** Ubuntu Server 26.04.1, kernel 7.0.0-44, unica macchina, fa da server e da sviluppo.
   NetworkManager disinstallato, `wpa_supplicant` mascherato, `ens18` di systemd-networkd, radio
-  `unmanaged`. Due antenne `mt7921u`. La unit systemd installata è quella del template
+  `unmanaged`. Due antenne USB `mt7921u` più, dal 2026-11-29, la scheda interna `wls16`
+  (`rtw89_8852be`, non USB): Wi-Lab ne gestisce tre. La unit systemd installata è quella del template
   (`KillMode=mixed`, reinstallata il 2026-11-28). Wi-Lab è escluso da needrestart.
-- **Stato del codice (2026-11-28, 22:30):** tutto attivo (servizio riavviato alle 22:25), **non
-  committato** il lavoro dopo `57da012` (CI commentata, pulizia ruff/mypy, test nuovi,
-  `HostapdScanFailure`). Verifiche: 1223 unit verdi, `make lint` e `make type-check` puliti.
+- **Stato del codice (2026-11-29, 16:10):** tutto attivo (servizio riavviato alle 16:09).
+  `requirements.lock` rigenerato il 2026-11-29 (uvicorn 0.55.0, `packaging` tolto dal runtime e
+  dichiarato in `requirements-dev.txt` per il test del lock). Verifiche: 1255 unit verdi, `make lint` e
+  `make type-check` puliti.
+- **Prove del 2026-11-29** (ultimi 4 commit: `antenna_selection`, IP dell'API client, uptime,
+  `reserved_seconds`; lock nuovo; servizio riavviato alle 16:09): E2E standard 71 passed, 10 skipped,
+  0 failed in 10 minuti, nessun `ERROR` di Wi-Lab nel journal. Non ripetuti: e2e lenti, riavvio, USB,
+  long run.
 - **Prove del 2026-11-28, sul codice di oggi** (servizio riavviato prima di ogni gruppo):
   - E2E standard: 65 passed, 11 skipped, 0 failed, nessun `ERROR` di Wi-Lab nel journal.
   - E2E completi con `WILAB_E2E_SLOW=1` e `WILAB_E2E_RESTART=1`: 68 passed, 8 skipped, 0 failed (5 USB
@@ -110,6 +117,21 @@ Prese (non vanno ridiscusse):
   `tx_packets` non li conta (3 pacchetti in 10 s con l'AP attivo), `survey dump` è vuoto in modalità AP.
   Il controllo serve per driver che contano i beacon (Realtek): va in
   [TODOs/reliability/beacon-check.md](TODOs/reliability/beacon-check.md), con un'opzione per driver.
+- **`reservation_id` in `GET /antennas` (2026-11-29):** ogni antenna prenotata mostra il suo
+  `reservation_id` a ogni API client con il token. Annulla SEC-2, accettato per la 4.0.0. L'interfaccia
+  web mostra la card di un'antenna prenotata da altri come la propria, ma grigia, senza password, senza
+  bottoni né comandi. Nella 5.0.0 va rivalutato: SEC-3 (paragrafo 2.8). La sezione `access_point` in
+  `GET /antennas/{interface}`, aggiunta e tolta lo stesso giorno, non serve più.
+- **`state` unico delle antenne (2026-11-29):** in `GET /antennas` e `GET /antennas/{interface}` un
+  solo campo `state` sostituisce `access_point_active`, `recovery_state` e `runtime_state`. Valori in
+  ordine di precedenza: `unavailable`, `recovering`, `cleaning_up` (nuovo: pulizia fallita, prima
+  visibile solo in `degraded_reasons`), `stop_failed`, `starting`, `start_failed`, `restoring_ap`,
+  `restoring_dhcp`, `dhcp_failed`, `restore_failed`, `active`, `reserved`, `free`. `free` coincide con
+  `free_antennas`. Reservation e quarantena si leggono insieme (`state_snapshot`). `GET /access-point`
+  resta con `active` e un suo `state` (stessi nomi): `runtime_state` è stato rinominato `state`, e
+  al posto di `null` dice `active` (AP su, niente in corso) o `reserved` (nessun AP). Il polling del
+  create finisce quando `state` non è più `starting`. `error` (sempre presente, oggetto solo con
+  `start_failed`) ha ora un esempio e una spiegazione nello Swagger. La card della web UI mostra lo stato.
 - **Tipi stretti; TX power non stabile nella 4.0.0:** come nel CHANGELOG (capitolo "API documentation").
 - **QoS (2026-11-28):** sperimentale fino alla 4.6.0, che lo rende rilasciabile così com'è; il refactor
   completo è nella serie 5 (paragrafi 2.7 e 2.9). Tutto ciò che lo riguarda, difetti aperti compresi,
@@ -159,7 +181,8 @@ Il lavoro è fatto; manca solo ciò che serve per rilasciare.
 |:---:|---|
 | 1 | ✅ E2E completi (standard, lunghi, riavvio) e long run di 2 ore: fatti il 2026-11-28 (paragrafo 1.1). Restano a scelta: e2e USB, long run dopo la correzione di `HostapdScanFailure`. |
 | 2 | Rilettura dello Swagger (`/docs`) nel browser. |
-| 3 | Tabella Statistics del CHANGELOG, data del rilascio, `requirements.lock`. |
+| 3 | ✅ Tabella Statistics del CHANGELOG, data del rilascio (2026-11-29), `requirements.lock`: fatti il 2026-11-29. |
+| 4 | PR verso `main`, merge, tag `4.0.0`. |
 
 **Massimi di retry consigliati al client** (`docs/ap-creation-procedure.md` §3.1 e §3.4: 30 ripetizioni
 per `1006`, 12 per `503 / 1012`, 60 per `1002`, 3 dopo una risposta persa; timeout HTTP di 30 s, 60 s
@@ -246,6 +269,8 @@ Qui va tutto ciò che cambia quello che un client vede, e ciò che nella serie 4
 |---|---|---|
 | CI | **Attività propedeutica, da ridefinire.** `ci.yml` è stato tolto il 2026-11-28 (commentato, GitHub avviava comunque una run; usava Python 3.12, il server usa 3.14): il vecchio workflow è l'esempio in [TODOs/infrastructure/ci.md](TODOs/infrastructure/ci.md). Da rifare: la CI e i rilasci (`.github/workflows/`) prima del resto della serie 5. Le proposte raccolte finora sono il blocco B e C2 di [ARCH-11](#arch-11) (riepilogo della run, pulizia delle run delle PR, documentazione API nei rilasci con `swagger.html` autonomo, spec e immagine del frontend); vanno riviste, non prese come sono. | Nella serie 4 la CI resta com'è. |
 | Pydantic | **Estendere l'uso di pydantic.** Le risposte costruite come `dict` (oggetto antenna, `checks`, `degraded_reasons`, envelope degli errori) diventano modelli pydantic; lo stato interno resta in `@dataclass`. Dettagli in [TODOs/infrastructure/pydantic-models.md](TODOs/infrastructure/pydantic-models.md). | Refactor interno, nessuna urgenza; da fare con il contratto invariato. |
+| SEC-3 | **`reservation_id` pubblico (decisione del 2026-11-29).** Dalla 4.0.0 `GET /antennas` mostra il `reservation_id` di ogni antenna prenotata a chiunque abbia il token: chiunque può leggere, cambiare o fermare l'AP di un altro client (annulla SEC-2). Serve all'interfaccia web per mostrare in sola lettura le antenne prenotate da altri. Nella 5.0.0 valutare come comportarsi: per esempio un ID pubblico in sola lettura distinto da un segreto per i comandi, oppure account e ruoli ([TODOs/frontend/accounts.md](TODOs/frontend/accounts.md)). | Cambia il contratto. Per ora va bene così. |
+| UI-POLL | **Polling N+1 o eventi (2026-11-29).** Oggi la web UI legge `GET /status` e `GET /antennas` ogni 10 s, poi `GET /access-point/{reservation_id}` ogni 5 s per ogni antenna prenotata, sue e di altri (`reservation_id` pubblico, SEC-3): N+1 chiamate, ognuna legge `iw` e i lease e può rispondere `503 / 1006`. Con 2-3 antenne il costo è trascurabile (ciclo del 2026-11-29: nessun `503`). La nuova interfaccia della 5.0.0 deve scegliere fra tenere il polling N+1 e passare agli eventi ([TODOs/events/event-stream.md](TODOs/events/event-stream.md)). Scartata: mettere i dati dell'access point in `GET /antennas` (ripete `GET /access-point`; sezione `access_point` aggiunta e tolta il 2026-11-29). | Dipende dal disegno della nuova interfaccia. |
 | UI | **Refactor dell'interfaccia web.** Ancora da pensare; le idee raccolte sono in [TODOs/frontend/](TODOs/frontend/). | Lavoro grande, da progettare. |
 | [FS-22](#fs-22) | `POST /reservations` risponde `201` invece di `200`. | Cambia un codice di stato. |
 | [FS-19](#fs-19) | Un timeout di un comando sulla radio è un guasto radio (retry del server, quarantena), non `start_failed`. | Cambia l'esito che il client legge per lo stesso guasto. |
@@ -453,7 +478,7 @@ alla macchina. Il distacco simulato con un AP attivo può bloccare la VM (23/11)
 ### 4.3 Run sulla macchina via API (tester)
 
 - **Monitoraggio continuo in ogni run:** `GET /api/v2/status` ogni 10-30 s (`status`, ogni voce di
-  `degraded_reasons`, `recovery_state` e `runtime_state` delle antenne); `restarts` di
+  `degraded_reasons`, `state` delle antenne); `restarts` di
   `GET .../network` prima e dopo ogni test: ogni aumento corrisponde a un `restoring_ap` visto.
 - **Long run** (`WILAB_LONG_RUN=1 .venv/bin/pytest tests/long-run -s`, 2 ore): da rieseguire prima di
   ogni rilascio; ora finisce con il confronto di memoria, descrittori e thread del servizio (PERF-7).

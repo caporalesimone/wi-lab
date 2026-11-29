@@ -207,6 +207,7 @@ IDs of `Fable-Notes.md`.
 | `test_frontend_captive_portal.py` | The frontend lets the user select the captive portal and shows its state |
 | `test_frontend_tx_warning.py` | The TX power warnings of the frontend |
 | `test_frontend_wifi_modes.py` | The frontend offers what the antenna supports (HAP-10, HAP-11) |
+| `test_frontend_watched_card.py` | Each card shows the state of its antenna. A card that another user reserved shows its access point: grey, without the password, without buttons |
 
 `test_soak.py` reads two environment variables: `WILAB_SOAK_STEPS` (default `10000`, 5 seconds
 each) for a longer simulation, and `WILAB_SOAK_SEED` for a different one.
@@ -214,7 +215,8 @@ each) for a longer simulation, and `WILAB_SOAK_SEED` for a different one.
 ### Frontend Specs
 
 The frontend has its own specs (`frontend/src/**/*.spec.ts`; today
-`wilab-api.service.spec.ts`, for the create of `WilabApiService`). Run them with
+`wilab-api.service.spec.ts`, for the create of `WilabApiService`; `duration.spec.ts`, for
+the format of the durations; `antenna-state.spec.ts`, for the labels of the antenna states). Run them with
 `make frontend-test`. The target compiles the specs with the `tsc` of the project. Then the test
 runner of Node runs them in the frontend build image. The RxJS `TestScheduler` controls the
 polling times. A browser is not necessary. Docker is necessary.
@@ -306,7 +308,7 @@ Examples: `NetworkManager(config, configured_devices(config))`,
 Each create runs as in production: the `POST` answers `202` and the start runs in a background
 job. `create_network(client, headers, url, body)` sends the `POST` and polls
 `GET /access-point/{reservation_id}` until the start ends. It returns the `POST` answer and the
-result: the access point, `runtime_state: start_failed` with `error`, or `404` with the `reason`.
+result: the access point, `state: start_failed` with `error`, or `404` with the `reason`.
 If the server refuses the `POST` immediately (`422`, `409`, `404`), the function returns that
 answer two times. `test_async_create.py` tests the contract itself (`202`, polling, cancel).
 

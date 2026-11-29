@@ -49,7 +49,7 @@ and then releases the antenna.
 1. `GET /api/v2/antennas`: see the antennas, how many are free, and the limits of a reservation.
 2. `POST /api/v2/reservations` with `{"duration_seconds": 600}`: keep the `reservation_id` of the answer.
 3. `POST /api/v2/access-point/{reservation_id}` with the settings: the answer is `202`, the start runs in the background.
-4. `GET /api/v2/access-point/{reservation_id}` every 1 s to 2 s, until `active` is `true` and `runtime_state` is `null`.
+4. `GET /api/v2/access-point/{reservation_id}` every 1 s to 2 s, until `state` is not `starting`: `active` is a success, `start_failed` a failure (see `error`).
 5. `DELETE /api/v2/reservations/{reservation_id}`: the server stops the access point and frees the antenna.
 
 Each operation below gives its answers and the client action for each answer.
@@ -93,12 +93,12 @@ control flow. `detail.message` is for display only.
 | 503 | 1006 | `device_busy` | 2 s | Access point (read, stop, Internet), QoS profile; create only in its `200` case | Nothing was changed. Repeat the same request after `Retry-After`. |
 | 409 | 1007 | `access_point_not_active` | no | Stop, Internet, QoS profile | The reservation is valid but no access point runs. Create one first. For a stop: nothing to do. |
 | 409 | 1008 | `access_point_already_active` | no | Create | An access point with other settings runs or starts. Read it, or stop it first. |
-| 409 | 1009 | `restoration_in_progress` | no | Create | The watchdog repairs the access point. Poll the access point until `runtime_state` is `null`. |
+| 409 | 1009 | `restoration_in_progress` | no | Create | The watchdog repairs the access point. Poll the access point until `state` is `active`. |
 | 409 | 1010 | `qos_profile_already_active` | no | Start a QoS profile | Stop the profile first. |
 | 409 | 1011 | `qos_profile_not_active` | no | Stop a QoS profile | Nothing to do. |
 | 503 | 1012 | `stop_incomplete` | 5 s | Stop | The stop did not complete. Repeat the stop after `Retry-After`, until `200`. |
 | 409 | 1012 | `stop_incomplete` | no | Create, Internet, QoS profile | The last stop did not complete. Repeat the stop until `200`, then send the request again. |
-| (200) | 1013 | `startup_failed` | no | Read the access point: in `error`, with `runtime_state: start_failed` | The start failed and was rolled back; `error.stage` says where. The reservation is valid. Do not retry automatically. |
+| (200) | 1013 | `startup_failed` | no | Read the access point: in `error`, with `state: start_failed` | The start failed and was rolled back; `error.stage` says where. The reservation is valid. Do not retry automatically. |
 
 **Generic codes** (`code` is the HTTP status)
 
@@ -167,7 +167,7 @@ OPENAPI_TAGS = [
         "Create, read and stop the access point of a reservation, and set its Internet access. "
         "One reservation has a maximum of one access point. The create is asynchronous: poll "
         "`GET /access-point/{reservation_id}` for the result. A watchdog repairs an access point "
-        "that fails (`runtime_state`), and `restarts` counts its repairs."
+        "that fails (`state`), and `restarts` counts its repairs. `error` tells why the last create failed."
     )},
     {"name": "QoS Profiles", "description": (
         "**Experimental:** QoS will change in a future version, its API and its behavior. Do not "

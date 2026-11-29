@@ -144,7 +144,7 @@ def test_half_stopped_network_is_reported_as_stop_incomplete_only(running, monke
     finally:
         manager._stop_failed.discard(device)
     entry = next(a for a in data["antennas"] if a["interface"] == device)
-    assert entry["runtime_state"] == "stop_failed"
+    assert entry["state"] == "stop_failed"
     assert [r["code"] for r in data["service"]["degraded_reasons"]] == ["access_point_stop_incomplete"]
 
 

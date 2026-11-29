@@ -95,7 +95,8 @@ class TestStatusEndpoint:
         assert data['service'] == {'health': 'good', 'free_antennas': total - 1, 'degraded_reasons': [], 'restart_required': None}
         listing = client.get('/api/v2/antennas', headers=headers).json()
         assert listing['free_antennas'] == total - 1
-        assert not any(a['access_point_active'] for a in listing['antennas'])
+        states = [a['state'] for a in listing['antennas']]
+        assert states.count('reserved') == 1 and states.count('free') == listing['free_antennas']
         other = next(a['interface'] for a in listing['antennas'] if a['reservation'] is None)
         context.reservations._blocked[other] = False          # quarantined: degraded and not free
         data = client.get('/api/v2/status', headers=headers).json()
@@ -111,7 +112,7 @@ class TestStatusEndpoint:
         data = resp.json()
         listing = client.get('/api/v2/antennas', headers={'Authorization': valid_token}).json()
         assert data['service'] == {'health': 'good', 'free_antennas': len(listing['antennas']), 'degraded_reasons': [], 'restart_required': None}
-        assert not any(a['access_point_active'] for a in listing['antennas'])
+        assert all(a['state'] == 'free' for a in listing['antennas'])
         assert data['checks']['commands'] == {'stuck': 0}
 
     def test_status_degraded_when_a_command_is_stuck_in_the_kernel(self, client, valid_token, monkeypatch):
@@ -361,7 +362,7 @@ class TestNetworkCreateEndpoint:
             client, {'Authorization': valid_token}, f'/api/v2/access-point/{reservation_id}',
             network_body(ssid='TestAP', channel=6, encryption='wpa2', password='testpass123', band='2.4ghz', tx_power_level=4))
         assert created.status_code == 202
-        assert resp.json()['runtime_state'] == 'start_failed'
+        assert resp.json()['state'] == 'start_failed'
         assert resp.json()['error'] == {
             'code': 1013, 'reason': 'startup_failed', 'stage': None,
             'message': 'Failed to start AP: hostapd failed to start',
@@ -422,7 +423,7 @@ class TestNetworkGetEndpoint:
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert (data['active'], data['runtime_state'], data['error']) == (False, None, None)
+        assert (data['active'], data['state'], data['error']) == (False, 'reserved', None)
         assert data['restarts'] == {'ap': 0, 'dhcp': 0, 'last_at': None, 'last_reason': None}
 
     def test_get_network_status_invalid_reservation(self, client, valid_token):
@@ -631,7 +632,7 @@ class TestNetworkDeleteEndpoint:
         assert (resp.json()['detail']['code'], resp.json()['detail']['reason']) == (1012, 'stop_incomplete')
         assert 'stuck in the kernel' in resp.json()['detail']['message']
         assert manager.stop_failed('wls16')
-        assert client.get(url, headers=headers).json()['runtime_state'] == 'stop_failed'
+        assert client.get(url, headers=headers).json()['state'] == 'stop_failed'
         # A create now has its own code, not 1008: repeat the DELETE, then the create.
         create = client.post(url, headers=headers, json=network_body(
             ssid='OtherAP', channel=6, encryption='wpa2', password='testpass123', band='2.4ghz',
@@ -676,7 +677,7 @@ class TestNetworkDeleteEndpoint:
             client, {'Authorization': valid_token}, f'/api/v2/access-point/{reservation_id}',
             network_body(ssid='TestAP', channel=6, encryption='open', band='2.4ghz', tx_power_level=4),
         )
-        assert resp.json()['runtime_state'] == 'start_failed'
+        assert resp.json()['state'] == 'start_failed'
         detail = resp.json()['error']
         assert (detail['code'], detail['reason'], detail['stage']) == (1013, 'startup_failed', 'dhcp')
         assert 'dnsmasq refused' in detail['message']
@@ -904,7 +905,7 @@ class TestStatusReservationInfo:
     """Tests for reservation info in status endpoint (Task 6)."""
 
     def test_status_antennas_have_reservation_and_network_active(self, client, valid_token, monkeypatch):
-        """Each antenna has `reservation` (null when free) and `access_point_active` (API-1)."""
+        """Each antenna has `reservation` (null when free) and `state` (API-1)."""
         cfg = load_config()
         rmgr = ReservationManager(configured_devices(cfg))
         monkeypatch.setattr(client.app.state.context, 'reservations', rmgr)
@@ -916,7 +917,8 @@ class TestStatusReservationInfo:
         assert 'display_name' in net_entry
         assert 'interface' in net_entry
         assert net_entry['reservation'] is None
-        assert net_entry['access_point_active'] is False
+        assert net_entry['state'] == 'free'
+        assert 'access_point_active' not in net_entry and 'runtime_state' not in net_entry and 'recovery_state' not in net_entry
         assert 'reserved' not in net_entry and 'reservation_remaining_seconds' not in net_entry
 
     def test_status_reservation_expiry_after_reservation(self, client, valid_token, reservation_id):
@@ -1156,13 +1158,16 @@ class TestUnlimitedReservationAPI:
             json={'duration_seconds': 0},
         )
         assert resp.status_code == 200
+        reservation_id = resp.json()['reservation_id']
 
         # Check status
         resp = client.get('/api/v2/antennas', headers={'Authorization': valid_token})
         assert resp.status_code == 200
         data = resp.json()
         reserved_net = [n for n in data['antennas'] if n['reservation'] is not None]
-        assert reserved_net[0]['reservation'] == {'expires_at': None, 'expires_in': None, 'api_client_ip': 'testclient'}
+        assert reserved_net[0]['reservation'] == {
+            'reservation_id': reservation_id, 'expires_at': None, 'expires_in': None, 'api_client_ip': 'testclient',
+        }
 
 
 def test_unexpected_error_is_answered_without_dropping_the_connection(caplog):
@@ -1261,7 +1266,7 @@ def test_stop_retry_budget_with_a_fake_clock(stop_clock, monkeypatch):
     assert lock.acquire(blocking=False)   # the failed stop did not keep the device
     lock.release()
     state = client.get(url, headers=headers)
-    assert (state.status_code, state.json()["runtime_state"]) == (200, "stop_failed")
+    assert (state.status_code, state.json()["state"]) == (200, "stop_failed")
 
     clock["pauses"].clear()
     calls = {"n": 0}
@@ -1296,6 +1301,14 @@ class TestApiClientIp:
         assert [a['reservation']['api_client_ip'] for a in reserved] == ['testclient']
         one = client.get(f"/api/v2/antennas/{reserved[0]['interface']}", headers={'Authorization': valid_token})
         assert one.json()['reservation']['api_client_ip'] == 'testclient'
+
+    def test_antennas_show_the_reservation_id(self, client, valid_token, reservation_id):
+        """Every API client with the token reads the reservation ID of each reserved antenna."""
+        antennas = client.get('/api/v2/antennas', headers={'Authorization': valid_token}).json()['antennas']
+        reserved = [a for a in antennas if a['reservation'] is not None]
+        assert [a['reservation']['reservation_id'] for a in reserved] == [reservation_id]
+        one = client.get(f"/api/v2/antennas/{reserved[0]['interface']}", headers={'Authorization': valid_token})
+        assert one.json()['reservation']['reservation_id'] == reservation_id
 
     def test_the_access_point_answer_does_not_change(self, client, valid_token, reservation_id):
         """Only the antenna objects have the IP: the reservation of the access point answer stays as it was."""

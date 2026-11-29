@@ -10,12 +10,13 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { interval, Subscription } from 'rxjs';
 import { WilabApiService } from '../../services/wilab-api.service';
-import { AntennaCapabilities, ClientInfo, NetworkCreateRequest, NetworkStatus } from '../../models/network.models';
+import { AntennaCapabilities, ClientInfo, NetworkCreateRequest, NetworkStatus, RuntimeState } from '../../models/network.models';
 import { ApiError, apiErrorToast, reservationGoneText } from '../../services/recovery-response';
 import { environment } from '../../../environments/environment';
 import { GENERATION_LABELS, NetworkFormDialogComponent } from '../network-form-dialog/network-form-dialog.component';
 import { InterfaceSlot } from '../../app.component';
 import { formatDuration } from '../../services/duration';
+import { antennaState } from '../../services/antenna-state';
 
 @Component({
   selector: 'app-network-card',
@@ -61,6 +62,11 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
     return formatDuration(this.slot.reservedSeconds + running);
   }
 
+  /** `state` of the antenna in GET /antennas (every 10 s): label, colour and tooltip. */
+  public get stateView() {
+    return antennaState(this.slot.state);
+  }
+
   public get isMine(): boolean {
     return this.slot.myReservation !== null;
   }
@@ -77,9 +83,24 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
     return this.slot.myReservation?.reservation_id ?? '';
   }
 
-  /** GET /access-point/{reservation_id} when read; /status (every 10 s) only before the first read (REV-13). */
-  public get runtimeState() {
-    return this.status === null ? this.slot.runtimeState : this.status.runtime_state;
+  /** Reserved by another user and its ID is known: the card shows its access point, read only. */
+  public get isWatched(): boolean {
+    return this.isOccupied && !!this.slot.otherReservationId;
+  }
+
+  /** The reservation whose access point the card reads: mine, else the watched one, else ''. */
+  private get viewedReservationId(): string {
+    return this.isMine ? this.reservationId : this.isWatched ? this.slot.otherReservationId ?? '' : '';
+  }
+
+  /**
+   * The operation in progress on the access point, or null: `state` of GET /access-point/{reservation_id}
+   * when read, of GET /antennas (every 10 s) only before the first read (REV-13).
+   */
+  public get runtimeState(): RuntimeState | null | undefined {
+    if (this.status === null) return this.slot.runtimeState;
+    const state = this.status.state;
+    return state === 'active' || state === 'reserved' ? null : state;
   }
 
   /** A start runs, launched here or elsewhere (reload, another tab). */
@@ -99,7 +120,7 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
       || this.runtimeState === 'stop_failed';
   }
 
-  /** A sentence for every runtime_state of GET /access-point/{reservation_id} or /status. */
+  /** A sentence for every operation in progress (`state` of GET /access-point/{reservation_id}). */
   public get runtimeStateLabel(): string | null {
     switch (this.runtimeState) {
       case 'starting': return 'Starting the access point...';
@@ -157,6 +178,8 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
   public ngOnInit(): void {
     if (this.isMine) {
       this.startOwned();
+    } else if (this.isWatched) {
+      this.startWatched();
     }
     if (this.isOccupied) {
       if (this.slot.otherReservationSeconds !== null) {
@@ -167,11 +190,15 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
 
   public ngOnChanges(changes: SimpleChanges): void {
     if (changes['slot'] && !changes['slot'].firstChange) {
-      const previousId = changes['slot'].previousValue?.myReservation?.reservation_id ?? '';
-      if (previousId !== this.reservationId) {
+      const previous: InterfaceSlot | undefined = changes['slot'].previousValue;
+      const previousId = previous?.myReservation?.reservation_id ?? '';
+      const previousWatched = previous?.myReservation ? '' : previous?.otherReservationId ?? '';
+      const watchedId = this.isWatched ? this.slot.otherReservationId ?? '' : '';
+      if (previousId !== this.reservationId || previousWatched !== watchedId) {
         this.stopOwned();
         this.stopOccupiedCountdown();
         if (this.isMine) this.startOwned();
+        else if (this.isWatched) this.startWatched();
       }
       // Sync occupied countdown from API without recreating timer
       if (this.isOccupied && this.slot.otherReservationSeconds !== null) {
@@ -218,6 +245,12 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
     }
   }
 
+  /** Another user's reservation: only reads, no countdown that releases, no control. */
+  private startWatched(): void {
+    this.checkStatus();
+    this.startPolling();
+  }
+
   private stopOwned(): void {
     this.creation?.unsubscribe();
     this.createMessage = null;
@@ -259,19 +292,24 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   public checkStatus(): void {
-    if (!this.isMine || this.createMessage !== null) return;
-    const reservationId = this.reservationId;
+    const reservationId = this.viewedReservationId;
+    if (!reservationId || this.createMessage !== null) return;
 
     this.wilabApiService.getNetworkStatus(reservationId).subscribe({
       next: (networkStatus) => {
-        if (this.reservationId !== reservationId || this.createMessage !== null) return;
+        if (this.viewedReservationId !== reservationId || this.createMessage !== null) return;
         this.status = networkStatus;
-        if (networkStatus.reservation?.expires_in !== undefined && networkStatus.reservation?.expires_in !== null) {
+        if (this.isMine && networkStatus.reservation?.expires_in !== undefined && networkStatus.reservation?.expires_in !== null) {
           this.remainingSeconds = networkStatus.reservation.expires_in;
         }
       },
       error: (err: ApiError) => {
-        if (this.reservationId !== reservationId || this.createMessage !== null) return;
+        if (this.viewedReservationId !== reservationId || this.createMessage !== null) return;
+        if (!this.isMine) {
+          // The other user's reservation ended or cannot be read: the next GET /antennas updates the card.
+          if (err.originalError?.status === 404) this.status = null;
+          return;
+        }
         if (err.originalError?.status === 404) {
           const why = reservationGoneText(err);
           if (why) this.snackBar.open(why, 'Close', { duration: 8000 });
@@ -315,9 +353,9 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
             if (this.reservationId !== reservationId) return;
             // The 202 body first: the card shows "starting" at once, no stale label (REV-13).
             this.status = network;
-            if (network.runtime_state === 'starting') return;
+            if (network.state === 'starting') return;
             this.createMessage = null;
-            if (network.runtime_state === 'start_failed') {
+            if (network.state === 'start_failed') {
               // Non-radio failure, rolled back; the reservation is still valid. The card shows the error.
               const stage = network.error?.stage ? ` (${network.error.stage})` : '';
               this.snackBar.open(`Failed to start network${stage}: ${network.error?.message ?? 'unknown error'}`,
@@ -356,6 +394,7 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   public stopWiFi(): void {
+    if (!this.isMine) return;
     const what = this.status?.active ? `the WiFi network "${this.status?.wifi?.ssid}"` : 'the start or the retries on this antenna';
     if (!confirm(`Are you sure you want to stop ${what}?`)) return;
     this.loading = true;
@@ -383,6 +422,7 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
   }
 
   private setInternet(enabled: boolean): void {
+    if (!this.isMine) return;
     this.loading = true;
     this.wilabApiService.setInternet(this.reservationId, enabled).subscribe({
       next: (state) => {

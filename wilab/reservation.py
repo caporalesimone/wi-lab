@@ -413,6 +413,15 @@ class ReservationManager:
         with self._lock:
             return {r.device_id: r for r in self._reservations.values()}
 
+    def state_snapshot(self) -> tuple[dict[str, Reservation], dict[str, bool]]:
+        """The reservations and the quarantined devices in one read.
+
+        A quarantine removes the reservation and blocks the device under the same
+        lock, so the two never show one device both reserved and quarantined.
+        """
+        with self._lock:
+            return {r.device_id: r for r in self._reservations.values()}, self._blocked.copy()
+
     def expire(self) -> None:
         """Sweep expired reservations outside the request path.
 

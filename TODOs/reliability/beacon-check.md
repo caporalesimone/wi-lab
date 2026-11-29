@@ -43,7 +43,7 @@ Polling then reads:
 ```json
 {
   "active": false,
-  "runtime_state": "start_failed",
+  "state": "start_failed",
   "error": {
     "code": 1013,
     "reason": "startup_failed",
@@ -67,9 +67,8 @@ Response `200`:
     {
       "interface": "wlx001122334455",
       "display_name": "realtek-1",
+      "state": "unavailable",
       "reservation": null,
-      "access_point_active": false,
-      "recovery_state": "unavailable",
       "unavailable_reason": "no beacons in AP mode (driver rtw88_8822bu)"
     }
   ]

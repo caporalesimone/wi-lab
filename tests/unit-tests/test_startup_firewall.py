@@ -106,7 +106,7 @@ def test_api_reports_start_failed_and_keeps_the_reservation(monkeypatch, context
         ]
         _, response = create_network(client, headers, f"/api/v2/access-point/{rid}", network_body(**body))
         network = response.json()
-        assert network["runtime_state"] == "start_failed"
+        assert network["state"] == "start_failed"
         assert "enable Internet" in network["error"]["message"]
         assert network["active"] is False
         assert client.get(f"/api/v2/reservations/{rid}", headers=headers).status_code == 200

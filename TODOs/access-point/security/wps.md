@@ -35,7 +35,7 @@ Response `202`:
 
 ```json
 {
-  "runtime_state": "starting",
+  "state": "starting",
   "active": false
 }
 ```

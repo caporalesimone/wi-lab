@@ -269,10 +269,31 @@ def _doc(name: str) -> str | None:
 _ENCRYPTIONS: list[JsonValue] = ["open", "wpa1", "wpa2", "wpa3", "wpa2-wpa3"]
 _BANDS: list[JsonValue] = ["2.4ghz", "5ghz"]
 
-# Every value of `runtime_state` in the API: a start (create job), a repair
+# Every operation in progress on an access point (`state` other than `active` and `reserved`): a start (create job), a repair
 # (watchdog) or a stop that did not complete (manager).
 RuntimeState = Literal[
     "starting", "start_failed", "restoring_ap", "restoring_dhcp", "dhcp_failed", "restore_failed", "stop_failed",
+]
+# Every value of `state` of an access point in `GET /access-point/{reservation_id}`: the
+# RuntimeState values, `active` (the access point runs, nothing in progress) and `reserved`
+# (no access point, nothing in progress). The same names as `state` of an antenna.
+AccessPointState = Literal[
+    "starting", "start_failed", "restoring_ap", "restoring_dhcp", "dhcp_failed", "restore_failed", "stop_failed",
+    "active", "reserved",
+]
+
+
+def access_point_state(runtime_state: str | None, active: bool) -> str:
+    """`state` of the access point: the operation in progress, else `active` or `reserved`."""
+    return runtime_state or ("active" if active else "reserved")
+
+
+# Every value of `state` of an antenna in `GET /antennas`, in the order of precedence: the
+# first that applies is the state. The access point states have the names of RuntimeState.
+AntennaStatus = Literal[
+    "unavailable", "recovering", "cleaning_up", "stop_failed",
+    "starting", "start_failed", "restoring_ap", "restoring_dhcp", "dhcp_failed", "restore_failed",
+    "active", "reserved", "free",
 ]
 # Where each flat field lives in the body, for validation messages.
 _BODY_PATHS = {
@@ -447,7 +468,11 @@ class ReservationInfo(BaseModel):
 
 
 class AntennaReservationInfo(ReservationInfo):
-    """The reservation of an antenna in `GET /antennas`: also who made it."""
+    """The reservation of an antenna in `GET /antennas`: also its ID and who made it."""
+    reservation_id: str = Field(description=(
+        "ID of the reservation. Every API client with the token can read it and use it to read, "
+        "change or stop the access point of the reservation"
+    ))
     api_client_ip: str | None = Field(
         None, description="IP address of the API client that made the reservation, as the server saw it "
         "(a proxy shows its own address); null if not known",
@@ -475,11 +500,11 @@ class RestartsInfo(BaseModel):
 
 
 class StartError(BaseModel):
-    """Why an asynchronous create failed (`runtime_state: start_failed`)."""
+    """Why the last create failed (`state: start_failed`). The same fields as the error envelope."""
 
-    code: int = Field(description="Error code: 1013 (startup_failed)")
-    reason: str = Field(description="Stable reason: startup_failed")
-    message: str = Field(description="For display")
+    code: int = Field(description="Error code: always 1013 (`startup_failed`)")
+    reason: str = Field(description="Stable reason: always `startup_failed`")
+    message: str = Field(description="What failed, for display. Do not parse it")
     stage: str | None = Field(None, description=(
         "What failed: hostapd, interface, gateway, dhcp, captive_portal, nat, "
         "internet_block, isolation or host_guard; null after an unexpected error"
@@ -491,19 +516,25 @@ class NetworkResponse(BaseModel):
 
     interface: str
     active: bool
-    runtime_state: RuntimeState | None = Field(None, description=(
-        "null: nothing is in progress (with `active: true` the access point is up). "
+    state: AccessPointState = Field(description=(
+        "The state of the access point now. Always present. "
+        "`active`: the access point runs, nothing in progress. "
+        "`reserved`: no access point, nothing in progress; send a create. "
         "`starting`: a create runs, poll this endpoint. "
         "`start_failed`: the create failed for a non-radio reason, see `error`. "
         "`restoring_ap`, `restoring_dhcp`, `dhcp_failed`: the watchdog repairs the access point, wait. "
         "`restore_failed`: the restart failed and the watchdog tries again with a backoff. "
-        "`stop_failed`: a stop did not complete (`503 / 1012`), repeat `DELETE /access-point/{reservation_id}`."
+        "`stop_failed`: a stop did not complete (`503 / 1012`), repeat `DELETE /access-point/{reservation_id}`. "
+        "The same names as `state` of the antenna in `GET /antennas`"
     ))
     reservation: ReservationInfo
     restarts: RestartsInfo = Field(default_factory=RestartsInfo)
     error: StartError | None = Field(None, description=(
-        "Set only with `runtime_state: start_failed`: why the create failed. The reservation "
-        "is still valid; a new create starts again, `DELETE /access-point/{reservation_id}` clears it"
+        "Why the last create failed. Always present: an object only with `state: start_failed`, "
+        "else null. The create answers `202` and the start runs in the background, so a failure "
+        "of the start cannot be the HTTP answer of the create: it is here. The reservation is "
+        "still valid: show the error and do not retry automatically. A new create starts again; "
+        "`DELETE /access-point/{reservation_id}` clears the error"
     ))
     radio: RadioInfo | None = None
     wifi: WifiInfo | None = None
@@ -515,12 +546,12 @@ class NetworkResponse(BaseModel):
     @classmethod
     def from_status(cls, st: NetworkStatus, *, dns_server: str | None = None) -> "NetworkResponse":
         reservation = ReservationInfo(expires_at=st.expires_at, expires_in=st.expires_in)
-        # Pydantic refuses a value outside RuntimeState.
-        runtime_state = cast(RuntimeState | None, st.runtime_state)
+        # Pydantic refuses a value outside AccessPointState.
+        state = cast(AccessPointState, access_point_state(st.runtime_state, st.active))
         configured = st.ssid is not None and st.band is not None and st.channel is not None
         if not (st.active and configured):
             return cls(
-                interface=st.interface, active=st.active, runtime_state=runtime_state,
+                interface=st.interface, active=st.active, state=state,
                 reservation=reservation,
             )
         assert st.ssid is not None and st.band is not None and st.channel is not None
@@ -529,7 +560,7 @@ class NetworkResponse(BaseModel):
         return cls(
             interface=st.interface,
             active=st.active,
-            runtime_state=runtime_state,
+            state=state,
             reservation=reservation,
             radio=RadioInfo(
                 band=st.band,

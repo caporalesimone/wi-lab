@@ -161,22 +161,22 @@ def system_status(
     | `restart_required` | `null`, or the security updates that need a restart (below). Always present. |
 
     A reserve is the only sure way to get an antenna: another client may take the
-    last free one in between. Which antennas run a network is `antennas[].access_point_active`
-    of `GET /antennas`.
+    last free one in between. The state of each antenna is `antennas[].state` of
+    `GET /antennas`.
 
     Each `service.degraded_reasons` entry has a stable `code`, the `interface` it
     concerns (or `null`) and a `message` for display:
 
     | `code` | Meaning |
     |---|---|
-    | `antenna_quarantined` | The antenna has `recovery_state` (in `GET /antennas`): `recovering` (USB reset and probe running) or `unavailable` (re-probed every 30 s, backing off to 15 min). It may return by itself. Not allocatable, even with `reservation: null`. |
-    | `access_point_being_repaired` | A reserved network has `runtime_state` (`restoring_ap`, `restoring_dhcp`, `dhcp_failed`, `restore_failed`). Its owner waits. |
-    | `access_point_stop_incomplete` | A `DELETE /access-point/{reservation_id}` answered `503 / 1012`: the network is half stopped (`runtime_state: stop_failed`) until its owner repeats the DELETE. |
+    | `antenna_quarantined` | The antenna has `state` `recovering` (USB reset and probe running) or `unavailable` (re-probed every 30 s, backing off to 15 min) in `GET /antennas`. It may return by itself. Not allocatable. |
+    | `access_point_being_repaired` | A reserved network is in repair (`state` `restoring_ap`, `restoring_dhcp`, `dhcp_failed` or `restore_failed`). Its owner waits. |
+    | `access_point_stop_incomplete` | A `DELETE /access-point/{reservation_id}` answered `503 / 1012`: the network is half stopped (`state: stop_failed`) until its owner repeats the DELETE. |
     | `hostapd_not_running`, `dnsmasq_not_running` | The AP or DHCP process of that network is dead; the watchdog normally repairs it within seconds. |
     | `nat_rule_missing` | That network has Internet enabled but its NAT rule is missing. |
     | `command_stuck` | A host command did not exit even after SIGKILL: usually a hung Wi-Fi driver; the adapter may need a reset. |
     | `loop_stalled` | A background loop has not run for 3 minutes; Wi-Lab restarts itself when idle. |
-    | `cleanup_failed` | The cleanup after a release or expiry failed; the antenna is held, not allocatable, and the cleanup is repeated (5 s, 15 s, 60 s, then every 5 min). |
+    | `cleanup_failed` | The cleanup after a release or expiry failed; the antenna is held (`state: cleaning_up`), not allocatable, and the cleanup is repeated (5 s, 15 s, 60 s, then every 5 min). |
 
     `service.restart_required` is `null`, or says that security updates were installed on
     the host and need a restart, which Wi-Lab never does by itself (it is excluded
@@ -241,38 +241,56 @@ def _reason(code: str, interface: str | None = None, **values: Any) -> dict[str,
 
 def antenna_state(
     manager: NetworkManager, n: Device, reservations: dict[str, Any], recovery: dict[str, bool],
-    active: Any, reserved_seconds: dict[str, int],
+    active: Any, reserved_seconds: dict[str, int], cleanup_failures: dict[str, int],
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """One antenna's entry of `antennas[]` (also `GET /antennas/{interface}`) and its degraded reasons.
 
-    `interface` comes first in every antenna object of the API. `runtime_state`
-    and `recovery_state` are added only when they apply.
+    `interface` comes first in every antenna object of the API. `state` is one
+    value, the first that applies in the order of `AntennaStatus`.
+    *reservations* and *recovery* must come from one read
+    (`ReservationManager.state_snapshot`).
     """
     entry: dict[str, Any] = {"interface": n.interface, "display_name": n.display_name}
     reasons: list[dict[str, Any]] = []
-    reservation = reservations.get(n.device_id)
+    device = n.device_id
+    reservation = reservations.get(device)
     # API-1: the same reservation object as the reservation and network answers.
     entry["reservation"] = None if reservation is None else {
+        "reservation_id": reservation.reservation_id,
         "expires_at": format_utc_timestamp(reservation.expires_at),
         "expires_in": reservation.expires_in,
         "api_client_ip": reservation.api_client_ip,
     }
-    entry["access_point_active"] = n.device_id in active
-    entry["reserved_seconds"] = reserved_seconds.get(n.device_id, 0)
-    if reservation is not None and (runtime_state := manager.watchdog.state(reservation)):
-        entry["runtime_state"] = runtime_state
-        reasons.append(_reason("access_point_being_repaired", n.interface, state=runtime_state))
-    elif reservation is not None and (job := manager.start_job(reservation)) is not None:
-        entry["runtime_state"] = job.state  # starting or start_failed: not a fault
-    elif manager.stop_failed(n.device_id):
-        # Same state as GET /access-point/{reservation_id}; its half-stopped processes are not
-        # reported again as hostapd/dnsmasq/NAT problems below.
-        entry["runtime_state"] = "stop_failed"
+    entry["reserved_seconds"] = reserved_seconds.get(device, 0)
+
+    repair = manager.watchdog.state(reservation) if reservation is not None else None
+    job = manager.start_job(reservation) if reservation is not None else None
+    stop_failed = manager.stop_failed(device)
+    if repair:
+        reasons.append(_reason("access_point_being_repaired", n.interface, state=repair))
+    if stop_failed:
+        # Its half-stopped processes are not reported again as hostapd/dnsmasq/NAT problems.
         reasons.append(_reason("access_point_stop_incomplete", n.interface))
-    if n.device_id in recovery:
-        state = "recovering" if recovery[n.device_id] else "unavailable"
-        entry["recovery_state"] = state
+
+    state: str
+    if device in recovery:
+        state = "recovering" if recovery[device] else "unavailable"
         reasons.append(_reason("antenna_quarantined", n.interface, state=state))
+    elif reservation is None:
+        state = "free"   # what a reserve can get: the same count as `free_antennas`
+    elif device in cleanup_failures:
+        state = "cleaning_up"
+    elif stop_failed:
+        state = "stop_failed"
+    elif repair:
+        state = repair
+    elif job is not None:
+        state = job.state   # starting or start_failed: not a fault
+    elif device in active:
+        state = "active"
+    else:
+        state = "reserved"
+    entry["state"] = state
     return entry, reasons
 
 
@@ -295,12 +313,13 @@ def assess(manager: NetworkManager, reservation_mgr: ReservationManager) -> dict
 
     reasons: list[dict[str, Any]] = []
     antennas = []
-    reservations = reservation_mgr.snapshot()
-    recovery = reservation_mgr.recovery_snapshot()
+    reservations, recovery = reservation_mgr.state_snapshot()
     cleanup_failures = manager.cleanup_failures()
     reserved_seconds = reservation_mgr.reserved_seconds()
     for n in manager.devices.all():
-        entry, found = antenna_state(manager, n, reservations, recovery, snapshot, reserved_seconds)
+        entry, found = antenna_state(
+            manager, n, reservations, recovery, snapshot, reserved_seconds, cleanup_failures,
+        )
         reasons.extend(found)
         if count := cleanup_failures.get(n.device_id):
             # The release answered 200; the background sweep repeats the cleanup (WD-6).

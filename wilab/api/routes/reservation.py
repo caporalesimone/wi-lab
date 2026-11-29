@@ -69,7 +69,7 @@ class ReservationCreateRequest(BaseModel):
 
 
 class ReservationResponse(BaseModel):
-    reservation_id: str = Field(description="Secret ID of the reservation: the path parameter of every other call")
+    reservation_id: str = Field(description="ID of the reservation: the path parameter of every other call. `GET /antennas` also shows it")
     display_name: str = Field(description="Name of the antenna from the configuration, else its interface")
     interface: str = Field(description="Linux interface name of the reserved antenna")
     expires_at: str | None = Field(

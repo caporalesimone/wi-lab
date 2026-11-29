@@ -194,7 +194,7 @@ def test_api_vanished_interface_is_waited_for_not_quarantined(monkeypatch, conte
         rid = client.post(RESERVE, headers=headers, json={"duration_seconds": 300}).json()["reservation_id"]
         _, result = create_network(client, headers, f"/api/v2/access-point/{rid}", network_body(**PAYLOAD))
         assert pauses == [5]
-        assert result.json()["runtime_state"] == "start_failed"
+        assert result.json()["state"] == "start_failed"
         assert result.json()["error"]["code"] == 1013
         assert client.get(f"{RESERVE}/{rid}", headers=headers).status_code == 200
         assert context.reservations.recovery_snapshot() == {}
@@ -325,12 +325,12 @@ def test_api_cleanup_failure_quarantine_heals_without_restart(monkeypatch, conte
         schedule.assert_not_called()
         status = client.get("/api/v2/status", headers=headers).json()
         assert status["service"]["health"] == "degraded"
-        assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["recovery_state"] == "unavailable"
+        assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["state"] == "unavailable"
         assert client.post(RESERVE, headers=headers, json={"duration_seconds": 60}).status_code == 503
 
         mgr.recovery.reprobe_unavailable(reservations, now=0.0)
         mgr.recovery.reprobe_unavailable(reservations, now=recovery.REPROBE_DELAYS[0])
 
         status = client.get("/api/v2/status", headers=headers).json()
-        assert "recovery_state" not in client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]
+        assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["state"] == "free"
         assert client.post(RESERVE, headers=headers, json={"duration_seconds": 60}).status_code == 200
