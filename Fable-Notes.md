@@ -221,7 +221,7 @@ Ciò che serve a chi deve capire un guasto.
 |---|---|---|
 | [FS-21](#fs-21) | Bassa | Priorità del journal su ogni riga di un traceback (`journalctl -p err` deve mostrarli). |
 | [FS-24](#fs-24) | Bassa | Strumenti rimasti indietro: `diagnose-ap.py`, `issue_txpower_diagnosis.sh`, budget fisso negli e2e, helper e marker non usati, `lint-fix`, `update_version.sh`. |
-| [ARCH-11](#arch-11) D2 | Bassa | Suggerimento sul driver (`make reload-drivers`) nel messaggio di un hostapd ucciso da un segnale. |
+| [ARCH-11](#arch-11) D2 | Bassa | Ogni morte per segnale di hostapd (non solo SIGSEGV) come guasto radio, con il nome del segnale e il suggerimento sul driver (`make reload-drivers`). Dettaglio in ARCH-11. |
 | [NM-1](#nm-1) | Bassa | Prova dei rami dell'installer che disattivano NetworkManager (serve una VM). |
 | Prove | — | ARCH-11 D1 (`make reload-drivers`), BUG-5, WD-5 (paragrafo 4.2). |
 
@@ -267,7 +267,7 @@ Qui va tutto ciò che cambia quello che un client vede, e ciò che nella serie 4
 
 | Id | Cosa fare | Perché non nella serie 4 |
 |---|---|---|
-| CI | **Attività propedeutica, da ridefinire.** `ci.yml` è stato tolto il 2026-11-28 (commentato, GitHub avviava comunque una run; usava Python 3.12, il server usa 3.14): il vecchio workflow è l'esempio in [TODOs/infrastructure/ci.md](TODOs/infrastructure/ci.md). Da rifare: la CI e i rilasci (`.github/workflows/`) prima del resto della serie 5. Le proposte raccolte finora sono il blocco B e C2 di [ARCH-11](#arch-11) (riepilogo della run, pulizia delle run delle PR, documentazione API nei rilasci con `swagger.html` autonomo, spec e immagine del frontend); vanno riviste, non prese come sono. | Nella serie 4 la CI resta com'è. |
+| CI | **Attività propedeutica, da ridefinire.** `ci.yml` è stato tolto il 2026-11-28 (commentato, GitHub avviava comunque una run; usava Python 3.12, il server usa 3.14): il vecchio workflow è l'esempio in [TODOs/infrastructure/ci-cd/ci.md](TODOs/infrastructure/ci-cd/ci.md). Da rifare: la CI e i rilasci (`.github/workflows/`) prima del resto della serie 5. Le proposte raccolte finora sono il blocco B e C2 di [ARCH-11](#arch-11) (riepilogo della run, pulizia delle run delle PR, documentazione API nei rilasci con `swagger.html` autonomo, spec e immagine del frontend); vanno riviste, non prese come sono. | Nella serie 4 la CI resta com'è. |
 | Pydantic | **Estendere l'uso di pydantic.** Le risposte costruite come `dict` (oggetto antenna, `checks`, `degraded_reasons`, envelope degli errori) diventano modelli pydantic; lo stato interno resta in `@dataclass`. Dettagli in [TODOs/infrastructure/pydantic-models.md](TODOs/infrastructure/pydantic-models.md). | Refactor interno, nessuna urgenza; da fare con il contratto invariato. |
 | SEC-3 | **`reservation_id` pubblico (decisione del 2026-11-29).** Dalla 4.0.0 `GET /antennas` mostra il `reservation_id` di ogni antenna prenotata a chiunque abbia il token: chiunque può leggere, cambiare o fermare l'AP di un altro client (annulla SEC-2). Serve all'interfaccia web per mostrare in sola lettura le antenne prenotate da altri. Nella 5.0.0 valutare come comportarsi: per esempio un ID pubblico in sola lettura distinto da un segreto per i comandi, oppure account e ruoli ([TODOs/frontend/accounts.md](TODOs/frontend/accounts.md)). | Cambia il contratto. Per ora va bene così. |
 | UI-POLL | **Polling N+1 o eventi (2026-11-29).** Oggi la web UI legge `GET /status` e `GET /antennas` ogni 10 s, poi `GET /access-point/{reservation_id}` ogni 5 s per ogni antenna prenotata, sue e di altri (`reservation_id` pubblico, SEC-3): N+1 chiamate, ognuna legge `iw` e i lease e può rispondere `503 / 1006`. Con 2-3 antenne il costo è trascurabile (ciclo del 2026-11-29: nessun `503`). La nuova interfaccia della 5.0.0 deve scegliere fra tenere il polling N+1 e passare agli eventi ([TODOs/events/event-stream.md](TODOs/events/event-stream.md)). Scartata: mettere i dati dell'access point in `GET /antennas` (ripete `GET /access-point`; sezione `access_point` aggiunta e tolta il 2026-11-29). | Dipende dal disegno della nuova interfaccia. |
@@ -336,8 +336,16 @@ cercare un'altra regola `ACCEPT ... ESTABLISHED` inserita in cima a FORWARD da u
 > (descrizioni dei gruppi e introduzione dello Swagger riscritte, senza foglio di stile), D1, E; D4 era
 > già coperto; D5 è diventato [NET-14](#net-14). **Restano:** D2 nella 4.3.0; D3 nella 5.0.0; il blocco B e
 > C2 sono l'attività CI della 5.0.0, da ridefinire. A6 è rifiutata.
+>
+> **2026-11-29:** i file di B e C2 (workflow, `ci_summary.py`, `cleanup_pr_runs.py`, il nuovo
+> `export_api_docs.py` e i loro test) sono copiati, come esempi non attivi, in
+> [TODOs/infrastructure/ci-cd/](TODOs/infrastructure/ci-cd/), con la tabella di cosa adattare in
+> `ci.md`. Il branch `feature/device-capabilities` può quindi essere eliminato senza perdere la CI.
 
-`feature/device-capabilities` non verrà unito: è nato prima di questo branch (49 commit da `67508ca`).
+`feature/device-capabilities` non verrà unito: è nato prima di questo branch (51 commit da `67508ca`).
+**2026-11-29:** tutto ciò che serve è stato salvato qui (CI in `TODOs/infrastructure/ci-cd/`,
+capability in `TODOs/reservations/device-capabilities/`, D2 descritta sotto): il branch può essere
+eliminato. Gli hash citati (`122215e`, `d794cfd`) non saranno più raggiungibili.
 Si sceglie cosa riportare, una voce alla volta; nessuna cambia il contratto delle API, tranne dove è
 scritto.
 
@@ -354,7 +362,7 @@ scritto.
 
 **B. CI e rilasci** (`.github/workflows/`): nella 5.0.0, attività propedeutica da ridefinire
 
-Il vecchio `ci.yml` (tolto il 2026-11-28, ora esempio in `TODOs/infrastructure/ci.md`) aveva due job, su ogni pull request e su `main`:
+Il vecchio `ci.yml` (tolto il 2026-11-28, ora esempio in `TODOs/infrastructure/ci-cd/ci.md`) aveva due job, su ogni pull request e su `main`:
 
 - **backend** (Python 3.12, `requirements-dev.txt`, che include `requirements.lock`): validazione di
   `config.example.yaml`, `make lint`, `make type-check`, `make test-local` (con il report di copertura
@@ -383,9 +391,37 @@ Non ci sono workflow di rilascio. L'altro branch aveva in più:
 | # | Proposta | Stato |
 |---|---|---|
 | D1 | `make reload-drivers` e `scripts/reload-drivers.sh`. | ✅ 2026-11-27, adattato: le antenne sono quelle della discovery, mai il driver dell'interfaccia di rete dell'host, rifiutato a servizio attivo (codice 3). Non provato sulla macchina (serve fermare il servizio). |
-| D2 | Un hostapd ucciso da un segnale riportato come crash con un suggerimento sul driver (`122215e`). | 4.3.0. Qui `HostapdSegfault` esiste; manca il suggerimento nel messaggio (ora può citare `make reload-drivers`). |
-| D3 | Capability in `config.yaml` e `required_capabilities` nella reservation. | 5.0.0: cambio di API; oggi le antenne si scelgono con `GET /antennas/{interface}`. |
+| D2 | Un hostapd ucciso da un segnale riportato come crash con un suggerimento sul driver (`122215e`). | 4.3.0. Proposta completa sotto la tabella. |
+| D3 | Capability in `config.yaml` e `required_capabilities` nella reservation. | 5.0.0: cambio di API; oggi le antenne si scelgono con `GET /antennas/{interface}`. Progetto completo, proposta su `kind` e test del branch salvati come documentazione in [TODOs/reservations/device-capabilities/](TODOs/reservations/device-capabilities/) (2026-11-29). **Barriera (2026-11-29):** l'utente non è sicuro che sia una buona scelta e l'idea è già fallita una volta: non implementarla senza una discussione approfondita prima (riquadro STOP nel README della cartella). |
 | D4 | Avviso "TX power non garantito". | Già coperto: TX power dichiarato non stabile. |
+
+**D2 in dettaglio (proposta del 2026-11-29, per la 4.3.0).** Sull'altro branch `122215e` aggiungeva
+`CommandError.killed_by_signal` (nome del segnale da un `returncode` negativo con
+`signal.Signals(-code).name`) e, in `HostapdManager.start`, un messaggio "hostapd crashed (SIGSEGV)
+while starting on <if>. This is usually a driver or firmware fault of the adapter: check 'dmesg |
+tail', then reload the driver or unplug and replug the adapter". Il codice non si copia: lì hostapd
+partiva con `execute_command`, qui è un `ForegroundProcess` e il controllo è
+`HostapdManager._check_process` (`wilab/wifi/hostapd.py`). Qui c'è già di più: `HostapdSegfault` è un
+guasto radio (ripetizioni, poi quarantena e reset USB) e `docs/troubleshooting.md` Issue 7 spiega
+causa, core dump e `make reload-drivers`.
+
+**Il buco che resta:** `_check_process` riconosce solo `-SIGSEGV`. Un hostapd morto per SIGABRT
+(`assert` interno), SIGBUS o SIGILL esce con `-6`, `-7`, `-4` e finisce nel ramo generico
+`HostapdError("hostapd exited with code -6")`: trattato come errore di configurazione, quindi
+`start_failed` con `stage: hostapd`, nessuna ripetizione, nessuna quarantena, messaggio muto. Lo
+stesso numero grezzo appare nel watchdog per un AP attivo ("exited with code -11 on an active
+network", `hostapd.py` intorno alla riga 744).
+
+| # | Cambio | Effetto |
+|---|---|---|
+| a | In `_check_process` ogni codice negativo (morte per segnale) diventa `HostapdCrash(HostapdRadioFailure)`; `HostapdSegfault` ne diventa un caso particolare. Esclusi i segnali mandati da Wi-Lab (stop, annullamento: già `HostapdCancelled`). | SIGABRT, SIGBUS, SIGILL ripetuti e poi quarantena, come SIGSEGV. |
+| b | Il messaggio nomina il segnale (`signal.Signals(-code).name`) e suggerisce: driver o firmware, `dmesg`, `make reload-drivers`. | Journal e `restarts.last_reason` leggibili; niente più "code -11". |
+| c | Stesso nome del segnale nel messaggio del watchdog per un AP attivo. | Diagnosi uguale fra start e riparazione. |
+| d | Test unit: SIGSEGV, SIGABRT, e SIGKILL di un annullamento (che non deve diventare guasto radio). | — |
+
+Circa un'ora. (a) cambia il comportamento visto dal client in un caso raro (`start_failed` →
+ripetizioni e poi `404 reservation_invalidated`) ma non endpoint, campi o codici: rispetta il
+congelamento della serie 4. Il commit originale non serve più: tutto ciò che conta è qui.
 
 **E. Regole sul CHANGELOG:** ✅ adottate il 2026-11-27 (paragrafo 1.2) e applicate a tutto il file.
 L'altro branch usa CRLF; qui `.gitattributes` impone LF: si tiene LF.

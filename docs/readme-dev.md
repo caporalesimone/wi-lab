@@ -132,7 +132,7 @@ The sequence of calls for an API client is in
 ## Make Targets
 
 `make help` shows the full list. The [Makefile](../Makefile) is the only entry point for the
-checks. The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci.md](../TODOs/infrastructure/ci.md)).
+checks. The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci-cd/ci.md](../TODOs/infrastructure/ci-cd/ci.md)).
 
 | Target | Function |
 |---|---|

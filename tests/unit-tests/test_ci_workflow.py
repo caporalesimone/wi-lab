@@ -5,7 +5,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-TODO = ROOT / "TODOs" / "infrastructure" / "ci.md"
+TODO = ROOT / "TODOs" / "infrastructure" / "ci-cd" / "ci.md"
 
 
 def test_there_is_no_workflow():
