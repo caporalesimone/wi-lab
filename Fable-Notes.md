@@ -33,8 +33,17 @@ nel [CHANGELOG](CHANGELOG.md) e in [docs/](docs/): qui non si ripete.
   `make type-check` puliti.
 - **Prove del 2026-11-29** (ultimi 4 commit: `antenna_selection`, IP dell'API client, uptime,
   `reserved_seconds`; lock nuovo; servizio riavviato alle 16:09): E2E standard 71 passed, 10 skipped,
-  0 failed in 10 minuti, nessun `ERROR` di Wi-Lab nel journal. Non ripetuti: e2e lenti, riavvio, USB,
-  long run.
+  0 failed in 10 minuti, nessun `ERROR` di Wi-Lab nel journal.
+- **Prove del 2026-11-29 sera, su `d967b4e`** (stato unico `state`, `reservation_id` in
+  `GET /antennas`; servizio riavviato prima di ogni gruppo; 1 h 28 min in tutto):
+  - E2E completi con `WILAB_E2E_SLOW=1` e `WILAB_E2E_RESTART=1`: 75 passed, 6 skipped, 0 failed in
+    25 minuti (5 USB esclusi di proposito, 1 lock xtables assente con nf_tables). 0 `ERROR` nel journal.
+  - Long run di 60 minuti: 6 passed, 0 failed. Sequential 39 AP/0 errori, parallel 139/0, chaos 562
+    azioni e 282 AP/0, hold 42 AP e 34 controlli/0, burst 394 AP con 12 kill tutti recuperati e 73
+    cancel durante l'avvio/0, resources ok. 0 `ERROR` nel journal. È il primo long run dopo la
+    correzione di `HostapdScanFailure`: nessun errore di scan.
+  - Memoria (RSS) del servizio a fine run: 94 MB (H-12).
+  - Non eseguiti: e2e USB.
 - **Prove del 2026-11-28, sul codice di oggi** (servizio riavviato prima di ogni gruppo):
   - E2E standard: 65 passed, 11 skipped, 0 failed, nessun `ERROR` di Wi-Lab nel journal.
   - E2E completi con `WILAB_E2E_SLOW=1` e `WILAB_E2E_RESTART=1`: 68 passed, 8 skipped, 0 failed (5 USB
@@ -179,7 +188,7 @@ Il lavoro è fatto; manca solo ciò che serve per rilasciare.
 
 | Ordine | Cosa fare |
 |:---:|---|
-| 1 | ✅ E2E completi (standard, lunghi, riavvio) e long run di 2 ore: fatti il 2026-11-28 (paragrafo 1.1). Restano a scelta: e2e USB, long run dopo la correzione di `HostapdScanFailure`. |
+| 1 | ✅ E2E completi (standard, lunghi, riavvio) e long run di 2 ore: fatti il 2026-11-28 e ripetuti il 2026-11-29 su `d967b4e` (E2E completi e long run di 60 minuti, 0 failed; paragrafo 1.1). Resta a scelta: e2e USB. |
 | 2 | Rilettura dello Swagger (`/docs`) nel browser. |
 | 3 | ✅ Tabella Statistics del CHANGELOG, data del rilascio (2026-11-29), `requirements.lock`: fatti il 2026-11-29. |
 | 4 | PR verso `main`, merge, tag `4.0.0`. |
