@@ -295,6 +295,10 @@ button {
   }
 }
 
+.reserved-total {
+  white-space: nowrap;
+}
+
 @media (max-width: 600px) {
   .network-card {
     min-width: 100%;

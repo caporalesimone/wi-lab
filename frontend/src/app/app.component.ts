@@ -24,19 +24,7 @@ import {
   ReservationResponse,
   AntennaListResponse, NoDeviceAvailableError, RestartRequired, StatusResponse } from './models/network.models';
 import { ApiError, RecoveryCode, apiErrorToast, retryAfterSeconds } from './services/recovery-response';
-
-/** Uptime with only the units that are not zero: "22d 23h 14m 22s", "3d 5s", "45s". */
-export function formatUptime(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const parts: [number, string][] = [
-    [Math.floor(total / 86400), 'd'],
-    [Math.floor((total % 86400) / 3600), 'h'],
-    [Math.floor((total % 3600) / 60), 'm'],
-    [total % 60, 's'],
-  ];
-  const shown = parts.filter(([value]) => value > 0).map(([value, unit]) => `${value}${unit}`);
-  return shown.length ? shown.join(' ') : '0s';
-}
+import { formatDuration } from './services/duration';
 
 /** Unified view-model for each interface card. */
 export interface InterfaceSlot {
@@ -48,6 +36,11 @@ export interface InterfaceSlot {
   otherReservationSeconds: number | null;
   /** IP address of the API client that holds another user's reservation, null if not known */
   otherReservationIp: string | null;
+  /** Real time reserved since the server started, when the list arrived (Date.now() in `reservedAt`) */
+  reservedSeconds: number;
+  reservedAt: number;
+  /** A reservation holds the antenna now: the reserved time grows between two lists */
+  reservedRunning: boolean;
   recoveryState?: RecoveryState;
   runtimeState?: RuntimeState | null;
   /** Set when this client owns the reservation */
@@ -261,7 +254,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private tickUptime(): void {
     this.uptimeText = this.uptimeBase === null
-      ? null : formatUptime(this.uptimeBase.seconds + (Date.now() - this.uptimeBase.at) / 1000);
+      ? null : formatDuration(this.uptimeBase.seconds + (Date.now() - this.uptimeBase.at) / 1000);
   }
 
   private showDegradedReasons(status: StatusResponse, list: AntennaListResponse): void {
@@ -284,6 +277,9 @@ export class AppComponent implements OnInit, OnDestroy {
         occupiedByOther: !myRes && n.reservation !== null,
         otherReservationSeconds: myRes ? null : n.reservation?.expires_in ?? null,
         otherReservationIp: myRes ? null : n.reservation?.api_client_ip ?? null,
+        reservedSeconds: n.reserved_seconds ?? 0,
+        reservedAt: Date.now(),
+        reservedRunning: n.reservation !== null,
         recoveryState: n.recovery_state,
         runtimeState: n.runtime_state ?? null,
         myReservation: myRes,
@@ -377,7 +373,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.myReservations.delete(interfaceName);
     this.persistReservations();
     this.slots = this.slots.map(slot => slot.interface === interfaceName
-      ? { ...slot, myReservation: null, occupiedByOther: true } : slot);
+      ? { ...slot, myReservation: null, occupiedByOther: true, reservedRunning: false } : slot);
     this.capacityError = null;
     this.clearCapacityTimer();
     this.refreshStatus();

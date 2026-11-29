@@ -15,6 +15,7 @@ import { ApiError, apiErrorToast, reservationGoneText } from '../../services/rec
 import { environment } from '../../../environments/environment';
 import { GENERATION_LABELS, NetworkFormDialogComponent } from '../network-form-dialog/network-form-dialog.component';
 import { InterfaceSlot } from '../../app.component';
+import { formatDuration } from '../../services/duration';
 
 @Component({
   selector: 'app-network-card',
@@ -53,6 +54,12 @@ export class NetworkCardComponent implements OnInit, OnDestroy, OnChanges {
   /** Local countdown for occupied cards (ticks every second) */
   occupiedCountdown = 0;
   private occupiedTimer: ReturnType<typeof setInterval> | null = null;
+
+  /** Real time this antenna was reserved since the server started; it grows while a reservation holds it. */
+  public get reservedTotalText(): string {
+    const running = this.slot.reservedRunning ? (Date.now() - this.slot.reservedAt) / 1000 : 0;
+    return formatDuration(this.slot.reservedSeconds + running);
+  }
 
   public get isMine(): boolean {
     return this.slot.myReservation !== null;

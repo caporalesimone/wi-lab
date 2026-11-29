@@ -13,7 +13,12 @@
         <mat-icon *ngIf="slot.recoveryState">build</mat-icon>
         {{ slot.display_name }}
       </mat-card-title>
-      <mat-card-subtitle>{{ slot.interface }}</mat-card-subtitle>
+      <mat-card-subtitle>
+        {{ slot.interface }}
+        <span class="reserved-total" matTooltip="Real time reserved since the server started (not the requested durations)">
+          &middot; Reserved {{ reservedTotalText }}
+        </span>
+      </mat-card-subtitle>
     </div>
     <div *ngIf="isMine && status?.active"
       class="internet-status-badge"

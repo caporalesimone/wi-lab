@@ -26,7 +26,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 | 🔧 Maintenance changes | 29 |
 | 🔄 CI/CD changes | 1 |
 | ✅ Test changes | 8 |
-| 📦 Commits since 3.0.0 | 273 |
+| 📦 Commits since 3.0.0 | 274 |
 
 Counts are the entries of the sections below and `git rev-list --count 3.0.0..HEAD`, as of 2026-11-28.
 
@@ -74,7 +74,7 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 - Antenna recovery: a quarantined USB antenna is reset through its USB port and returns only after a test access point starts (Fable WD-4).
 - Antenna discovery: Wi-Lab finds the antennas at startup and every 30 s, so an antenna connected later needs no restart.
 - `GET /status` has `started_at` and `uptime_seconds`; the web UI shows the uptime in its toolbar.
-- `GET /antennas` has `reserved_seconds` for each antenna: the real time that reservations held it since the service started, not the requested duration.
+- `GET /antennas` has `reserved_seconds` for each antenna: the real time that reservations held it since the service started, not the requested duration. Each card of the web UI shows it.
 - `GET /status` has `restart_required`: which installed security updates need a restart or a reboot. Wi-Lab never restarts by itself.
 - Startup prechecks: without root or a required command, the service exits with code `78` and systemd does not restart it (Fable NM-1).
 - `--validate-config` checks a `config.yaml` offline, with clear errors and warnings.

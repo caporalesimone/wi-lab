@@ -59,6 +59,8 @@ export interface InterfaceInfo {
   /** null: no reservation holds the antenna. Unlimited: both fields null. */
   reservation: StatusReservation | null;
   access_point_active: boolean;
+  /** Real time that reservations held the antenna since the server started. */
+  reserved_seconds?: number;
   recovery_state?: RecoveryState;
   runtime_state?: RuntimeState;
 }
