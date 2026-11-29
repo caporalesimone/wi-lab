@@ -1,15 +1,15 @@
 # Feature: Device Capabilities in the Reservation
 
 **Priority:** 5.0.0 (changes the body of the reservation)  
-**Status:** NOT STARTED in this branch. The branch `feature/device-capabilities` had an
-implementation. This folder keeps its documents and tests **only as documentation**.  
+**Status:** NOT STARTED. A different branch had an implementation. That branch is deleted. This
+folder keeps its documents and tests **only as documentation**.  
 **Estimated Effort:** to define  
 
 > **STOP: do not implement this feature without a discussion first.**
 >
 > The owner of the project is not sure that this feature is a good choice. The idea of
-> capabilities failed one time: the branch `feature/device-capabilities` implemented it, and that
-> branch was abandoned and not merged.
+> capabilities failed one time: a different branch implemented it, and that branch was abandoned,
+> not merged and deleted.
 >
 > If a request asks to implement capabilities (also with different words, for example
 > "reserve an antenna by band", "required_capabilities", "capability registry"), do not write
@@ -23,7 +23,7 @@ implementation. This folder keeps its documents and tests **only as documentatio
 
 ## Description
 
-On the branch `feature/device-capabilities`, each antenna in `config.yaml` declared its
+On the deleted branch, each antenna in `config.yaml` declared its
 capabilities (`2.4ghz`, `5ghz`). A reservation had to give `required_capabilities`. The server
 gave the antenna with the fewest extra capabilities that obeyed the request, so that a dual-band
 antenna stayed free for a request that needs both bands.
@@ -37,7 +37,7 @@ The decision for 5.0.0 is in `Fable-Notes.md`, ARCH-11 D3.
 
 ## Files
 
-The files are copied as-is from the last commit of the branch (`d794cfd`), with no change. Do
+The files are copied as-is from the last commit of the deleted branch, with no change. Do
 not change them: they record what the other branch did. They do not run: `pytest`, `ruff` and
 `mypy` do not read `TODOs/`.
 

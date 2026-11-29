@@ -34,11 +34,11 @@ make test-local-quick && make lint && make type-check
 - [ ] Attach the offline API documentation (`scripts/export_api_docs.py`) to each GitHub release.
 - [ ] Add a unit test that makes sure the workflow runs the same checks as `CLAUDE.md`.
 
-## Files from the Branch `feature/device-capabilities`
+## Files from the Capabilities Branch
 
-The branch `feature/device-capabilities` had more CI work than this branch. Its files are in this
-folder **only as documentation**. They are copied as-is from the last commit of that branch
-(`d794cfd`), with no change. They do not run:
+The branch of the device capabilities had more CI work than this branch. That branch is deleted.
+Its files are in this folder **only as documentation**. They are copied as-is from its last
+commit, with no change. They do not run:
 
 - GitHub runs only the workflows in `.github/workflows/`.
 - `pytest`, `ruff` and `mypy` do not read `TODOs/`.

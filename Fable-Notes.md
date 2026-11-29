@@ -336,9 +336,9 @@ cercare un'altra regola `ACCEPT ... ESTABLISHED` inserita in cima a FORWARD da u
 ---
 
 <a id="arch-11"></a>
-### ARCH-11 (4.3.0, 5.0.0) - Cosa portare dal branch `feature/device-capabilities`
+### ARCH-11 (4.3.0, 5.0.0) - Cosa portare dal branch delle capability (eliminato)
 
-**Gravità:** Bassa · **Confidenza:** Confermato (`git show feature/device-capabilities:<file>`) ·
+**Gravità:** Bassa · **Confidenza:** Confermato (letto sul branch prima della sua eliminazione) ·
 **File:** radice del repository, `.github/workflows/`, `scripts/`
 
 > **Stato (2026-11-28):** Fatti A1 (`CLAUDE.md`, con la regola ASD-STE100), A2, A3, A4, A5, C1
@@ -349,12 +349,12 @@ cercare un'altra regola `ACCEPT ... ESTABLISHED` inserita in cima a FORWARD da u
 > **2026-11-29:** i file di B e C2 (workflow, `ci_summary.py`, `cleanup_pr_runs.py`, il nuovo
 > `export_api_docs.py` e i loro test) sono copiati, come esempi non attivi, in
 > [TODOs/infrastructure/ci-cd/](TODOs/infrastructure/ci-cd/), con la tabella di cosa adattare in
-> `ci.md`. Il branch `feature/device-capabilities` può quindi essere eliminato senza perdere la CI.
+> `ci.md`. Il branch è stato quindi eliminato senza perdere la CI.
 
-`feature/device-capabilities` non verrà unito: è nato prima di questo branch (51 commit da `67508ca`).
-**2026-11-29:** tutto ciò che serve è stato salvato qui (CI in `TODOs/infrastructure/ci-cd/`,
-capability in `TODOs/reservations/device-capabilities/`, D2 descritta sotto): il branch può essere
-eliminato. Gli hash citati (`122215e`, `d794cfd`) non saranno più raggiungibili.
+Il branch delle capability non è mai stato unito: era nato prima di questo branch. **2026-11-29:**
+tutto ciò che serve è stato salvato qui (CI in `TODOs/infrastructure/ci-cd/`, capability in
+`TODOs/reservations/device-capabilities/`, D2 descritta sotto), poi il branch è stato eliminato, in
+locale e su `origin`. I suoi commit non sono più raggiungibili.
 Si sceglie cosa riportare, una voce alla volta; nessuna cambia il contratto delle API, tranne dove è
 scritto.
 
@@ -400,11 +400,11 @@ Non ci sono workflow di rilascio. L'altro branch aveva in più:
 | # | Proposta | Stato |
 |---|---|---|
 | D1 | `make reload-drivers` e `scripts/reload-drivers.sh`. | ✅ 2026-11-27, adattato: le antenne sono quelle della discovery, mai il driver dell'interfaccia di rete dell'host, rifiutato a servizio attivo (codice 3). Non provato sulla macchina (serve fermare il servizio). |
-| D2 | Un hostapd ucciso da un segnale riportato come crash con un suggerimento sul driver (`122215e`). | 4.3.0. Proposta completa sotto la tabella. |
+| D2 | Un hostapd ucciso da un segnale riportato come crash con un suggerimento sul driver. | 4.3.0. Proposta completa sotto la tabella. |
 | D3 | Capability in `config.yaml` e `required_capabilities` nella reservation. | 5.0.0: cambio di API; oggi le antenne si scelgono con `GET /antennas/{interface}`. Progetto completo, proposta su `kind` e test del branch salvati come documentazione in [TODOs/reservations/device-capabilities/](TODOs/reservations/device-capabilities/) (2026-11-29). **Barriera (2026-11-29):** l'utente non è sicuro che sia una buona scelta e l'idea è già fallita una volta: non implementarla senza una discussione approfondita prima (riquadro STOP nel README della cartella). |
 | D4 | Avviso "TX power non garantito". | Già coperto: TX power dichiarato non stabile. |
 
-**D2 in dettaglio (proposta del 2026-11-29, per la 4.3.0).** Sull'altro branch `122215e` aggiungeva
+**D2 in dettaglio (proposta del 2026-11-29, per la 4.3.0).** Sull'altro branch un commit aggiungeva
 `CommandError.killed_by_signal` (nome del segnale da un `returncode` negativo con
 `signal.Signals(-code).name`) e, in `HostapdManager.start`, un messaggio "hostapd crashed (SIGSEGV)
 while starting on <if>. This is usually a driver or firmware fault of the adapter: check 'dmesg |
