@@ -25,9 +25,9 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 | 🐛 Bug fixes | 39 |
 | 🔧 Maintenance changes | 29 |
 | ✅ Test changes | 8 |
-| 📦 Commits since 3.0.0 | 276 |
+| 📦 Commits since 3.0.0 | ~280 |
 
-Counts are the entries of the sections below and `git rev-list --count 3.0.0..HEAD`, as of 2026-11-29.
+Counts are the entries of the sections below, as of 2026-11-29. The number of commits is `git rev-list --count 3.0.0..HEAD`, rounded to the nearest 5.
 
 ### ⚠️ Breaking Changes
 
