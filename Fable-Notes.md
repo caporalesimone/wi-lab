@@ -14,11 +14,12 @@ nel [CHANGELOG](CHANGELOG.md) e in [docs/](docs/): qui non si ripete.
   rilasciate: il progetto è tornato a 4.0.0 e il CHANGELOG ha una sola sezione 4.0.0 con il risultato
   finale (dove le due erano in conflitto vale la scelta più recente). Nella storia del repository
   restano commit che dicono "4.1.0": vanno ignorati. Tutti i rilasci del piano sono scalati di uno
-  (la vecchia 4.2.0 è la 4.1.0, e così via fino alla 4.5.0 del QoS). La 4.0.0 rompe la compatibilità
+  (la vecchia 4.2.0 è la 4.1.0, e così via). Il 2026-11-29 è stata inserita la 4.5.0 delle statistiche
+  d'uso: il QoS è slittato alla 4.6.0. La 4.0.0 rompe la compatibilità
   con la 3.x ed è una versione di passaggio verso il refactoring della 5.0.0.
 - **Obiettivo: chiudere in fretta la serie 4.** Il contratto delle API è congelato con la 4.0.0. La
-  serie 4 ha ancora al massimo quattro rilasci di stabilizzazione (4.1 … 4.4) e uno dedicato al QoS
-  (4.5). Tutto ciò che cambia il comportamento visto dal client, o che è meno importante, è nella
+  serie 4 ha ancora al massimo quattro rilasci di stabilizzazione (4.1 … 4.4), uno per le statistiche
+  d'uso (4.5) e uno dedicato al QoS (4.6). Tutto ciò che cambia il comportamento visto dal client, o che è meno importante, è nella
   roadmap della serie 5. Il piano è il [capitolo 2](#cap-2).
 - **Macchina:** Ubuntu Server 26.04.1, kernel 7.0.0-44, unica macchina, fa da server e da sviluppo.
   NetworkManager disinstallato, `wpa_supplicant` mascherato, `ens18` di systemd-networkd, radio
@@ -55,8 +56,9 @@ Si lavora nell'ordine del capitolo 2: prima la chiusura della 4.0.0, poi un rila
   baco che quella versione aveva, nessuna per i difetti nati e corretti durante lo sviluppo; i dettagli delle API non vanno nel CHANGELOG ma in Swagger e in `docs/` (decisione del 2026-11-28); la data si aggiorna
   quando si modifica una versione già datata. Prima del rilascio aggiornare la tabella Statistics.
 - **Serie 4 congelata (dalla 4.0.0):** una correzione non cambia endpoint, campi, codici, stati,
-  validazione né requisiti di installazione. Se li cambia, va nella 5.0.0 (paragrafo 2.7). Unica
-  eccezione: le rotte del QoS, sperimentali, che la 4.5.0 può rivedere.
+  validazione né requisiti di installazione. Se li cambia, va nella 5.0.0 (paragrafo 2.8). Due
+  eccezioni: le aggiunte delle statistiche d'uso nella 4.5.0 (nessun campo esistente cambia) e le
+  rotte del QoS, sperimentali, che la 4.6.0 può rivedere.
 - **Un rilascio della serie 4 è piccolo:** contiene solo i punti della sua tabella nel capitolo 2. Un
   punto nuovo va nel primo rilascio non ancora chiuso, oppure nella serie 5 se non è urgente.
 - **Una scheda chiusa si toglie da qui** (capitolo 2, capitolo 3 e la sua riga nel capitolo 4): resta
@@ -95,7 +97,7 @@ Prese (non vanno ridiscusse):
 - **`health` in `GET /antennas/{interface}` (2026-11-27):** budget usati e limite del driver, quando si
   libera il prossimo, quarantene e ultimo reset USB, dall'avvio del servizio. Non in `GET /antennas`.
 - **Piano dei rilasci (2026-11-28):** al massimo quattro rilasci di stabilizzazione nella serie 4
-  (4.1 … 4.4), più la 4.5 dedicata al QoS; i cambi di comportamento e i lavori meno urgenti nella
+  (4.1 … 4.4), più la 4.5 delle statistiche d'uso e la 4.6 dedicata al QoS; i cambi di comportamento e i lavori meno urgenti nella
   serie 5, che è una roadmap ([capitolo 2](#cap-2)).
 - **Frontend:** rifatto nella 5.0.0, ancora da pensare. Le idee raccolte finora sono in
   [TODOs/frontend/](TODOs/frontend/) (container, nuova applicazione, account; ciò che era REV-15 è in
@@ -109,8 +111,8 @@ Prese (non vanno ridiscusse):
   Il controllo serve per driver che contano i beacon (Realtek): va in
   [TODOs/reliability/beacon-check.md](TODOs/reliability/beacon-check.md), con un'opzione per driver.
 - **Tipi stretti; TX power non stabile nella 4.0.0:** come nel CHANGELOG (capitolo "API documentation").
-- **QoS (2026-11-28):** sperimentale fino alla 4.5.0, che lo rende rilasciabile così com'è; il refactor
-  completo è nella serie 5 (paragrafi 2.6 e 2.8). Tutto ciò che lo riguarda, difetti aperti compresi,
+- **QoS (2026-11-28):** sperimentale fino alla 4.6.0, che lo rende rilasciabile così com'è; il refactor
+  completo è nella serie 5 (paragrafi 2.7 e 2.9). Tutto ciò che lo riguarda, difetti aperti compresi,
   è in [TODOs/testing/qos-v2.md](TODOs/testing/qos-v2.md): qui non si annota nulla del QoS.
 - **TX power (2026-11-28):** gli endpoint `.../txpower` sono stati tolti. L'MT7921U in modalità AP ignora
   il livello (sempre circa 18 dBm), `iw` riporta sempre 3 dBm, e cambiarlo su un AP attivo ha staccato
@@ -139,11 +141,12 @@ noto di uno strumento esterno · **Ipotesi** da provare sulla macchina prima di 
 | [4.2.0](#rel-420) | Firewall e host verificati | No |
 | [4.3.0](#rel-430) | Journal, diagnostica e strumenti | No |
 | [4.4.0](#rel-440) | Prova di accettazione | No |
-| [4.5.0](#rel-450) | QoS reso rilasciabile | Solo le rotte del QoS |
+| [4.5.0](#rel-450) | Statistiche d'uso degli access point | Solo aggiunte (campi ed endpoint di statistica) |
+| [4.6.0](#rel-460) | QoS reso rilasciabile | Solo le rotte del QoS |
 | [5.0.0](#rel-500) | Cambi di comportamento e nuova interfaccia web | Sì |
 | [5.x.0](#rel-5x0) | Refactor completo del QoS | Sì (QoS) |
 
-La serie 4 ha **al massimo** i rilasci 4.1 … 4.4 più la 4.5: se un rilascio resta vuoto si salta, non
+La serie 4 ha **al massimo** i rilasci 4.1 … 4.4, la 4.5 delle statistiche d'uso e la 4.6 del QoS: se un rilascio resta vuoto si salta, non
 se ne aggiungono altri. La serie 5 è una roadmap: l'ordine e il contenuto si decidono quando la serie 4
 è chiusa.
 
@@ -202,14 +205,31 @@ Ciò che serve a chi deve capire un guasto.
 <a id="rel-440"></a>
 ### 2.5 4.4.0 - Prova di accettazione
 
-L'ultimo rilascio di stabilizzazione: dopo, la serie 4 riceve solo la 4.5.0.
+L'ultimo rilascio di stabilizzazione: dopo, la serie 4 riceve solo la 4.5.0 (statistiche d'uso) e la 4.6.0 (QoS).
 
 | Id | Gravità | Cosa fare |
 |---|---|---|
 | H-12 | — | **Prova di accettazione della serie 4:** una rete attiva per 7 giorni con un client che ogni minuto si collega, ottiene un indirizzo e raggiunge Internet (paragrafo 4.1). |
 
 <a id="rel-450"></a>
-### 2.6 4.5.0 - QoS reso rilasciabile
+### 2.6 4.5.0 - Statistiche d'uso degli access point
+
+Rilascio dedicato alle statistiche d'uso (proposta del 2026-11-29). `reserved_seconds` (4.0.0) conta
+il tempo delle prenotazioni; questo rilascio conta il **tempo d'uso effettivo**: il tempo in cui un
+access point trasmette sull'antenna. Si può prenotare senza creare reti, quindi i due valori
+differiscono.
+
+| Id | Gravità | Cosa fare |
+|---|---|---|
+| USAGE-1 | — | Tempo d'uso, numero di access point e start falliti per antenna, divisi per tipologia di rete: banda (2.4 / 5 GHz), larghezza, generazione Wi-Fi (4, 5, 6), cifratura (WPA2, WPA3…), Internet, captive portal e le altre combinazioni (scelta **TBD**). Dettagli, dimensioni e decisioni aperte in [TODOs/observability/access-point-usage.md](TODOs/observability/access-point-usage.md). |
+
+Decisioni da prendere prima di iniziare: se i valori sopravvivono a un riavvio (file su disco) o no;
+quali combinazioni mostrare in API e UI; se la riparazione del watchdog e il controllo radar contano
+come tempo d'uso. Il contratto cambia **solo per aggiunte** (un campo `used_seconds` e
+`GET /antennas/{interface}/usage`): nessun campo della 4.0.0 cambia.
+
+<a id="rel-460"></a>
+### 2.7 4.6.0 - QoS reso rilasciabile
 
 Rilascio dedicato al QoS. **Non è il QoS v2:** è una patch che rende il QoS di oggi rilasciabile e
 utilizzabile così com'è, togliendogli l'etichetta di sperimentale. Contiene tutte le correzioni dei
@@ -218,7 +238,7 @@ ammesso nella serie 4, perché il QoS è dichiarato non stabile). Il contenuto s
 arriva, a partire da [TODOs/testing/qos-v2.md](TODOs/testing/qos-v2.md).
 
 <a id="rel-500"></a>
-### 2.7 5.0.0 - Cambi di comportamento e nuova interfaccia web (roadmap)
+### 2.8 5.0.0 - Cambi di comportamento e nuova interfaccia web (roadmap)
 
 Qui va tutto ciò che cambia quello che un client vede, e ciò che nella serie 4 non è urgente.
 
@@ -235,7 +255,7 @@ Qui va tutto ciò che cambia quello che un client vede, e ciò che nella serie 4
 | TODOs | Le funzioni nuove già proposte in [TODOs/](TODOs/) (estendere una reservation, eventi, multi-SSID, …). | Funzioni nuove, non stabilizzazione. |
 
 <a id="rel-5x0"></a>
-### 2.8 5.x.0 - Refactor completo del QoS (roadmap)
+### 2.9 5.x.0 - Refactor completo del QoS (roadmap)
 
 Un rilascio della serie 5, senza numero per ora, dedicato al refactor completo del QoS: motore, API,
 catalogo e documentazione. La proposta è [TODOs/testing/qos-v2.md](TODOs/testing/qos-v2.md).

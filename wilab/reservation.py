@@ -141,7 +141,8 @@ class ReservationManager:
 
     Without a given device, *selection* chooses among the free devices:
     `sequential` takes the first in the antenna order, `round_robin` the one not
-    reserved for the longest time, `random` any. The antenna order is the order
+    reserved for the longest time, `least_reserved` the one with the least real time
+    reserved since the start (`reserved_seconds`), `random` any. The antenna order is the order
     of *configured* (the `antennas` section), then the other interfaces by name.
     Cleanups are serialized with each device's lock.
     """
@@ -460,6 +461,9 @@ class ReservationManager:
             return None
         if self._selection == "random":
             return self._rng.choice(free)
+        if self._selection == "least_reserved":
+            # A free device has no current reservation: its total is what ended ones held.
+            return min(free, key=lambda did: (self._held_total.get(did, 0.0), self._order(did)))
         if self._selection == "round_robin":
             # Never reserved first (in the antenna order), then the oldest reservation.
             return min(free, key=lambda did: (self._last_used.get(did, -1), self._order(did)))

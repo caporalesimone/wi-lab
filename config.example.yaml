@@ -209,8 +209,13 @@ watchdog:
 #                reserved comes first, in the antenna order of `sequential`. With one user, the
 #                antennas are used in turn, not always the same one. A restart of the service
 #                starts the turn again from the antenna order.
+#   least_reserved: the free antenna with the least real time reserved since the service
+#                started (`reserved_seconds` of GET /api/v2/antennas). When two are equal, the
+#                antenna order of `sequential` decides. It spreads the time of use more evenly
+#                than round_robin when reservations have different durations. A restart of the
+#                service sets the times to zero.
 #   random:      a free antenna chosen at random.
-antenna_selection: round_robin
+antenna_selection: least_reserved
 
 # ==================================================================================================
 # WiFi DEVICES (auto-discovered)

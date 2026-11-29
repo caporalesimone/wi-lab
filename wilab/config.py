@@ -91,7 +91,7 @@ class WatchdogConfig(BaseModel):
 
 
 # How a reservation without `interface` chooses among the free antennas (antenna_selection).
-AntennaSelection = Literal["sequential", "round_robin", "random"]
+AntennaSelection = Literal["sequential", "round_robin", "least_reserved", "random"]
 
 
 class AppConfig(BaseModel):

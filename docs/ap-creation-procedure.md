@@ -68,7 +68,7 @@ Content-Type: application/json
 - `duration_seconds: 0` asks for an unlimited reservation. The server accepts it only when
   `reservation_policy.allow_unlimited` is `true`. If not, the answer is `422`.
 - Without `interface` (or with `null`), the server gives a free antenna. The server setting
-  `antenna_selection` chooses it (`sequential`, `round_robin` or `random`; see
+  `antenna_selection` chooses it (`sequential`, `round_robin`, `least_reserved` or `random`; see
   `config.example.yaml`). Do not expect a given antenna: to get one, send its `interface`.
 - To reserve one given antenna, add its `interface` (from `antennas[]` of `GET /api/v2/antennas`):
 

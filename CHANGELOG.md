@@ -26,7 +26,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 | 🔧 Maintenance changes | 29 |
 | 🔄 CI/CD changes | 1 |
 | ✅ Test changes | 8 |
-| 📦 Commits since 3.0.0 | 274 |
+| 📦 Commits since 3.0.0 | 275 |
 
 Counts are the entries of the sections below and `git rev-list --count 3.0.0..HEAD`, as of 2026-11-28.
 
@@ -65,7 +65,7 @@ Counts are the entries of the sections below and `git rev-list --count 3.0.0..HE
 - DFS channels are offered for each antenna with `antennas[].show_dfs_channels`.
 - Antennas API: `GET /antennas` lists the antennas with their state and the IP address of the API client that reserved each one, `GET /antennas/{interface}` gives one antenna with its `health`, and `.../capabilities` gives its encryptions, bands, channels and widths.
 - `POST /reservations` takes an optional `interface` to reserve one given antenna.
-- `antenna_selection` in `config.yaml` sets how a reservation without `interface` chooses the antenna: `sequential` (the first free antenna in a fixed order), `round_robin` (the antennas in turn; the example default) or `random`.
+- `antenna_selection` in `config.yaml` sets how a reservation without `interface` chooses the antenna: `sequential` (the first free antenna in a fixed order), `round_robin` (the antennas in turn), `least_reserved` (the antenna with the least real time reserved; the example default) or `random`.
 - The same create body can be repeated safely: no second access point starts.
 - The server retries a radio failure during the create: 3 starts, then again after pauses, without a time budget. If every start fails, the antenna is quarantined (Fable REV-5).
 - Watchdog: it repairs a running access point (hostapd, dnsmasq, gateway, firewall rules, captive portal) with the same reservation and expiry (Fable WD-1, WD-2, WD-3, WD-7).

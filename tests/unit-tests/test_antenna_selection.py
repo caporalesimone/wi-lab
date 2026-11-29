@@ -62,6 +62,32 @@ class TestRoundRobin:
         assert [_reserve_and_release(mgr) for _ in range(3)] == ["wlan1"] * 3
 
 
+class TestLeastReserved:
+    def test_the_antenna_with_the_least_reserved_time_is_chosen(self, monkeypatch):
+        clock = [1000.0]
+        monkeypatch.setattr("time.monotonic", lambda: clock[0])
+        mgr = _manager("least_reserved", "wlan0", "wlan1")
+        # wlan0: one long reservation (600 s). wlan1: three short ones (3 x 60 s).
+        r = mgr.create(3600)
+        assert r.device_id == "wlan0"  # equal (0 s): the antenna order decides
+        clock[0] += 600
+        mgr.delete(r.reservation_id)
+        chosen = []
+        for _ in range(3):
+            r = mgr.create(3600)
+            chosen.append(r.device_id)
+            clock[0] += 60
+            mgr.delete(r.reservation_id)
+        # round_robin would alternate; least_reserved stays on wlan1 until it has more time.
+        assert chosen == ["wlan1"] * 3
+        assert mgr.reserved_seconds() == {"wlan0": 600, "wlan1": 180}
+
+    def test_a_reserved_antenna_is_not_chosen(self):
+        mgr = _manager("least_reserved", "wlan0", "wlan1")
+        mgr.create(60, device_id="wlan1")
+        assert [_reserve_and_release(mgr) for _ in range(2)] == ["wlan0", "wlan0"]
+
+
 class TestRandom:
     def test_only_free_antennas_are_chosen(self):
         mgr = _manager("random", "wlan0", "wlan1", "wlan2")
@@ -75,7 +101,7 @@ class TestRandom:
         assert {_reserve_and_release(mgr) for _ in range(30)} == {"wlan0", "wlan1", "wlan2"}
 
 
-@pytest.mark.parametrize("selection", ["sequential", "round_robin", "random"])
+@pytest.mark.parametrize("selection", ["sequential", "round_robin", "least_reserved", "random"])
 def test_the_config_accepts_each_selection(selection):
     settings = {**REQUIRED_SETTINGS, "antenna_selection": selection}
     config = AppConfig(auth_token="t", dhcp_base_network="192.168.120.0/24", dns_server="8.8.8.8", **settings)

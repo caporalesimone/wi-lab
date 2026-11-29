@@ -105,7 +105,7 @@ cors_origins: null                      # or a list of trusted frontend origins
 max_timeout: 86400                      # 24 h
 min_timeout: 60                         # 1 min (hard floor: 10 s)
 allow_unlimited_reservation: false      # allow duration_seconds=0
-antenna_selection: round_robin          # sequential | round_robin | random (no `interface` given)
+antenna_selection: least_reserved      # sequential | round_robin | least_reserved | random
 
 # Networking
 dhcp_base_network: "192.168.120.0/24"   # Starting subnet for AP allocation
