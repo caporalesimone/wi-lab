@@ -216,6 +216,7 @@ Detailed guides live in the `docs/` folder:
 
 | Document | Topic |
 |----------|-------|
+| [api-getting-started-4.0.0.md](docs/api-getting-started-4.0.0.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
 | [ap-creation-procedure.md](docs/ap-creation-procedure.md) | API client guide: reservation, access point creation, retry rules, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
 | Swagger UI (`/docs`) | API reference, generated from the code. See [section 6 of the procedure](docs/ap-creation-procedure.md#6-swagger-ui-and-the-openapi-schema) |
