@@ -111,7 +111,8 @@ def _display_name_for(device_id: str, devices: DeviceRegistry) -> str:
         401: {"description": "Unauthorized"},
         422: {"description": (
             "Invalid body: `duration_seconds` outside `reservation_policy` of `GET /antennas`, a wrong "
-            "JSON type, an unknown field, or an `interface` that is not a managed antenna."
+            "JSON type, an unknown field, or an `interface` that is not a managed antenna. "
+            "Or the header `Idempotency-Key` is missing or not valid."
         )},
         409: {
             "description": (

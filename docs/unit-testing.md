@@ -119,6 +119,7 @@ IDs of `Fable-Notes.md`.
 | `test_docs_match_api.py` | Every operation that a document names exists, and no document names a removed operation |
 | `test_shutdown_order.py` | At the service stop the watchdog stops before the discovery and the access points (FS-11) |
 | `test_reservation.py` | Reservation module and reservation endpoints |
+| `test_idempotency_key.py` | The header `Idempotency-Key` of `POST /reservations`: one key never reserves two antennas, `409 / 1014`, the wait of a repeat that arrives during the first request |
 | `test_async_create.py` | Asynchronous create: `202`, polling of `GET /access-point/{reservation_id}`, cancel by release or stop |
 | `test_cancellable_starts.py` | Starts that do not come from the create job can be cancelled (REV-6) |
 | `test_network_sections.py` | Sectioned create body, sectioned `GET` response, Swagger groups (API-8) |

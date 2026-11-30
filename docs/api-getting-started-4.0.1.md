@@ -282,7 +282,8 @@ recommendations. After the maximum, change to **STOP**.
 
 ### 3.1 Procedure
 
-1. Make a new key for this reservation, for example a UUID. Keep it until you have the answer.
+1. Make a new key for this reservation: a random UUID. Do not use a counter or a fixed value.
+   Keep the key until the end of the repeats of this reservation.
 2. Send `POST /reservations` with the key in the header `Idempotency-Key`, and a body with the
    two fields:
 
@@ -301,7 +302,10 @@ recommendations. After the maximum, change to **STOP**.
 |---|---|---|---|
 | `duration_seconds` | Body | Yes | The duration in seconds. The limits are in `reservation_policy` of `GET /antennas`. |
 | `interface` | Body | No (default `null`) | `null`: the server selects the antenna. An interface name: that antenna only. |
-| `Idempotency-Key` | Header | Yes | A new value for each new reservation: 8 to 64 characters, letters, digits, `-` and `_`. A UUID is correct. Use the same value only to repeat the same request after a lost answer. |
+| `Idempotency-Key` | Header | Yes | A new random UUID for each new reservation (8 to 64 characters: letters, digits, `-` and `_`). Use the same value for each repeat of this reservation, with the same body. |
+
+The key prevents a second reservation when you repeat a request. The full rules, and an example,
+are in the [procedure, 1.1](ap-creation-procedure.md#11-the-idempotency-key).
 
 Select a limited duration that is sufficient for the full test. A create or a restart of the
 access point never extends the reservation. At `expires_at`, the server stops the access point
@@ -329,9 +333,16 @@ the API client stops before the release, the antenna stays reserved until an ope
 2. Send the same request again. Repeat a maximum of 3 times.
 3. If the first request reserved an antenna, the answer is `200` with the same
    `reservation_id`. The server does not reserve a second antenna.
-4. If the first request did not arrive, the server reserves now. The answer is `200`.
+4. If the first request did not arrive, the server does the request now. The answer is in
+   [3.2](#32-answers), as for a first request.
 5. If the answer is `409 / 1014` with an `ended_reason`, the first request reserved an antenna,
    and that reservation ended. Make a new key and reserve again.
+6. If you get no answer after 3 repeats, stop and tell an operator. Keep the key: when the
+   server answers again, repeat with the same key.
+
+If your API client can stop and start again during a test, write the key to a file before you
+send the reservation. After the start, repeat the request with that key. If the key is lost, you
+cannot get the reservation back: the antenna stays reserved until the reservation expires.
 
 The server keeps a key while its reservation is valid, and for one hour after the reservation
 ends.
