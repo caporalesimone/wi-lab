@@ -120,9 +120,14 @@ export interface RestartRequired {
 
 export interface ReservationRequest {
   duration_seconds: number;
-  /** Reserve this antenna only (from antennas[] of GET /antennas); omitted: the first free one. */
-  interface?: string | null;
+  /** Reserve this antenna only (from antennas[] of GET /antennas); null: the server selects one. */
+  interface: string | null;
+  /** Required: a new value for each new reservation; the same value only to repeat the same request. */
+  idempotency_key: string;
 }
+
+/** What the reservation dialog returns: the key is added when the request is sent. */
+export type ReservationChoice = Omit<ReservationRequest, 'idempotency_key'>;
 
 /** Body and answer of PUT /access-point/{reservation_id}/internet; also `internet` of the network. */
 export interface InternetState {
@@ -135,6 +140,7 @@ export interface ReservationResponse {
   interface: string;
   expires_at: string | null;
   expires_in: number | null;
+  idempotency_key: string | null;
 }
 
 /** GET /access-point/{reservation_id}: sections are null while the network is not running. */

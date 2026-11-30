@@ -61,9 +61,14 @@ limited time.
 POST /api/v2/reservations
 Content-Type: application/json
 
-{"duration_seconds": 600}
+{"duration_seconds": 600, "interface": null, "idempotency_key": "3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c"}
 ```
 
+- `idempotency_key` is **required**. Make a new key for each new reservation, for example a
+  UUID (8 to 64 characters: letters, digits, `-`, `_`). Keep the key until you have the answer.
+  If the answer is lost, send the same body again with the same key
+  ([3.3](#33-what-to-do-after-a-lost-answer)). The server then answers with the same
+  reservation and does not reserve a second antenna.
 - `GET /api/v2/antennas` gives the limits of `duration_seconds` in `reservation_policy`
   (`min_seconds`, `max_seconds`, `allow_unlimited`).
 - `duration_seconds: 0` asks for an unlimited reservation. The server accepts it only when
@@ -74,17 +79,18 @@ Content-Type: application/json
 - To reserve one given antenna, add its `interface` (from `antennas[]` of `GET /api/v2/antennas`):
 
   ```json
-  {"duration_seconds": 600, "interface": "wlx7419f8176286"}
+  {"duration_seconds": 600, "interface": "wlx7419f8176286", "idempotency_key": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f"}
   ```
 
   The server then reserves that antenna or answers an error. It never gives a different antenna,
   and the error answers are about that antenna only. Leave `interface` out unless you need that
   antenna: you wait less.
 
-The answer `200` has `reservation_id`, `interface`, `display_name`, `expires_at` and `expires_in`.
-Keep `reservation_id`: all the subsequent calls use it, and no call returns it again. The other
-answers (`409 / 1005`, `503 / 1002`, `503 / 1003`, `422`) are in
-[3.1](#31-what-to-do-with-each-answer).
+The answer `200` has `reservation_id`, `interface`, `display_name`, `expires_at`, `expires_in`
+and `idempotency_key`. Keep `reservation_id`: all the subsequent calls use it. `GET /antennas`
+also shows it, but it does not tell you which reservation is yours: after a lost answer, use the
+key. The other answers (`409 / 1005`, `409 / 1014`, `503 / 1002`, `503 / 1003`, `503 / 1006`,
+`422`) are in [3.1](#31-what-to-do-with-each-answer).
 
 Rules of a reservation:
 
@@ -653,16 +659,25 @@ sequenceDiagram
     rect rgba(128,128,128,0.08)
     Note over C,W: Phase 1 - reserve an antenna
     loop Until 200, or until the API client stops
-        C->>W: POST /reservations {duration_seconds, interface (optional)}
+        Note over C: Make a new idempotency_key one time, before the loop.<br/>Each repeat in the loop uses the same key
+        C->>W: POST /reservations {duration_seconds, interface (or null), idempotency_key}
         alt 200
-            W-->>C: reservation_id, interface, display_name, expires_at, expires_in
+            W-->>C: reservation_id, interface, display_name, expires_at, expires_in, idempotency_key
             Note over C: Keep id and interface. Go out of the loop
+        else lost answer (timeout, connection closed)
+            Note over C: Send the same body with the same key.<br/>The server never reserves a second antenna for one key
         else 409 / 1005 all antennas reserved (with interface: that antenna)
             W-->>C: next_available_at, next_available_in (null if no release is scheduled)
             Note over C: Automatic retry permitted: wait next_available_in<br/>(or a backoff of 10 s to 60 s when null), then repeat
         else 503 / 1002 + Retry-After 10
             W-->>C: an antenna is in recovery, no antenna can be given now
             Note over C: Automatic retry permitted: wait Retry-After, then repeat
+        else 503 / 1006 + Retry-After 2
+            W-->>C: a request with the same key still runs
+            Note over C: Automatic retry permitted: wait Retry-After, then repeat with the same key
+        else 409 / 1014
+            W-->>C: the key has a different body, or its reservation ended (ended_reason)
+            Note over C: No retry with this key. A new reservation needs a new key
         else 503 / 1003
             W-->>C: no antenna found or usable, no recovery runs
             Note over C: Immediately after a service start: wait for the discovery (30 s maximum),<br/>read GET /status, then retry. With interface: that antenna is quarantined,<br/>reserve without interface. In other cases, stop and tell an operator
@@ -863,9 +878,11 @@ for the API client: after it, change to **STOP**. The meaning of each code is in
 
 | Answer | Action | Wait before the repeat | Maximum | Notes |
 |---|---|---|---|---|
-| `200` | DONE | — | — | Keep `reservation_id` and `interface`. |
-| `409 / 1005` | REPEAT | `next_available_in` seconds. If it is `null`: a backoff of 10 s to 60 s. | The time that your test can wait | All antennas are reserved (with `interface`: that antenna). An antenna whose cleanup failed counts as reserved until the next cleanup of the server. `next_available_in` is an estimate. It is `null` when no release is scheduled (unlimited reservations). |
-| `503 / 1002` + `Retry-After: 10` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). `Retry-After` is a polling interval, not a promise. |
+| `200` | DONE | — | — | Keep `reservation_id` and `interface`. After a lost answer, the same key gives the same reservation again. |
+| `409 / 1005` | REPEAT | `next_available_in` seconds. If it is `null`: a backoff of 10 s to 60 s. | The time that your test can wait | All antennas are reserved (with `interface`: that antenna). An antenna whose cleanup failed counts as reserved until the next cleanup of the server. `next_available_in` is an estimate. It is `null` when no release is scheduled (unlimited reservations). Repeat with the same key. |
+| `409 / 1014` | FIX | — | — | The `idempotency_key` was used with a different body (`detail.ended_reason: null`), or its reservation ended (`detail.ended_reason` is `reservation_released`, `reservation_expired` or `reservation_invalidated`). A new reservation needs a new key. |
+| `503 / 1002` + `Retry-After: 10` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). `Retry-After` is a polling interval, not a promise. Repeat with the same key. |
+| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | A request with the same key still runs after 10 s. Repeat with the same key. |
 | `503 / 1003` | STOP | — | — | No antenna is usable and no recovery runs. Exception 1: immediately after a service start, wait a maximum of 30 s for the discovery, read `GET /status`, then reserve one time more. Exception 2: with `interface`, that antenna is quarantined: reserve without `interface`. |
 | `422` | FIX | — | — | `duration_seconds` is out of the limits, or `0` while unlimited reservations are off, or `interface` is not a managed antenna. |
 
@@ -950,12 +967,13 @@ crashes.
 ### 3.3 What to do after a lost answer
 
 A lost answer is a transport timeout or a closed connection: the API client does not know if the
-server did the operation. The server has no idempotency key.
+server did the operation. Only `POST /reservations` needs a key (`idempotency_key`) for a safe
+repeat. The other operations are safe to repeat without a key.
 
 | Operation | After a lost answer | How to know the result |
 |---|---|---|
 | All `GET` operations | Repeat immediately. A `GET` changes nothing. | — |
-| `POST /reservations` | **Do not repeat blindly.** It is possible that the server reserved an antenna whose ID you do not know. Read `GET /antennas` first. | If `free_antennas` did not decrease (or, with `interface`, the `reservation` of that antenna is `null`), the request did not arrive: send it again. If not, an antenna is possibly reserved without a known ID: it becomes free when that reservation expires. Then reserve again. |
+| `POST /reservations` | Send the same body again, **with the same `idempotency_key`**. Never make a new key for a repeat. | `200`: the reservation. If the first request reserved an antenna, it is the same `reservation_id`: the server does not reserve a second antenna. If the first request did not arrive, the server reserves now. `409 / 1014` with an `ended_reason`: the first request reserved an antenna, and that reservation ended. |
 | `POST /access-point/{reservation_id}` | Send the same body again, or poll `GET /access-point/{reservation_id}`. | `202`: the start runs. `200`: the access point runs. The same body never starts a second access point. If the poll shows `state: reserved`, the request did not arrive: send it again. |
 | `DELETE /access-point/{reservation_id}` | Repeat. | `200` or `409 / 1007`: stopped. `409 / 1007` means that the first request stopped the access point. |
 | `DELETE /reservations/{reservation_id}` | Repeat. | `200` or `404`: released. `404` with `reservation_released` means that the first request released it. |
@@ -965,8 +983,10 @@ server did the operation. The server has no idempotency key.
 
 - Repeat a maximum of 3 times, with 2 s between the repeats. Then stop and examine the connection
   to the server.
-- An antenna that a lost reserve holds with an **unlimited** reservation stays reserved until an
-  operator releases it. Thus prefer a limited `duration_seconds`.
+- The server keeps a key while its reservation is valid, and for one hour after the reservation
+  ends. If you repeat with the same key, a lost answer never holds an antenna that you do not
+  know. If you make a new key for the repeat, the first reservation stays until it expires. An
+  **unlimited** reservation then stays until an operator releases it.
 
 ### 3.4 Polling intervals and timeouts
 
@@ -988,6 +1008,7 @@ server did the operation. The server has no idempotency key.
 | `503 / 1006` | `Retry-After: 2` |
 | `503 / 1012` (stop) | `Retry-After: 5` |
 | `503 / 1002` (reserve) | `Retry-After: 10` |
+| `503 / 1006` (reserve, the same key runs) | `Retry-After: 2` |
 | `409 / 1005` (reserve) | `detail.next_available_in` seconds, or a backoff of 10 s to 60 s when it is `null` |
 
 Always read the `Retry-After` header: do not write these numbers in the code of the API client.
@@ -997,7 +1018,8 @@ release.
 
 | Operation | The longest time before the server answers |
 |---|---|
-| `GET /status`, `GET /antennas...`, `GET /reservations/{reservation_id}`, `POST /reservations` | Immediate: these calls do not wait for an antenna. |
+| `GET /status`, `GET /antennas...`, `GET /reservations/{reservation_id}` | Immediate: these calls do not wait for an antenna. |
+| `POST /reservations` | Immediate. While a request with the same `idempotency_key` runs: a wait of 10 s (then `503 / 1006`). |
 | `POST /access-point/{reservation_id}` | Immediate (`202`). In its `200` case: a wait of 5 s for the antenna. |
 | `GET /access-point/{reservation_id}`, Internet, QoS profile | A wait of 5 s for the antenna (then `503 / 1006`), plus the operation. |
 | `DELETE /access-point/{reservation_id}` | 30 s when it cancels a start (then `503 / 1006`). 15 s or more when the server repeats a stop that did not complete (then `503 / 1012`). |
@@ -1015,6 +1037,23 @@ def send(call):
             continue
         return r
     raise GiveUp(r.status_code, r.json())
+
+
+def reserve(api, duration_seconds, interface=None):
+    # One key for this reservation. Each repeat below uses the same key.
+    body = {"duration_seconds": duration_seconds, "interface": interface,
+            "idempotency_key": str(uuid.uuid4())}
+    for _ in range(3):
+        try:
+            r = send(lambda: api.post("/reservations", json=body, timeout=30))
+            break
+        except TransportError:
+            sleep(2)  # Lost answer: the same key never reserves a second antenna.
+    else:
+        raise GiveUp("no answer")
+    if r.status_code != 200:
+        raise ReserveFailed(r.status_code, r.json())  # 409 / 1005: wait; 1014, 422: fix.
+    return r.json()
 
 
 def create_ap(api, reservation_id, body):

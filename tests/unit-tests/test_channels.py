@@ -3,7 +3,7 @@
 from unittest.mock import Mock
 
 import pytest
-from conftest import configured_devices, create_network, network_body
+from conftest import configured_devices, create_network, network_body, reservation_body
 from fastapi.testclient import TestClient
 
 from wilab.api import create_app
@@ -42,7 +42,7 @@ def reservation_id(client, valid_token, monkeypatch, context):
     resp = client.post(
         '/api/v2/reservations',
         headers={'Authorization': valid_token},
-        json={'duration_seconds': 3600},
+        json=reservation_body(3600),
     )
     assert resp.status_code == 200
     return resp.json()['reservation_id']

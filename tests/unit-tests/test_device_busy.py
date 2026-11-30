@@ -5,7 +5,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from conftest import active_network, registry_of
+from conftest import active_network, registry_of, reservation_body
 from fastapi.testclient import TestClient
 
 from wilab.api import create_app, dependencies
@@ -50,7 +50,7 @@ def busy_adapter(valid_token, monkeypatch, context, app):
     with TestClient(app) as client:
         headers = {"Authorization": valid_token}
         reservation = client.post(
-            "/api/v2/reservations", headers=headers, json={"duration_seconds": 3600},
+            "/api/v2/reservations", headers=headers, json=reservation_body(3600),
         ).json()
         manager = context.manager
         held, release = threading.Event(), threading.Event()

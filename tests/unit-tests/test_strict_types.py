@@ -1,7 +1,7 @@
 """REV-11 point 4 and API-6: request bodies take only the JSON types they document."""
 
 import pytest
-from conftest import network_body
+from conftest import network_body, reservation_body
 from fastapi.testclient import TestClient
 
 from wilab.api import create_app
@@ -15,7 +15,7 @@ def api():
     with TestClient(create_app()) as client:
         headers = {"Authorization": f"Bearer {load_config().auth_token}"}
         rid = client.post(
-            "/api/v2/reservations", headers=headers, json={"duration_seconds": 600},
+            "/api/v2/reservations", headers=headers, json=reservation_body(600),
         ).json()["reservation_id"]
         yield client, headers, rid
 
@@ -23,7 +23,7 @@ def api():
 @pytest.mark.parametrize("duration", ["600", True, 600.0])
 def test_reservation_duration_must_be_an_integer(api, duration):
     client, headers, _rid = api
-    response = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": duration})
+    response = client.post("/api/v2/reservations", headers=headers, json=reservation_body(duration))
     assert response.status_code == 422, response.text
 
 

@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -402,9 +403,9 @@ class WiLab:
 
     def reserve(self, interface: str | None = None, duration: int = 3600) -> Antenna:
         """Reserve an antenna: the given one, or the first free one."""
-        body: dict[str, Any] = {"duration_seconds": duration}
-        if interface is not None:
-            body["interface"] = interface
+        body: dict[str, Any] = {
+            "duration_seconds": duration, "interface": interface, "idempotency_key": str(uuid.uuid4()),
+        }
         response = self.http.post("/reservations", json=body)
         response.raise_for_status()
         data = response.json()

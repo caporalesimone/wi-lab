@@ -179,15 +179,19 @@ All requests require the header `Authorization: Bearer <auth_token>`.
 curl -X POST http://localhost:8080/api/v2/reservations \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
-  -d '{"duration_seconds": 900}'
+  -d "{\"duration_seconds\": 900, \"interface\": null, \"idempotency_key\": \"$(uuidgen)\"}"
+
+# idempotency_key is required: a new value for each new reservation.
+# If the answer is lost, send the same body again with the same key.
 
 # Response:
 # {
 #   "reservation_id": "a1b2c3d4",
-#   "interface": "wlxbc071dc527d6",
 #   "display_name": "bench-antenna-1",
+#   "interface": "wlxbc071dc527d6",
 #   "expires_at": "2026-04-16T15:15:00Z",
-#   "expires_in": 900
+#   "expires_in": 900,
+#   "idempotency_key": "3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c"
 # }
 
 # 2. Create a WiFi network on the reserved device (asynchronous: answers 202, "state": "starting")
@@ -216,7 +220,7 @@ Detailed guides live in the `docs/` folder:
 
 | Document | Topic |
 |----------|-------|
-| [api-getting-started-4.0.0.md](docs/api-getting-started-4.0.0.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
+| [api-getting-started-4.0.1.md](docs/api-getting-started-4.0.1.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
 | [ap-creation-procedure.md](docs/ap-creation-procedure.md) | API client guide: reservation, access point creation, retry rules, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
 | Swagger UI (`/docs`) | API reference, generated from the code. See [section 6 of the procedure](docs/ap-creation-procedure.md#6-swagger-ui-and-the-openapi-schema) |

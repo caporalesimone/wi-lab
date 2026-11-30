@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from conftest import active_network, configured_devices, registry_of
+from conftest import active_network, configured_devices, registry_of, reservation_body
 from fastapi.testclient import TestClient
 
 from wilab.config import load_config
@@ -170,7 +170,7 @@ def _cleanup_reason(client, headers):
 
 
 def _reserve(client, headers):
-    return client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 300})
+    return client.post("/api/v2/reservations", headers=headers, json=reservation_body(300))
 
 
 def test_cleanup_backoff_through_the_release_and_the_expiry_loop(stuck_release, monkeypatch):

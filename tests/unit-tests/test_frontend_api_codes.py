@@ -53,6 +53,17 @@ def test_the_reservation_dialog_can_choose_an_antenna():
     dialog = (APP / "components/reservation-dialog/reservation-dialog.component.ts").read_text()
     html = (APP / "components/reservation-dialog/reservation-dialog.component.html").read_text()
     assert 'formControlName="interface"' in html and "Any free antenna" in html
-    assert "chosen ? { ...request, interface: chosen } : request" in dialog
+    assert "({ ...request, interface: chosen || null })" in dialog
     app = (APP / "app.component.ts").read_text()
     assert "antennas: this.antennaChoices()" in app
+
+
+def test_each_reservation_choice_gets_a_new_idempotency_key():
+    """A new key for each choice in the dialog; the retry after a recovery repeats the same request."""
+    app = (APP / "app.component.ts").read_text()
+    assert "this.createReservation({ ...result, idempotency_key: newIdempotencyKey() })" in app
+    assert "this.createReservation(this.recoveryRequest)" in app
+    # crypto.randomUUID() is missing on plain HTTP; getRandomValues() is not.
+    assert "crypto.getRandomValues" in app and "randomUUID" not in app.replace("crypto.randomUUID() exists", "")
+    models = (APP / "models/network.models.ts").read_text()
+    assert "  idempotency_key: string;\n" in models

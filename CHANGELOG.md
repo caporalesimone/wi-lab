@@ -9,6 +9,29 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
+## [4.0.1] - Unreleased
+
+### ⚠️ Breaking Changes
+
+**API** (the details are in [API documentation](#-api-documentation-401))
+
+- `POST /reservations` requires `idempotency_key`. A repeat with the same key answers the same reservation and never reserves a second antenna. A body without it answers `422` (Fable API-11).
+
+### 🐛 Bug Fixes
+
+- The documents said that no call returns `reservation_id` again. `GET /antennas` shows it (Fable API-11).
+
+### 🔌 API documentation (4.0.1)
+
+| Document | Content |
+|---|---|
+| [docs/ap-creation-procedure.md](docs/ap-creation-procedure.md) | How to create an access point, and the retry rules (a lost answer of the reserve: 3.3). |
+| [docs/api-getting-started-4.0.1.md](docs/api-getting-started-4.0.1.md) | Short guide for a simple API client. |
+| [docs/error-codes.md](docs/error-codes.md) | The new code `1014 idempotency_key_conflict`. |
+| Swagger (`/docs` on the server) | The reference of every operation. |
+
+---
+
 ## [4.0.0] - 2026-11-29
 
 > **4.0.0 breaks backward compatibility.** An API client and a `config.yaml` written for 3.x do

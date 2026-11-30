@@ -3,6 +3,7 @@
 import time
 from pathlib import Path
 
+from conftest import reservation_body
 from fastapi.testclient import TestClient
 
 from wilab.api.errors import ApiErrorCode
@@ -54,7 +55,7 @@ def test_every_operation_with_a_reservation_id_answers_404_with_the_exact_reason
         reservations = context.reservations
 
         def reserve():
-            resp = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 300})
+            resp = client.post("/api/v2/reservations", headers=headers, json=reservation_body(300))
             assert resp.status_code == 200, resp.text
             return resp.json()["reservation_id"]
 

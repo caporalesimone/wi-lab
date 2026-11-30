@@ -168,6 +168,7 @@ noto di uno strumento esterno · **Ipotesi** da provare sulla macchina prima di 
 | Rilascio | Tema | Cambia il contratto? |
 |---|---|---|
 | [4.0.0](#rel-400) | Chiusura: congelamento delle API (in corso) | Sì, è il congelamento |
+| 4.0.1 | Patch: `idempotency_key` obbligatoria in `POST /reservations` (API-11) | Sì: campo obbligatorio nuovo, codice `1014` |
 | [4.1.0](#rel-410) | Watchdog e arresto del servizio | No |
 | [4.2.0](#rel-420) | Firewall e host verificati | No |
 | [4.3.0](#rel-430) | Journal, diagnostica e strumenti | No |
@@ -197,6 +198,18 @@ Il lavoro è fatto; manca solo ciò che serve per rilasciare.
 per `1006`, 12 per `503 / 1012`, 60 per `1002`, 3 dopo una risposta persa; timeout HTTP di 30 s, 60 s
 per stop e release): sono raccomandazioni, non limiti del server. Restano come sono, salvo indicazione
 diversa di chi scrive il client; cambiarli non tocca il contratto.
+
+### 2.1b 4.0.1 - Chiave di idempotenza della prenotazione (API-11)
+
+Deciso dall'utente il 2026-11-30, come patch della 4.0.0 e con la chiave **obbligatoria**, pur
+essendo un cambio del contratto congelato. Se la risposta di `POST /reservations` si perde, il client
+ripete lo stesso body con la stessa chiave e riceve la stessa prenotazione: nessuna antenna resta
+occupata da un ID che nessuno conosce. Stessa chiave con body diverso, o con prenotazione finita:
+`409 / 1014` con `ended_reason`. Richiesta concorrente con la stessa chiave: attende la prima fino a
+10 s, poi `503 / 1006`. La chiave vive quanto la prenotazione più `ENDED_TTL` (1 h), solo in memoria.
+Corretti anche i testi che dicevano che `reservation_id` non è più leggibile (`GET /antennas` lo mostra).
+Da fare: ricompilare `frontend/dist` (manda la chiave), E2E `test_the_same_idempotency_key_never_reserves_two_antennas`,
+merge di `main` in `features/4.1.0` (conflitti attesi: snapshot del contratto, guida, `api.md` da aggiornare).
 
 <a id="rel-410"></a>
 ### 2.2 4.1.0 - Watchdog e arresto del servizio

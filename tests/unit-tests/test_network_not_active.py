@@ -4,6 +4,7 @@ REV-9: on a half-stopped network (the client's stop did not complete) 409 / 1012
 """
 
 import pytest
+from conftest import reservation_body
 from fastapi.testclient import TestClient
 
 from wilab.api import create_app
@@ -15,7 +16,7 @@ def idle_reservation(app):
     with TestClient(app) as client:
         headers = {"Authorization": f"Bearer {load_config().auth_token}"}
         rid = client.post(
-            "/api/v2/reservations", headers=headers, json={"duration_seconds": 600},
+            "/api/v2/reservations", headers=headers, json=reservation_body(600),
         ).json()["reservation_id"]
         yield client, headers, rid
 

@@ -4,7 +4,7 @@ import threading
 import time
 from unittest.mock import Mock
 
-from conftest import active_network, network_body
+from conftest import active_network, network_body, reservation_body
 from fastapi.testclient import TestClient
 
 from wilab.wifi import manager as manager_module
@@ -77,7 +77,7 @@ def test_shutdown_cancels_a_running_create(monkeypatch, context, app):
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
         rid = client.post(
-            "/api/v2/reservations", headers=headers, json={"duration_seconds": 300},
+            "/api/v2/reservations", headers=headers, json=reservation_body(300),
         ).json()["reservation_id"]
         body = network_body(ssid="shutdown", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
         assert client.post(f"/api/v2/access-point/{rid}", headers=headers, json=body).status_code == 202

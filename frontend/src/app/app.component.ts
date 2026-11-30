@@ -21,6 +21,7 @@ import {
   RecoveryState,
   RuntimeState,
   ReservationPolicy,
+  ReservationChoice,
   ReservationRequest,
   ReservationResponse,
   AntennaListResponse, NoDeviceAvailableError, RestartRequired, StatusResponse } from './models/network.models';
@@ -55,6 +56,15 @@ export interface InterfaceSlot {
   runtimeState?: RuntimeState | null;
   /** Set when this client owns the reservation */
   myReservation: ReservationResponse | null;
+}
+
+/** A UUID v4. crypto.randomUUID() exists only in a secure context (HTTPS or localhost). */
+function newIdempotencyKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 @Component({
@@ -318,9 +328,11 @@ export class AppComponent implements OnInit, OnDestroy {
       }
     });
 
-    dialogRef.afterClosed().subscribe((result: ReservationRequest | undefined) => {
+    dialogRef.afterClosed().subscribe((result: ReservationChoice | undefined) => {
       if (result) {
-        this.createReservation(result);
+        // One key for each choice in the dialog: the retry after a recovery
+        // sends the same request, thus the same key, and never a second reservation.
+        this.createReservation({ ...result, idempotency_key: newIdempotencyKey() });
       }
     });
   }
