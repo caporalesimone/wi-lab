@@ -1,62 +1,65 @@
-from fastapi import Depends, HTTPException, Path
-from ..config import AppConfig, load_config
-from ..wifi.manager import NetworkManager
-from ..wifi.channels import ChannelManager
-from ..reservation import ReservationManager, Reservation
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Path, Request
+
+from ..config import AppConfig
+from ..devices import DeviceRegistry
 from ..network.qos import QosManager
 from ..network.qos_profile import QosProfileManager
+from ..reservation import Reservation, ReservationManager
+from ..wifi.channels import ChannelManager
+from ..wifi.manager import NetworkManager
+from .context import AppContext
+from .errors import GONE_REASONS
 
-_config: AppConfig | None = None
-_manager: NetworkManager | None = None
-_reservation_manager: ReservationManager | None = None
-_channel_manager: ChannelManager | None = None
-_qos_manager: QosManager | None = None
-_qos_profile_manager: QosProfileManager | None = None
-
-def get_config() -> AppConfig:
-    global _config
-    if _config is None:
-        _config = load_config()
-    return _config
-
-def get_manager(config: AppConfig = Depends(get_config)) -> NetworkManager:
-    global _manager
-    if _manager is None:
-        _manager = NetworkManager(config)
-        _manager.qos_manager = get_qos_manager()
-    return _manager
-
-def get_reservation_manager(config: AppConfig = Depends(get_config)) -> ReservationManager:
-    global _reservation_manager
-    if _reservation_manager is None:
-        device_ids = [n.device_id for n in config.networks]
-        _reservation_manager = ReservationManager(device_ids)
-    return _reservation_manager
+# Request dependencies: each reads the AppContext the app was built with (ARCH-5).
 
 
-def get_channel_manager() -> ChannelManager:
-    global _channel_manager
-    if _channel_manager is None:
-        _channel_manager = ChannelManager()
-    return _channel_manager
+def get_context(request: Request) -> AppContext:
+    context: AppContext = request.app.state.context
+    return context
 
 
-def get_qos_manager() -> QosManager:
-    global _qos_manager
-    if _qos_manager is None:
-        _qos_manager = QosManager()
-    return _qos_manager
+def get_config(request: Request) -> AppConfig:
+    return get_context(request).config
 
 
-def get_qos_profile_manager() -> QosProfileManager:
-    global _qos_profile_manager
-    if _qos_profile_manager is None:
-        from pathlib import Path as _Path
-        catalogue_dir = str(
-            _Path(__file__).resolve().parent.parent / "data" / "qos-profiles"
-        )
-        _qos_profile_manager = QosProfileManager(catalogue_dir)
-    return _qos_profile_manager
+def get_devices(request: Request) -> DeviceRegistry:
+    return get_context(request).devices
+
+
+def get_manager(request: Request) -> NetworkManager:
+    return get_context(request).manager
+
+
+def get_reservation_manager(request: Request) -> ReservationManager:
+    return get_context(request).reservations
+
+
+def get_channel_manager(request: Request) -> ChannelManager:
+    return get_context(request).channels
+
+
+def get_qos_manager(request: Request) -> QosManager:
+    return get_context(request).qos
+
+
+def get_qos_profile_manager(request: Request) -> QosProfileManager:
+    return get_context(request).qos_profiles
+
+
+ReservationManagerDep = Annotated[ReservationManager, Depends(get_reservation_manager)]
+DevicesDep = Annotated[DeviceRegistry, Depends(get_devices)]
+
+
+def reservation_gone(mgr: ReservationManager, reservation_id: str) -> HTTPException:
+    """404 whose stable `reason` says why the ID is no longer valid (contract)."""
+    reason = mgr.ended_reason(reservation_id)
+    return HTTPException(status_code=404, detail={
+        "code": 404, "reason": reason, "message": f"Reservation {GONE_REASONS[reason]}",
+    })
 
 
 def resolve_reservation(
@@ -69,5 +72,26 @@ def resolve_reservation(
     """
     r = mgr.get(reservation_id)
     if r is None:
-        raise HTTPException(status_code=404, detail="Reservation not found or expired")
+        raise reservation_gone(mgr, reservation_id)
     return r
+
+
+# Longest wait for another operation on the same device before answering
+# 503 / 1006 device_busy (RACE-1). A start round holds the device up to about 40 s, several minutes on DFS.
+DEVICE_BUSY_TIMEOUT = 5.0
+
+
+@contextmanager
+def hold_reservation(
+    mgr: ReservationManager, reservation: Reservation, *, wait: bool = False,
+) -> Iterator[None]:
+    """Hold the reservation's device.
+
+    Raises `DeviceBusyError` after `DEVICE_BUSY_TIMEOUT` seconds, or waits until
+    the device is free with `wait=True`.
+    """
+    timeout = None if wait else DEVICE_BUSY_TIMEOUT
+    with mgr.hold(reservation.reservation_id, timeout=timeout) as current:
+        if current is not reservation:
+            raise reservation_gone(mgr, reservation.reservation_id)
+        yield

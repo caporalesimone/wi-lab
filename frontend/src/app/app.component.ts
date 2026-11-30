@@ -9,19 +9,28 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { NetworkCardComponent } from './components/network-card/network-card.component';
-import { ReservationDialogComponent } from './components/reservation-dialog/reservation-dialog.component';
+import { AntennaChoice, ReservationDialogComponent } from './components/reservation-dialog/reservation-dialog.component';
 import { ConfirmReleaseAllDialogComponent } from './components/confirm-release-all-dialog/confirm-release-all-dialog.component';
 import { TokenDialogComponent } from './components/token-dialog/token-dialog.component';
+import { forkJoin } from 'rxjs';
 import { WilabApiService } from './services/wilab-api.service';
 import { AuthService } from './services/auth.service';
 import {
+  AntennaStatus,
   InterfaceInfo,
+  RecoveryState,
+  RuntimeState,
   ReservationPolicy,
   ReservationRequest,
   ReservationResponse,
-  NoDeviceAvailableError
-} from './models/network.models';
-import { HttpErrorResponse } from '@angular/common/http';
+  AntennaListResponse, NoDeviceAvailableError, RestartRequired, StatusResponse } from './models/network.models';
+import { ApiError, RecoveryCode, apiErrorToast, retryAfterSeconds } from './services/recovery-response';
+import { formatDuration } from './services/duration';
+
+/** The values of `state` of an antenna that are an operation in progress on its access point. */
+const RUNTIME_STATES = new Set<AntennaStatus>([
+  'stop_failed', 'starting', 'start_failed', 'restoring_ap', 'restoring_dhcp', 'dhcp_failed', 'restore_failed',
+]);
 
 /** Unified view-model for each interface card. */
 export interface InterfaceSlot {
@@ -31,6 +40,19 @@ export interface InterfaceSlot {
   occupiedByOther: boolean;
   /** Remaining seconds for other user's timed reservation, null if unlimited or not occupied */
   otherReservationSeconds: number | null;
+  /** IP address of the API client that holds another user's reservation, null if not known */
+  otherReservationIp: string | null;
+  /** ID of another user's reservation: the card reads its access point, read only */
+  otherReservationId: string | null;
+  /** Real time reserved since the server started, when the list arrived (Date.now() in `reservedAt`) */
+  reservedSeconds: number;
+  reservedAt: number;
+  /** A reservation holds the antenna now: the reserved time grows between two lists */
+  reservedRunning: boolean;
+  /** `state` of GET /antennas: shown on the card */
+  state: AntennaStatus;
+  recoveryState?: RecoveryState;
+  runtimeState?: RuntimeState | null;
   /** Set when this client owns the reservation */
   myReservation: ReservationResponse | null;
 }
@@ -56,12 +78,22 @@ export interface InterfaceSlot {
 export class AppComponent implements OnInit, OnDestroy {
   title = 'Wi-Lab Network Management';
   version: string | null = null;
+  /** Server uptime for the toolbar ("3d 4h"), and the start time for its tooltip. */
+  uptimeText: string | null = null;
+  startedAtText = '';
+  /** Uptime of the last status and when it arrived: the toolbar counts the seconds between two statuses. */
+  private uptimeBase: { seconds: number; at: number } | null = null;
+  private uptimeTimer: ReturnType<typeof setInterval> | null = null;
   loading = true;
   error: string | null = null;
   lockIcon = 'lock';
 
   /** All interface slots (one per system interface) */
   slots: InterfaceSlot[] = [];
+  /** Why the service is degraded (GET /status service.degraded_reasons), with antenna names. */
+  degradedReasons: string[] = [];
+  /** Security updates that need a restart (GET /status service.restart_required): the red bar. */
+  restartRequired: RestartRequired | null = null;
 
   /** Whether the server allows unlimited reservations */
   allowUnlimitedReservation = false;
@@ -69,7 +101,14 @@ export class AppComponent implements OnInit, OnDestroy {
 
   /** Error info when all devices are busy */
   capacityError: NoDeviceAvailableError | null = null;
+  /** The antenna asked in the reservation that answered 409 / 1005; null: any free antenna. */
+  capacityInterface: string | null = null;
   capacityCountdown = 0;
+  reservationPending = false;
+  releaseAllPending = false;
+  recoveryRequest: ReservationRequest | null = null;
+  recoveryCountdown = 0;
+  private recoveryTimer: ReturnType<typeof setInterval> | null = null;
   private capacityTimer: ReturnType<typeof setInterval> | null = null;
   private statusTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -95,18 +134,23 @@ export class AppComponent implements OnInit, OnDestroy {
 
   public ngOnDestroy(): void {
     this.clearCapacityTimer();
+    this.cancelRecoveryRetry();
     if (this.statusTimer !== null) {
       clearInterval(this.statusTimer);
       this.statusTimer = null;
     }
+    if (this.uptimeTimer !== null) {
+      clearInterval(this.uptimeTimer);
+      this.uptimeTimer = null;
+    }
   }
 
   public get availableCount(): number {
-    return this.slots.filter(s => s.myReservation === null && !s.occupiedByOther).length;
+    return this.slots.filter(s => s.myReservation === null && !s.occupiedByOther && !s.recoveryState).length;
   }
 
   public get reservedCount(): number {
-    return this.slots.length - this.availableCount;
+    return this.slots.filter(s => s.myReservation !== null || s.occupiedByOther).length;
   }
 
   public get hasAnyReservation(): boolean {
@@ -144,8 +188,16 @@ export class AppComponent implements OnInit, OnDestroy {
           pending--;
           if (pending === 0) this.finishRestore();
         },
-        error: () => {
-          // Expired or invalid — skip
+        error: (err: ApiError) => {
+          // Only a 404 means the reservation is gone (REV-14). A server restarting
+          // (status 0), a 401 or a 5xx must not lose the ID: keep the saved one and
+          // let the card find out; a later 404 releases it there.
+          if (err.originalError?.status !== 404) {
+            this.myReservations.set(entry.key, entry.value);
+            this.snackBar.open(apiErrorToast('Could not check a saved reservation; it is kept', err), 'Close', {
+              duration: 8000, panelClass: ['error-snackbar'],
+            });
+          }
           pending--;
           if (pending === 0) this.finishRestore();
         }
@@ -173,17 +225,21 @@ export class AppComponent implements OnInit, OnDestroy {
   public loadStatus(): void {
     this.loading = true;
     this.error = null;
-    this.apiService.getStatus().subscribe({
-      next: (response) => {
-        this.version = response.version;
-        this.reservationPolicy = response.reservation_policy ?? this.reservationPolicy;
+    this.overview().subscribe({
+      next: ({ status, antennas }) => {
+        this.version = status.version;
+        this.reservationPolicy = antennas.reservation_policy ?? this.reservationPolicy;
         this.allowUnlimitedReservation = this.reservationPolicy.allow_unlimited;
         this.title = `Wi-Lab Network Management - ${this.version}`;
-        this.buildSlots(response.networks);
+        this.buildSlots(antennas.antennas);
+        this.showDegradedReasons(status, antennas);
         this.loading = false;
       },
       error: (err) => {
         this.error = `Failed to load status: ${err.message}`;
+        this.snackBar.open(apiErrorToast('Failed to load status', err), 'Close', {
+          duration: 10000, panelClass: ['error-snackbar']
+        });
         this.loading = false;
       }
     });
@@ -191,37 +247,74 @@ export class AppComponent implements OnInit, OnDestroy {
 
   /** Silent refresh (no loading spinner). */
   private refreshStatus(): void {
-    this.apiService.getStatus().subscribe({
-      next: (response) => {
-        this.reservationPolicy = response.reservation_policy ?? this.reservationPolicy;
+    this.overview().subscribe({
+      next: ({ status, antennas }) => {
+        this.reservationPolicy = antennas.reservation_policy ?? this.reservationPolicy;
         this.allowUnlimitedReservation = this.reservationPolicy.allow_unlimited;
-        this.buildSlots(response.networks);
+        this.buildSlots(antennas.antennas);
+        this.showDegradedReasons(status, antennas);
       }
     });
   }
 
-  private buildSlots(networks: InterfaceInfo[]): void {
-    this.slots = networks.map(n => {
+  /** GET /status (service health) and GET /antennas (the antennas and the policy) together. */
+  private overview() {
+    return forkJoin({ status: this.apiService.getStatus(), antennas: this.apiService.getAntennas() });
+  }
+
+  private tickUptime(): void {
+    this.uptimeText = this.uptimeBase === null
+      ? null : formatDuration(this.uptimeBase.seconds + (Date.now() - this.uptimeBase.at) / 1000);
+  }
+
+  private showDegradedReasons(status: StatusResponse, list: AntennaListResponse): void {
+    this.uptimeBase = status.uptime_seconds == null ? null : { seconds: status.uptime_seconds, at: Date.now() };
+    this.tickUptime();
+    if (this.uptimeTimer === null) this.uptimeTimer = setInterval(() => this.tickUptime(), 1000);
+    this.startedAtText = status.started_at ? new Date(status.started_at).toLocaleString() : '';
+    const names = new Map(list.antennas.map(a => [a.interface, a.display_name]));
+    this.degradedReasons = (status.service?.degraded_reasons ?? []).map(r =>
+      r.interface ? `${names.get(r.interface) ?? r.interface}: ${r.message}` : r.message);
+    this.restartRequired = status.service?.restart_required ?? null;
+  }
+
+  private buildSlots(antennas: InterfaceInfo[]): void {
+    this.slots = antennas.map(n => {
       const myRes = this.myReservations.get(n.interface) ?? null;
       return {
         display_name: n.display_name,
         interface: n.interface,
-        occupiedByOther: !myRes && n.reserved,
-        otherReservationSeconds: myRes ? null : n.reservation_remaining_seconds,
+        occupiedByOther: !myRes && n.reservation !== null,
+        otherReservationSeconds: myRes ? null : n.reservation?.expires_in ?? null,
+        otherReservationIp: myRes ? null : n.reservation?.api_client_ip ?? null,
+        otherReservationId: myRes ? null : n.reservation?.reservation_id ?? null,
+        reservedSeconds: n.reserved_seconds ?? 0,
+        reservedAt: Date.now(),
+        reservedRunning: n.reservation !== null,
+        state: n.state,
+        recoveryState: n.state === 'recovering' || n.state === 'unavailable' ? n.state : undefined,
+        runtimeState: RUNTIME_STATES.has(n.state) ? n.state as RuntimeState : null,
         myReservation: myRes,
       };
     });
   }
 
+  public trackSlot(_index: number, slot: InterfaceSlot): string {
+    return slot.interface;
+  }
+
   public openReservationDialog(): void {
+    this.cancelRecoveryRetry();
     this.capacityError = null;
     this.clearCapacityTimer();
     const dialogRef = this.dialog.open(ReservationDialogComponent, {
-      width: '450px',
+      width: '520px',
+      maxWidth: '95vw',
       data: {
         allowUnlimited: this.allowUnlimitedReservation,
         minSeconds: this.reservationPolicy.min_seconds,
-        maxSeconds: this.reservationPolicy.max_seconds
+        maxSeconds: this.reservationPolicy.max_seconds,
+        antennas: this.antennaChoices()
       }
     });
 
@@ -232,8 +325,19 @@ export class AppComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** The antennas for the reservation dialog, from the last GET /antennas (the server still decides). */
+  private antennaChoices(): AntennaChoice[] {
+    return this.slots.map(slot => {
+      const note = slot.recoveryState ? 'quarantined'
+        : (slot.myReservation || slot.occupiedByOther) ? 'reserved' : '';
+      return { interface: slot.interface, display_name: slot.display_name, available: note === '', note };
+    });
+  }
+
   private createReservation(req: ReservationRequest): void {
-    this.loading = true;
+    if (this.reservationPending) return;
+    this.cancelRecoveryRetry();
+    this.reservationPending = true;
     this.capacityError = null;
     this.clearCapacityTimer();
     this.apiService.createReservation(req).subscribe({
@@ -241,19 +345,34 @@ export class AppComponent implements OnInit, OnDestroy {
         this.myReservations.set(res.interface, res);
         this.persistReservations();
         this.refreshStatus();
-        this.loading = false;
+        this.reservationPending = false;
         this.snackBar.open('Device reserved successfully', 'Close', { duration: 3000 });
       },
-      error: (err) => {
-        this.loading = false;
-        const raw = (err as { originalError?: HttpErrorResponse }).originalError;
+      error: (err: ApiError) => {
+        this.reservationPending = false;
+        const raw = err.originalError;
         const detail = raw?.error?.detail;
-        if (raw && raw.status === 409 && detail?.next_available_in !== undefined) {
+        const recoveryDelay = raw && retryAfterSeconds(raw, 503, RecoveryCode.DeviceRecovering);
+        if (raw?.status === 409 && detail?.code === RecoveryCode.NoDeviceAvailable &&
+            (typeof detail.next_available_in === 'number' || detail.next_available_in === null)) {
           this.capacityError = detail as NoDeviceAvailableError;
-          this.startCapacityTimer(detail.next_available_in);
+          this.capacityInterface = req.interface ?? null;
+          if (typeof detail.next_available_in === 'number') {
+            this.startCapacityTimer(detail.next_available_in);
+          }
+        } else if (recoveryDelay) {
+          this.waitForRecovery(req, recoveryDelay);
+          this.refreshStatus();
         } else {
-          this.snackBar.open(`Reservation failed: ${err.message}`, 'Close', {
-            duration: 5000,
+          const unavailable = raw?.status === 503 && detail?.code === RecoveryCode.DeviceUnavailable;
+          if (unavailable) this.refreshStatus();
+          const message = unavailable
+            ? (req.interface
+              ? `Antenna ${req.interface} is quarantined: reserve without choosing an antenna, or choose another one.`
+              : 'No devices can be reserved: the antennas are unavailable and no recovery is running.')
+            : 'Reservation failed';
+          this.snackBar.open(apiErrorToast(message, err), 'Close', {
+            duration: 10000,
             panelClass: ['error-snackbar']
           });
         }
@@ -261,12 +380,43 @@ export class AppComponent implements OnInit, OnDestroy {
     });
   }
 
-  public onReservationReleased(interfaceName: string): void {
+  public onReservationReleased(interfaceName: string, reservationId: string): void {
+    if (this.myReservations.get(interfaceName)?.reservation_id !== reservationId) return;
     this.myReservations.delete(interfaceName);
     this.persistReservations();
+    this.slots = this.slots.map(slot => slot.interface === interfaceName
+      ? { ...slot, myReservation: null, occupiedByOther: true, otherReservationId: null, reservedRunning: false } : slot);
     this.capacityError = null;
     this.clearCapacityTimer();
     this.refreshStatus();
+  }
+
+  private waitForRecovery(req: ReservationRequest, seconds: number): void {
+    this.recoveryRequest = req;
+    this.recoveryCountdown = seconds;
+    const deadline = performance.now() + seconds * 1000;
+    this.recoveryTimer = setInterval(() => {
+      this.recoveryCountdown = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+      if (this.recoveryCountdown === 0 && this.recoveryTimer !== null) {
+        clearInterval(this.recoveryTimer);
+        this.recoveryTimer = null;
+      }
+    }, 250);
+  }
+
+  public retryReservation(): void {
+    if (this.recoveryRequest && this.recoveryCountdown === 0) {
+      this.createReservation(this.recoveryRequest);
+    }
+  }
+
+  public cancelRecoveryRetry(): void {
+    if (this.recoveryTimer !== null) {
+      clearInterval(this.recoveryTimer);
+      this.recoveryTimer = null;
+    }
+    this.recoveryRequest = null;
+    this.recoveryCountdown = 0;
   }
 
   private startCapacityTimer(seconds: number): void {
@@ -293,23 +443,24 @@ export class AppComponent implements OnInit, OnDestroy {
       width: '450px'
     });
 
-    dialogRef.afterClosed().subscribe((confirmed: boolean) => {
-      if (!confirmed) return;
-      this.loading = true;
-      this.apiService.deleteAllReservations().subscribe({
+    dialogRef.afterClosed().subscribe((password: string | null | undefined) => {
+      if (!password || this.releaseAllPending || this.reservationPending) return;
+      this.releaseAllPending = true;
+      this.apiService.deleteAllReservations(password).subscribe({
         next: () => {
           this.myReservations.clear();
           this.persistReservations();
+          this.slots = this.slots.map(slot => ({ ...slot, myReservation: null }));
           this.capacityError = null;
           this.clearCapacityTimer();
           this.refreshStatus();
-          this.loading = false;
+          this.releaseAllPending = false;
           this.snackBar.open('All reservations released', 'Close', { duration: 3000 });
         },
         error: (err) => {
-          this.loading = false;
-          this.snackBar.open(`Failed to release all: ${err.message}`, 'Close', {
-            duration: 5000,
+          this.releaseAllPending = false;
+          this.snackBar.open(apiErrorToast('Failed to release all', err), 'Close', {
+            duration: 10000,
             panelClass: ['error-snackbar']
           });
         }

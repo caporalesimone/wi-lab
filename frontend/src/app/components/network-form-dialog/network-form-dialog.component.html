@@ -6,16 +6,7 @@
       <mat-label>SSID</mat-label>
       <input matInput formControlName="ssid" required>
       <mat-error *ngIf="form.get('ssid')?.hasError('required')">SSID is required</mat-error>
-      <mat-error *ngIf="form.get('ssid')?.hasError('maxlength')">SSID must be 32 characters or less</mat-error>
-    </mat-form-field>
-
-    <mat-form-field appearance="outline">
-      <mat-label>Channel</mat-label>
-      <input matInput type="number" formControlName="channel" required>
-      <mat-hint *ngIf="form.get('band')?.value === '2.4ghz'">1-14 for 2.4GHz</mat-hint>
-      <mat-hint *ngIf="form.get('band')?.value === '5ghz'">36-165 for 5GHz</mat-hint>
-      <mat-error *ngIf="form.get('channel')?.hasError('required')">Channel is required</mat-error>
-      <mat-error *ngIf="form.get('channel')?.hasError('min') || form.get('channel')?.hasError('max')">Invalid channel for selected band</mat-error>
+      <mat-error *ngIf="form.get('ssid')?.hasError('utf8Length')">SSID must be at most 32 bytes (accented letters and emoji take 2-4)</mat-error>
     </mat-form-field>
 
     <mat-form-field appearance="outline">
@@ -28,8 +19,40 @@
     <mat-form-field appearance="outline">
       <mat-label>Encryption</mat-label>
       <mat-select formControlName="encryption" required>
-        <mat-option *ngFor="let enc of encryptionTypes" [value]="enc">{{ enc.toUpperCase() }}</mat-option>
+        <mat-option *ngFor="let enc of encryptionTypes" [value]="enc">{{ encryptionLabels[enc] }}</mat-option>
       </mat-select>
+      <mat-hint *ngIf="form.get('encryption')?.value === 'wpa1'">
+        Only for testing legacy clients: 802.11a/g, 20 MHz, at most 54 Mbit/s.
+      </mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Wi-Fi generation</mat-label>
+      <mat-select formControlName="wifi_generation" required>
+        <mat-option *ngFor="let gen of wifiGenerations" [value]="gen">{{ generationLabels[gen] }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Channel width</mat-label>
+      <mat-select formControlName="channel_width" required>
+        <mat-option *ngFor="let width of channelWidths" [value]="width">{{ width }} MHz</mat-option>
+      </mat-select>
+      <mat-hint *ngIf="mayFallBackTo20">
+        On 2.4 GHz the radio falls back to 20 MHz when it sees neighbouring networks.
+      </mat-hint>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Channel</mat-label>
+      <mat-select formControlName="channel" required>
+        <mat-option *ngFor="let ch of channels" [value]="ch.channel">
+          {{ ch.channel }} ({{ ch.frequency_mhz }} MHz){{ ch.dfs ? ' - DFS' : '' }}
+        </mat-option>
+      </mat-select>
+      <mat-hint *ngIf="form.get('channel')?.value && isDfs(form.get('channel')?.value)">
+        DFS channel: the AP listens for radar for about a minute before starting.
+      </mat-hint>
     </mat-form-field>
 
     <mat-form-field appearance="outline" *ngIf="form.get('encryption')?.value !== 'open'">
@@ -37,7 +60,7 @@
       <input matInput type="text" formControlName="password" [required]="form.get('encryption')?.value !== 'open'">
       <mat-hint>Minimum 8 characters</mat-hint>
       <mat-error *ngIf="form.get('password')?.hasError('required')">Password is required</mat-error>
-      <mat-error *ngIf="form.get('password')?.hasError('minlength')">Password must be at least 8 characters</mat-error>
+      <mat-error *ngIf="form.get('password')?.hasError('utf8Length')">Password must be 8 to 63 bytes (accented letters take 2)</mat-error>
     </mat-form-field>
 
     <mat-form-field appearance="outline">
@@ -49,8 +72,32 @@
       </mat-select>
     </mat-form-field>
 
+    <p class="tx-power-note">TX power control depends on the adapter and may not work.
+      The driver-reported level does not guarantee the actual transmitted power.</p>
+
     <mat-checkbox formControlName="hidden">Hidden SSID</mat-checkbox>
     <mat-checkbox formControlName="internet_enabled">Internet Enabled</mat-checkbox>
+    <mat-checkbox formControlName="enable_generation_fallback"
+      matTooltip="Off: only clients of the chosen Wi-Fi generation or newer can connect">
+      Accept older Wi-Fi generations
+    </mat-checkbox>
+    <mat-checkbox formControlName="enable_ht_vht_capab"
+      matTooltip="Announce the optional Wi-Fi 4/5 features of the antenna (short guard interval, LDPC, STBC, larger frames, beamforming). Off: a minimal AP.">
+      Announce HT/VHT capabilities
+    </mat-checkbox>
+    <div class="option-tile" [class.on]="form.get('captive_portal')?.value">
+      <mat-icon class="option-icon">{{ form.get('captive_portal')?.value ? 'login' : 'public' }}</mat-icon>
+      <div class="option-text">
+        <span class="option-title">Captive portal</span>
+        <span class="option-description">
+          {{ form.get('captive_portal')?.value
+            ? 'Clients see a portal page and get access only after pressing Sign in.'
+            : 'Clients connect directly, without a portal page.' }}
+        </span>
+      </div>
+      <mat-slide-toggle formControlName="captive_portal" color="primary"
+        aria-label="Start the network with a captive portal"></mat-slide-toggle>
+    </div>
   </form>
 </mat-dialog-content>
 

@@ -1,40 +1,97 @@
 # Wi-Lab Configuration File
 # 
-# This file defines WiFi Access Point networks and global settings.
+# This file defines Wi-Lab's global settings and its antennas.
 # All comments provide detailed guidance for each parameter.
 #
 # IMPORTANT: Review and update parameters before starting Wi-Lab!
+#
+# Every setting is REQUIRED: Wi-Lab does not start if one is missing, so each
+# value is a deliberate choice. Only two may be left out: hostapd_debug_dir
+# (diagnostics, off when absent) and the antennas section (radios are found
+# automatically); in the watchdog section, drivers is optional.
+# protected_commands_password and cors_origins are required
+# keys but may be null to turn their feature off.
+
+# ==================================================================================================
+# LOGGING
+# ==================================================================================================
+
+# Level of the service log, written to the systemd journal (journalctl -u wi-lab).
+# Each level writes its own records and everything of the levels listed before it:
+#
+#   ERROR    Only what needs someone to act: an antenna that USB recovery could not bring
+#            back, a cleanup or a firewall rule that failed. Too little to explain a
+#            problem later.
+#   WARNING  ERROR, plus the failures Wi-Lab repairs by itself: watchdog restarts of
+#            hostapd, dnsmasq or the whole network, retried starts, quarantines, stale
+#            rules removed. The least to keep in production.
+#   INFO     WARNING, plus the history: networks started and stopped (antenna, channel,
+#            reservation), reservations created and released, and one line for every
+#            HTTP request that changes something (POST, PUT, DELETE) or fails (4xx, 5xx):
+#            the record of who did what. Recommended.
+#   DEBUG    INFO, plus the details for debugging, among them every successful read
+#            (GET /status, GET .../network): clients poll them every few seconds, so
+#            this level fills the journal. Use it only while investigating.
+#
+# The change applies after a restart of the service (sudo systemctl restart wi-lab).
+#
+# Reading the log (sudo, or a user in the systemd-journal group):
+#   journalctl -u wi-lab -f                     follow it live (Ctrl+C to stop)
+#   journalctl -u wi-lab --since "1 hour ago"   a period (also "today", "2026-11-27 15:00")
+#   journalctl -u wi-lab -b                     since the last boot of the host
+#   journalctl -u wi-lab -p err                 errors only, whatever log_level is
+#   journalctl -u wi-lab -p warning             errors and warnings
+#   journalctl -u wi-lab | grep res=1a2b3c4d    one reservation (its ID from POST /reservations)
+#   journalctl -u wi-lab | grep ant=wlx0c1d2e   one antenna (its interface)
+#   journalctl -u wi-lab | grep uvicorn.access  the HTTP requests (client address, method, path, status)
+#   journalctl -u wi-lab -n 200 --no-pager      the last 200 lines, without the pager
+# Options can be combined: journalctl -u wi-lab -p warning --since today
+log_level: "INFO"
 
 # ==================================================================================================
 # API AUTHENTICATION
 # ==================================================================================================
 
 # Bearer token for REST API authentication
-# This token must be sent with every API request (except /health endpoint)
+# This token must be sent with every API request (except GET /api/v2/qos/profiles, the QoS catalogue)
 # 
 # SECURITY: Change this to a strong token!
 # Generate a secure token with: python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
 auth_token: "secret-token-12345"
+
+# Password required by the Maintenance endpoints (commands that clients must not use).
+# Callers send it in the X-Confirm-Password header, together with the bearer token;
+# the web UI asks for it every time one of these commands is used.
+# It guards against accidental use, not against attackers: share it only with operators.
+# Required key; null or empty disables the protected commands (HTTP 403).
+protected_commands_password: "change-me"
 
 # ==================================================================================================
 # API SERVER
 # ==================================================================================================
 
 # Port for REST API server
+# A non-default value is now used by the server; update clients and proxies.
 # API will be available at: http://localhost:8080
 # Swagger UI docs at: http://localhost:8080/docs
 api_port: 8080
 
+# Port of the captive portal page on each AP gateway.
+# AP clients still browse to port 80: Wi-Lab redirects them here. Every portal
+# uses this port on its own gateway address, so any number of portals can run
+# at once. It must differ from api_port, 53 and 67, and be free on the host.
+captive_portal_port: 8081
+
 # CORS allowed origins (for frontend development)
-# If the field is not specified or empty (all entries are commented), 
-# CORS is disabled (secure for production).
+# Required key. null or an empty list disables CORS (secure for production):
+#   cors_origins: null
 # For development with Angular frontend, uncomment and configure:
 cors_origins:
    - "http://localhost:4200"       # Angular server - default
   # - "http://10.10.10.10:4200"    # Angular - Local PC
   # - "http://localhost:80"        # Production frontend (if served separately)
 # 
-# SECURITY: Only add trusted origins! Leaving this commented disables CORS (recommended for production)
+# SECURITY: Only add trusted origins! null disables CORS (recommended for production)
 
 # ==================================================================================================
 # RESERVATION TIMEOUTS
@@ -42,12 +99,12 @@ cors_origins:
 
 # Maximum allowed reservation duration (upper bound for API requests)
 # API requests with duration > max_timeout will be rejected.
-# Set to 24 hours (86400 seconds) by default.
+# Example: 24 hours (86400 seconds).
 max_timeout: 86400
 
 # Minimum allowed reservation duration (lower bound for API requests)
 # API requests with duration < min_timeout will be rejected.
-# Set to 60 seconds by default.
+# Example: 60 seconds.
 # NOTE: Hardcoded floor of 10 seconds — values below 10 are rejected at startup.
 min_timeout: 60
 
@@ -67,12 +124,7 @@ allow_unlimited_reservation: true
 #   2nd network: 192.168.121.0/24 (gateway: .1, DHCP: .10-.250)
 #   3rd network: 192.168.122.0/24 (gateway: .1, DHCP: .10-.250)
 #
-# *** CRITICAL: Verify this subnet does NOT conflict with your host network! ***
-# Check your host network: ip addr show | grep "inet "
-# Example:
-#   - If host is on 192.168.10.x: use 192.168.120.0/24 for WiFi ✅
-#   - If host is on 192.168.10.x: DON'T use 192.168.10.0/24 for WiFi ❌
-# Subnet conflict can BLOCK SSH access!
+# If a subnet conflicts with the host network, Wi-Lab selects the next available /24.
 dhcp_base_network: "192.168.120.0/24"
 
 # Upstream interface for Internet access (NAT forwarding)
@@ -83,10 +135,9 @@ dhcp_base_network: "192.168.120.0/24"
 upstream_interface: "auto"
 
 # DNS server IP address for WiFi clients
-# Clients will use this DNS for domain resolution
+# Clients will use this DNS for domain resolution. It must answer from this host's network.
 # Options:
-#   - Use your local gateway: "192.168.10.1"
-#   - Use local DNS server: "192.168.10.21"
+#   - Use your local gateway or DNS server, e.g. "192.168.10.1"
 #   - Use public google DNS: "8.8.8.8"
 #   - Use public open DNS: "208.67.222.222"
 dns_server: "208.67.222.222"
@@ -97,6 +148,13 @@ dns_server: "208.67.222.222"
 # Can be overridden per-network via API
 internet_enabled_by_default: true
 
+# Diagnostics for hostapd failures (optional; omit or leave empty to disable).
+# When set, every hostapd start that fails (crash, timeout, beacon setup failure)
+# writes a report in this directory: the hostapd configuration without passwords
+# and the last 400 lines of `hostapd -d`. Only failures are written, the journal
+# does not grow, and only the newest 100 reports are kept.
+# hostapd_debug_dir: "/var/log/wilab/hostapd"
+
 # ==================================================================================================
 # REGULATORY DOMAIN
 # ==================================================================================================
@@ -105,6 +163,9 @@ internet_enabled_by_default: true
 # Defines which channels and TX power levels are legally permitted.
 # hostapd uses this to configure the radio — incorrect values may
 # prevent AP creation on certain channels (especially 5 GHz).
+# Use an actual country, not the region names EU, ETSI or FCC.
+# JP is valid for Japan. Two-letter codes are checked for shape, not against
+# the regulatory database; verify the active setting with `iw reg get`.
 #
 # Common country codes:
 #   IT  - Italy              US  - United States
@@ -115,32 +176,115 @@ internet_enabled_by_default: true
 country_code: "IT"
 
 # ==================================================================================================
-# MANAGED WiFi NETWORKS
+# WATCHDOG REPAIR BUDGETS
+# ==================================================================================================
+# The watchdog restarts a network whose hostapd or dnsmasq died. Each antenna may be repaired at
+# most `limit` times in any `window_minutes` (a sliding window: an older repair no longer counts);
+# the next failure inside the window quarantines the antenna, so an adapter that keeps failing
+# leaves the pool instead of dropping its clients again and again. DHCP-only restarts have their
+# own budget. GET /api/v2/antennas/{interface} shows how much of each is used (`health`).
+#
+# ap_restores and dhcp_restarts are required. `drivers` is optional: chipsets fail differently,
+# so a kernel driver (device.driver in GET /api/v2/antennas/{interface}) can have its own values;
+# what it leaves out comes from the values above it. The journal shows the budget of each antenna
+# when it is added.
+watchdog:
+  ap_restores:   {limit: 3, window_minutes: 60}
+  dhcp_restarts: {limit: 3, window_minutes: 60}
+  # drivers:
+  #   mt7921u:
+  #     ap_restores: {limit: 5}
+
+# ==================================================================================================
+# ANTENNA SELECTION
+# ==================================================================================================
+# How the server chooses an antenna when POST /api/v2/reservations has no `interface`.
+# A reservation with `interface` always gets that antenna. Reserved and quarantined antennas
+# are never chosen. Required. Values:
+#
+#   sequential:  the first free antenna in the antenna order:
+#                1. the antennas of the `antennas` section below, in the order of that section;
+#                2. then the antennas that the section does not list, sorted by interface name.
+#   round_robin: the free antenna that was not reserved for the longest time. An antenna never
+#                reserved comes first, in the antenna order of `sequential`. With one user, the
+#                antennas are used in turn, not always the same one. A restart of the service
+#                starts the turn again from the antenna order.
+#   least_reserved: the free antenna with the least real time reserved since the service
+#                started (`reserved_seconds` of GET /api/v2/antennas). When two are equal, the
+#                antenna order of `sequential` decides. It spreads the time of use more evenly
+#                than round_robin when reservations have different durations. A restart of the
+#                service sets the times to zero.
+#   random:      a free antenna chosen at random.
+antenna_selection: least_reserved
+
+# ==================================================================================================
+# WiFi DEVICES (auto-discovered)
 # ==================================================================================================
 
-# List of WiFi interfaces managed by Wi-Lab
-# Each interface can run ONE WiFi network at a time
-# 
-# Parameters:
-#   - interface: WiFi interface name to use for this network
-#                Find available interfaces: iw dev
-#                Names: wlan0, wlx782051245264, etc.
-#                The interface name is also used as the internal device_id.
+# Wi-Lab discovers Wi-Fi interfaces automatically (`iw dev`) and manages each radio
+# only after udev has finished initializing and naming its interface.
+# Recommended: do not connect the Wi-Lab host via Wi-Fi, and use every Wi-Fi adapter
+# on it for Wi-Lab. Any Wi-Fi adapter the host needs must be listed with disable: true.
+# Only AP-capable radios are managed, whether USB or built-in (PCI/SDIO). Interfaces carrying a
+# default route and `upstream_interface` are never managed. A configured interface
+# that is missing does not stop the service.
 #
-#   - display_name: Human-readable label for the device (required)
-#                  Example: "bench-antenna-1"
+# This optional section assigns a human-readable display_name and the DFS choice to an interface.
+# Discovered interfaces not listed here use the interface name as display_name.
+# Listed interfaces are allocated DHCP subnets first, in this order; the others
+# follow sorted by name.
 #
-# For WiFi interface discovery:
-#   List interfaces: iw dev
-#   Check AP mode support: iw list | grep -A 5 "Supported interface modes"
-#   Find interface name: iw dev (look for "Interface wlx..." lines)
+# USB adapters are detected automatically from sysfs: on repeated radio faults Wi-Lab
+# may reset the adapter's dedicated USB port (never a hub or shared device).
+# Non-USB adapters get the same startup retries and quarantine, without port reset.
+#
+# Wi-Lab starts without antennas: discovery scans as soon as the API starts, then
+# every 5 seconds while no antenna is available and every 30 seconds afterwards.
+# Antennas plugged in later are added automatically, without a restart. Each scan
+# re-reads this section, so new display names, disable and show_dfs_channels flags apply to newly found
+# antennas; antennas already in use are not changed until the service restarts.
+#
+#   - interface:    WiFi interface name (list them with: iw dev)
+#   - display_name: Human-readable label shown in the API and UI
+#                   (optional when disable is true)
+#   - disable:      Optional, default false. When true, Wi-Lab never uses this radio
+#                   (any interface on the same physical radio is excluded too)
+#   - show_dfs_channels:     Required (true or false). Whether this antenna offers the 5 GHz
+#                   channels that require DFS (52-144, shared with radar). They are
+#                   listed by GET /api/v2/antennas/{interface} and accepted by the
+#                   create only when true; when false they are not listed and a create
+#                   asking for one returns HTTP 422. false gives a shorter, predictable
+#                   startup with fewer 5 GHz channels. It never turns off radar
+#                   detection or overrides regulations.
+#                   Discovered antennas not listed here behave as true.
+#                   Restart Wi-Lab after changing it for an antenna already in use.
+#
+#   Radar channels (DFS), what to expect with show_dfs_channels: true:
+#     - Before transmitting on 52-144 the radio listens for radar (CAC), about
+#       60 seconds: the network stays in runtime_state "starting" meanwhile.
+#     - 120, 124 and 128 are NEVER offered, also with show_dfs_channels: true. In Europe
+#       they are shared with weather radar and need a 10-minute radar check, longer
+#       than Wi-Lab waits for a start (75 s). A create asking for one, or for a
+#       40/80 MHz block that contains one, returns HTTP 422.
+#     - If radar is detected, during the check or while the AP runs, the AP stops
+#       and the regulations forbid that channel for 30 minutes. Wi-Lab does not
+#       recognise this case yet: it may retry and, after several failures, put the
+#       antenna in recovery. Prefer non-DFS channels (36-48 in Europe) for long tests.
 
-networks:
+antennas:
   - interface: "wlxbc071dc527d6"
     display_name: "bench-antenna-1"
+    show_dfs_channels: false
 
   - interface: "wlx7820512451b4"
     display_name: "bench-antenna-2"
+    show_dfs_channels: false
 
   - interface: "wlx782051245264"
     display_name: "bench-antenna-3"
+    show_dfs_channels: false
+
+  # Example: keep the built-in card out of Wi-Lab
+  # - interface: "wlan0"
+  #   disable: true
+  #   show_dfs_channels: false

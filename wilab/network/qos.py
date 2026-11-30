@@ -1,11 +1,12 @@
 """QoS traffic control management using tc (HTB + IFB + netem)."""
 
 import logging
+import threading
 from dataclasses import dataclass
-from typing import Dict, Optional, TypeVar
+from typing import TypeVar
 
-from .commands import execute_tc, execute_command, CommandError
 from ..models import NetemParams, QosQualityAdvanced
+from .commands import CommandError, execute_command, execute_tc
 
 logger = logging.getLogger(__name__)
 
@@ -14,21 +15,24 @@ _SENTINEL = object()  # marker for "field not provided in request"
 # Maximum rate used when quality-only (no speed limit) to keep HTB tree
 _UNLIMITED_RATE_KBIT = 1_000_000
 
+# Name prefix of the IFB devices Wi-Lab creates for upload shaping (15 chars max per name).
+IFB_PREFIX = "wilab-ifb"
+
 
 @dataclass
 class _InterfaceQosState:
     """In-memory state for a single physical interface."""
 
     interface: str
-    ifb_device: Optional[str] = None
-    download_speed_kbit: Optional[int] = None
-    upload_speed_kbit: Optional[int] = None
-    download_quality: Optional[int] = None
-    upload_quality: Optional[int] = None
-    download_quality_advanced: Optional[QosQualityAdvanced] = None
-    upload_quality_advanced: Optional[QosQualityAdvanced] = None
-    download_netem_params: Optional[NetemParams] = None
-    upload_netem_params: Optional[NetemParams] = None
+    ifb_device: str | None = None
+    download_speed_kbit: int | None = None
+    upload_speed_kbit: int | None = None
+    download_quality: int | None = None
+    upload_quality: int | None = None
+    download_quality_advanced: QosQualityAdvanced | None = None
+    upload_quality_advanced: QosQualityAdvanced | None = None
+    download_netem_params: NetemParams | None = None
+    upload_netem_params: NetemParams | None = None
     # Whether the HTB tree is installed on the device
     htb_installed: bool = False
     ifb_htb_installed: bool = False
@@ -43,6 +47,9 @@ class _InterfaceQosState:
             self.upload_speed_kbit,
             self.download_quality is not None,
             self.upload_quality is not None,
+            # A step with only `advanced` (an outage) is active too.
+            self.download_quality_advanced is not None,
+            self.upload_quality_advanced is not None,
         ])
 
 
@@ -50,8 +57,9 @@ class QosManager:
     """Manages per-interface QoS rules via Linux tc."""
 
     def __init__(self) -> None:
-        self._state: Dict[str, _InterfaceQosState] = {}
+        self._state: dict[str, _InterfaceQosState] = {}
         self._ifb_counter = 0
+        self._ifb_lock = threading.Lock()
         logger.info("QosManager initialized")
 
     # ------------------------------------------------------------------
@@ -82,10 +90,10 @@ class QosManager:
         ul = self._resolve(upload_speed_kbit, state.upload_speed_kbit)
         dl_q = self._resolve(download_quality, state.download_quality)
         ul_q = self._resolve(upload_quality, state.upload_quality)
-        dl_qa: Optional[QosQualityAdvanced] = self._resolve(
+        dl_qa: QosQualityAdvanced | None = self._resolve(
             download_quality_advanced, state.download_quality_advanced
         )
-        ul_qa: Optional[QosQualityAdvanced] = self._resolve(
+        ul_qa: QosQualityAdvanced | None = self._resolve(
             upload_quality_advanced, state.upload_quality_advanced
         )
 
@@ -131,9 +139,9 @@ class QosManager:
         state.upload_quality_advanced = None
         state.download_netem_params = None
         state.upload_netem_params = None
-        logger.info(f"QoS cleared for {interface}")
+        logger.info("QoS cleared for %s", interface)
 
-    def get_status(self, interface: str) -> Optional[_InterfaceQosState]:
+    def get_status(self, interface: str) -> _InterfaceQosState | None:
         return self._state.get(interface)
 
     # ------------------------------------------------------------------
@@ -141,8 +149,8 @@ class QosManager:
     # ------------------------------------------------------------------
 
     def _apply_download_throttle(
-        self, interface: str, state: _InterfaceQosState, rate_kbit: Optional[int],
-        quality: Optional[int] = None,
+        self, interface: str, state: _InterfaceQosState, rate_kbit: int | None,
+        quality: int | None = None,
     ) -> None:
         if rate_kbit is None and state.download_speed_kbit is None and quality is None and state.download_quality is None:
             # Nothing to do and nothing was set
@@ -169,8 +177,8 @@ class QosManager:
     # ------------------------------------------------------------------
 
     def _apply_upload_throttle(
-        self, interface: str, state: _InterfaceQosState, rate_kbit: Optional[int],
-        quality: Optional[int] = None,
+        self, interface: str, state: _InterfaceQosState, rate_kbit: int | None,
+        quality: int | None = None,
     ) -> None:
         if rate_kbit is None and state.upload_speed_kbit is None and quality is None and state.upload_quality is None:
             return
@@ -203,29 +211,20 @@ class QosManager:
             return
 
         rate = _UNLIMITED_RATE_KBIT  # will be changed immediately after
-        try:
-            execute_tc(["qdisc", "add", "dev", device, "root", "handle", "1:", "htb", "default", "10"])
-        except CommandError:
-            # Tree may already exist – replace
-            execute_tc(["qdisc", "replace", "dev", device, "root", "handle", "1:", "htb", "default", "10"])
+        # `replace` creates the qdisc or replaces an existing one: no failing `add` (NET-5).
+        execute_tc(["qdisc", "replace", "dev", device, "root", "handle", "1:", "htb", "default", "10"])
 
         burst = self._calc_burst(rate)
-        try:
-            execute_tc([
-                "class", "add", "dev", device, "parent", "1:", "classid", "1:10",
-                "htb", "rate", f"{rate}kbit", "ceil", f"{rate}kbit", "burst", burst,
-            ])
-        except CommandError:
-            execute_tc([
-                "class", "change", "dev", device, "parent", "1:", "classid", "1:10",
-                "htb", "rate", f"{rate}kbit", "ceil", f"{rate}kbit", "burst", burst,
-            ])
+        execute_tc([
+            "class", "replace", "dev", device, "parent", "1:", "classid", "1:10",
+            "htb", "rate", f"{rate}kbit", "ceil", f"{rate}kbit", "burst", burst,
+        ])
 
         if direction == "download":
             state.htb_installed = True
         else:
             state.ifb_htb_installed = True
-        logger.debug(f"HTB tree ensured on {device}")
+        logger.debug("HTB tree ensured on %s", device)
 
     def _change_class_rate(self, device: str, rate_kbit: int) -> None:
         burst = self._calc_burst(rate_kbit)
@@ -233,7 +232,7 @@ class QosManager:
             "class", "change", "dev", device, "parent", "1:", "classid", "1:10",
             "htb", "rate", f"{rate_kbit}kbit", "ceil", f"{rate_kbit}kbit", "burst", burst,
         ])
-        logger.debug(f"HTB rate set to {rate_kbit}kbit on {device}")
+        logger.debug("HTB rate set to %skbit on %s", rate_kbit, device)
 
     # ------------------------------------------------------------------
     # IFB management (for upload direction)
@@ -252,18 +251,18 @@ class QosManager:
         try:
             execute_command(["modprobe", "ifb"])
         except CommandError as e:
-            logger.warning(f"modprobe ifb failed (may already be loaded): {e}")
+            logger.warning("modprobe ifb failed (may already be loaded): %s", e)
 
         # Bring IFB device up
         try:
-            execute_command(["ip", "link", "add", ifb, "type", "ifb"])
+            execute_command(["ip", "link", "add", ifb, "type", "ifb"], quiet=True)
         except CommandError:
             pass  # device may already exist
         execute_command(["ip", "link", "set", "dev", ifb, "up"])
 
         # Set up ingress redirect on physical interface
         try:
-            execute_tc(["qdisc", "add", "dev", interface, "handle", "ffff:", "ingress"])
+            execute_tc(["qdisc", "add", "dev", interface, "handle", "ffff:", "ingress"], quiet=True)
         except CommandError:
             pass  # ingress qdisc may already exist
 
@@ -275,38 +274,41 @@ class QosManager:
 
         # Build HTB tree on IFB
         self._ensure_htb(ifb, state, direction="upload")
-        logger.info(f"IFB {ifb} configured for upload shaping on {interface}")
+        logger.info("IFB %s configured for upload shaping on %s", ifb, interface)
 
     def _remove_ifb(self, interface: str, state: _InterfaceQosState) -> None:
         ifb = state.ifb_device
         if ifb is None:
             return
         try:
-            execute_tc(["qdisc", "del", "dev", ifb, "root"])
+            execute_tc(["qdisc", "del", "dev", ifb, "root"], quiet=True)
         except CommandError:
             pass
         try:
-            execute_command(["ip", "link", "set", "dev", ifb, "down"])
+            execute_command(["ip", "link", "set", "dev", ifb, "down"], quiet=True)
         except CommandError:
             pass
         try:
-            execute_command(["ip", "link", "del", ifb])
+            execute_command(["ip", "link", "del", ifb], quiet=True)
         except CommandError:
             pass
         # Remove ingress qdisc from physical interface
         try:
-            execute_tc(["qdisc", "del", "dev", interface, "ingress"])
+            execute_tc(["qdisc", "del", "dev", interface, "ingress"], quiet=True)
         except CommandError:
             pass
         state.ifb_device = None
         state.ifb_htb_installed = False
         state.upload_netem_installed = False
-        logger.debug(f"IFB removed for {interface}")
+        logger.debug("IFB removed for %s", interface)
 
     def _allocate_ifb(self) -> str:
-        name = f"ifb{self._ifb_counter}"
-        self._ifb_counter += 1
-        return name
+        with self._ifb_lock:
+            # Own prefix, so startup can remove devices a crashed run left (STAB-4)
+            # without touching ifb devices of other software.
+            name = f"{IFB_PREFIX}{self._ifb_counter}"
+            self._ifb_counter += 1
+            return name
 
     # ------------------------------------------------------------------
     # netem management (link quality)
@@ -340,8 +342,8 @@ class QosManager:
         )
 
     def _resolved_netem(
-        self, quality: Optional[int], advanced: Optional[QosQualityAdvanced]
-    ) -> Optional[NetemParams]:
+        self, quality: int | None, advanced: QosQualityAdvanced | None
+    ) -> NetemParams | None:
         """Return resolved netem params based on quality + advanced override."""
         if advanced is not None:
             return self._advanced_to_netem_params(advanced)
@@ -354,8 +356,8 @@ class QosManager:
         device: str,
         state: _InterfaceQosState,
         direction: str,
-        quality: Optional[int],
-        advanced: Optional[QosQualityAdvanced],
+        quality: int | None,
+        advanced: QosQualityAdvanced | None,
     ) -> None:
         """Apply or remove netem qdisc on *device* for the given direction."""
         params = self._resolved_netem(quality, advanced)
@@ -388,28 +390,21 @@ class QosManager:
             ])
         else:
             # Add netem qdisc
-            try:
-                execute_tc([
-                    "qdisc", "add", "dev", device, "parent", "1:10", "handle", "10:",
-                    "netem", *netem_args,
-                ])
-            except CommandError:
-                # May already exist – try replace
-                execute_tc([
-                    "qdisc", "replace", "dev", device, "parent", "1:10", "handle", "10:",
-                    "netem", *netem_args,
-                ])
+            execute_tc([
+                "qdisc", "replace", "dev", device, "parent", "1:10", "handle", "10:",
+                "netem", *netem_args,
+            ])
             if direction == "download":
                 state.download_netem_installed = True
             else:
                 state.upload_netem_installed = True
 
-        logger.debug(f"netem applied on {device} ({direction}): {params}")
+        logger.debug("netem applied on %s (%s): %s", device, direction, params)
 
     def _remove_netem(self, device: str, state: _InterfaceQosState, direction: str) -> None:
         """Remove netem qdisc from *device*."""
         try:
-            execute_tc(["qdisc", "del", "dev", device, "parent", "1:10", "handle", "10:"])
+            execute_tc(["qdisc", "del", "dev", device, "parent", "1:10", "handle", "10:"], quiet=True)
         except CommandError:
             pass
         if direction == "download":
@@ -443,7 +438,7 @@ class QosManager:
 
     def _remove_root_qdisc(self, device: str) -> None:
         try:
-            execute_tc(["qdisc", "del", "dev", device, "root"])
+            execute_tc(["qdisc", "del", "dev", device, "root"], quiet=True)
         except CommandError:
             pass
 

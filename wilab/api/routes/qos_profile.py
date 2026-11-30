@@ -4,7 +4,18 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from ...api.auth import require_token
+from ...api.dependencies import (
+    ReservationManagerDep,
+    get_manager,
+    get_qos_manager,
+    get_qos_profile_manager,
+    hold_reservation,
+    resolve_reservation,
+)
+from ...api.errors import ApiErrorCode, domain_error
 from ...models import (
+    Message,
     QosProfile,
     QosProfileStartRequest,
     QosProfileState,
@@ -13,18 +24,25 @@ from ...models import (
 from ...network.qos import QosManager
 from ...network.qos_profile import QosProfileManager
 from ...reservation import Reservation
-from ...wifi.manager import NetworkManager
-from ...api.auth import require_token
-from ...api.dependencies import (
-    get_manager,
-    get_qos_manager,
-    get_qos_profile_manager,
-    resolve_reservation,
+from ...wifi.manager import NetworkManager, NetworkNotActive
+from .recovery_responses import (
+    ACCESS_POINT_NOT_ACTIVE_EXAMPLE,
+    ACCESS_POINT_NOT_ACTIVE_RESPONSE,
+    DEVICE_BUSY_RESPONSE,
+    STOP_INCOMPLETE_EXAMPLE,
+    require_stop_complete,
 )
 
 # ---------------------------------------------------------------------------
-# Catalogue router — global, no auth
+# Catalogue router — global, token only
 # ---------------------------------------------------------------------------
+
+
+# Shown first in the description of each QoS operation (Swagger).
+QOS_EXPERIMENTAL_NOTE = (
+    "**Experimental.** QoS will change in a future version: its API and its behavior. "
+    "Do not use it in a stable test setup or in API client logic.\n\n"
+)
 
 catalogue_router = APIRouter(prefix="/qos", tags=["QoS Profiles"])
 
@@ -32,11 +50,22 @@ catalogue_router = APIRouter(prefix="/qos", tags=["QoS Profiles"])
 @catalogue_router.get(
     "/profiles",
     response_model=list[QosProfile],
-    summary="List all available QoS profiles",
-    description="Returns the full catalogue of QoS profiles shipped with wi-lab and any user-added profiles.",
+    summary="List the QoS profiles of the catalogue",
+    operation_id="list_qos_profiles",
+    description=(
+        QOS_EXPERIMENTAL_NOTE
+        + "The built-in QoS profiles and the profiles added on the server. Use the `id` of a profile as "
+        "`profile_id` in `POST /reservations/{reservation_id}/qos/profile`. "
+        "No reservation is necessary."
+    ),
+    responses={
+        200: {"description": "The catalogue"},
+        401: {"description": "Unauthorized"},
+    },
 )
 async def list_profiles(
     pm: QosProfileManager = Depends(get_qos_profile_manager),
+    _auth: bool = Depends(require_token),
 ):
     return pm.list_profiles()
 
@@ -45,19 +74,21 @@ async def list_profiles(
 # Reservation router — requires auth + active network
 # ---------------------------------------------------------------------------
 
-reservation_router = APIRouter(prefix="/interface", tags=["QoS Profiles"])
+reservation_router = APIRouter(
+    prefix="/reservations", tags=["QoS Profiles"],
+    responses={503: {"description": "Antenna busy (1006): repeat after Retry-After"}},
+)
 
 
 def _require_active_network(device_id: str, manager: NetworkManager) -> str:
-    """Return the physical interface name or raise 409."""
-    st = manager.get_status(device_id)
+    """Return the physical interface name, or raise NetworkNotActive (409 / 1007, API-2).
+
+    A half-stopped network is 409 / 1012 (REV-9).
+    """
+    require_stop_complete(manager, device_id)
+    st = manager.active_status(device_id)   # no radio queries just to check (PERF-2)
     if st is None:
-        raise HTTPException(status_code=404, detail="Unknown device_id")
-    if not st.active:
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot apply QoS: network is not active for this reservation",
-        )
+        raise NetworkNotActive(device_id)
     return st.interface
 
 
@@ -93,15 +124,39 @@ def _build_profile_state(interface: str, pm: QosProfileManager) -> QosProfileSta
     "/{reservation_id}/qos/profile",
     response_model=QosProfileState,
     responses={
-        200: {"description": "Profile started successfully"},
+        503: DEVICE_BUSY_RESPONSE,
+        200: {"description": "Profile started: its state"},
         401: {"description": "Unauthorized"},
         404: {"description": "Reservation or profile not found"},
-        409: {"description": "A profile is already active or network not active"},
-        422: {"description": "Invalid request body"},
+        409: {
+            "description": (
+                "`detail.code: 1010` (`qos_profile_already_active`): a profile already runs, stop it "
+                "first. `detail.code: 1007` (`access_point_not_active`): no access point runs on the "
+                "reservation. `detail.code: 1012` (`stop_incomplete`): the access point is half "
+                "stopped, repeat `DELETE /access-point/{reservation_id}`."
+            ),
+            "content": {"application/json": {"examples": {
+                "qos_profile_already_active": {
+                    "summary": "1010 - a profile already runs",
+                    "value": {"detail": domain_error(
+                        ApiErrorCode.QOS_PROFILE_ALREADY_ACTIVE,
+                        "A profile is already active on this interface. Stop it first.",
+                    )},
+                },
+                "access_point_not_active": {"summary": "1007 - no running access point", "value": ACCESS_POINT_NOT_ACTIVE_EXAMPLE},
+                "stop_incomplete": {"summary": "1012 - half-stopped access point, repeat the DELETE", "value": STOP_INCOMPLETE_EXAMPLE},
+            }}},
+        },
+        422: {"description": (
+            "Invalid body: both formats or none, a `profile_id` that is not in the catalogue, "
+            "or a value out of range"
+        )},
     },
-    summary="Start a QoS profile on the reservation",
+    summary="Start a QoS profile on the access point",
+    operation_id="start_qos_profile",
     description=(
-        "Start a QoS profile from the catalogue **or** provide inline QoS parameters.\n\n"
+        QOS_EXPERIMENTAL_NOTE
+        + "Start a QoS profile from the catalogue **or** provide inline QoS parameters.\n\n"
         "**Option 1 — catalogue profile:**\n"
         '```json\n{ "profile_id": "4g_urban_moving" }\n```\n\n'
         "**Option 2 — inline QoS (auto-generates a `once-hold-last` profile):**\n"
@@ -110,102 +165,135 @@ def _build_profile_state(interface: str, pm: QosProfileManager) -> QosProfileSta
         "If a profile is already active on the interface, returns 409. Stop it first."
     ),
 )
-async def start_profile(
+def start_profile(
     body: QosProfileStartRequest,
+    reservation_mgr: ReservationManagerDep,
     _auth: bool = Depends(require_token),
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),
     qos: QosManager = Depends(get_qos_manager),
     pm: QosProfileManager = Depends(get_qos_profile_manager),
 ):
-    device_id = reservation.device_id
-    interface = _require_active_network(device_id, manager)
+    with hold_reservation(reservation_mgr, reservation):
+        device_id = reservation.device_id
+        interface = _require_active_network(device_id, manager)
 
-    # Check for already-active profile
-    if pm.is_active(interface):
-        raise HTTPException(
-            status_code=409,
-            detail="A profile is already active on this interface. Stop it first.",
-        )
+        if pm.is_active(interface):
+            raise HTTPException(status_code=409, detail=domain_error(
+                ApiErrorCode.QOS_PROFILE_ALREADY_ACTIVE,
+                "A profile is already active on this interface. Stop it first.",
+            ))
 
-    # Resolve profile
-    if body.profile_id is not None:
-        profile = pm.get_profile(body.profile_id)
-        if profile is None:
-            raise HTTPException(
-                status_code=404, detail=f"Profile '{body.profile_id}' not found in catalogue"
+        if body.profile_id is not None:
+            profile = pm.get_profile(body.profile_id)
+            if profile is None:
+                # A body error, not a missing reservation: 404 always means the ID is gone.
+                raise HTTPException(
+                    status_code=422, detail=f"profile_id: profile '{body.profile_id}' not found in catalogue",
+                )
+        else:
+            profile = QosProfileManager.build_inline_profile(
+                download_speed_kbit=body.download_speed_kbit,
+                upload_speed_kbit=body.upload_speed_kbit,
+                download_quality=body.download_quality,
+                upload_quality=body.upload_quality,
+                advanced=body.advanced,
             )
-    else:
-        profile = QosProfileManager.build_inline_profile(
-            download_speed_kbit=body.download_speed_kbit,
-            upload_speed_kbit=body.upload_speed_kbit,
-            download_quality=body.download_quality,
-            upload_quality=body.upload_quality,
-            advanced=body.advanced,
-        )
 
-    pm.start_profile(interface, profile, qos)
-
-    return _build_profile_state(interface, pm)
+        pm.start_profile(interface, profile, qos)
+        return _build_profile_state(interface, pm)
 
 
 @reservation_router.get(
     "/{reservation_id}/qos/profile",
     response_model=QosProfileState,
     responses={
-        200: {"description": "Current profile state"},
+        503: DEVICE_BUSY_RESPONSE,
+        200: {"description": "The profile state. `active: false` when no profile runs"},
         401: {"description": "Unauthorized"},
         404: {"description": "Reservation not found"},
+        409: ACCESS_POINT_NOT_ACTIVE_RESPONSE,
     },
-    summary="Get active QoS profile state",
-    description="Returns the current profile state for the reserved interface, including step progress.",
+    summary="Read the QoS profile state",
+    operation_id="get_qos_profile",
+    description=(
+        QOS_EXPERIMENTAL_NOTE
+        + "The profile that runs on the access point of the reservation, with the progress of its steps. "
+        "`active: false` when no profile runs."
+    ),
 )
-async def get_profile_state(
+def get_profile_state(
+    reservation_mgr: ReservationManagerDep,
     _auth: bool = Depends(require_token),
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),
     pm: QosProfileManager = Depends(get_qos_profile_manager),
 ):
-    device_id = reservation.device_id
-    st = manager.get_status(device_id)
-    if st is None:
-        raise HTTPException(status_code=404, detail="Unknown device_id")
-    return _build_profile_state(st.interface, pm)
+    with hold_reservation(reservation_mgr, reservation):
+        device_id = reservation.device_id
+        return _build_profile_state(_require_active_network(device_id, manager), pm)
 
 
 @reservation_router.delete(
     "/{reservation_id}/qos/profile",
     status_code=200,
     responses={
-        200: {"description": "Profile stopped and QoS cleared"},
+        503: DEVICE_BUSY_RESPONSE,
+        200: {
+            "description": "Profile stopped and traffic shaping removed",
+            "content": {"application/json": {"example": {"detail": "Profile '4g_urban_moving' deactivated correctly."}}},
+        },
         401: {"description": "Unauthorized"},
         404: {"description": "Reservation not found / no active profile"},
+        409: {
+            "description": (
+                "`detail.code: 1011` (`qos_profile_not_active`): no profile runs, there is nothing to "
+                "do. `detail.code: 1007` (`access_point_not_active`): no access point runs on the "
+                "reservation. `detail.code: 1012` (`stop_incomplete`): the access point is half "
+                "stopped, repeat `DELETE /access-point/{reservation_id}`."
+            ),
+            "content": {"application/json": {"examples": {
+                "qos_profile_not_active": {
+                    "summary": "1011 - no profile runs",
+                    "value": {"detail": domain_error(
+                        ApiErrorCode.QOS_PROFILE_NOT_ACTIVE, "No active profile on this interface",
+                    )},
+                },
+                "access_point_not_active": {"summary": "1007 - no running access point", "value": ACCESS_POINT_NOT_ACTIVE_EXAMPLE},
+                "stop_incomplete": {"summary": "1012 - half-stopped access point, repeat the DELETE", "value": STOP_INCOMPLETE_EXAMPLE},
+            }}},
+        },
     },
-    summary="Stop the active QoS profile",
-    description="Stops the active profile and clears all QoS rules from the interface.",
+    response_model=Message,
+    summary="Stop the QoS profile",
+    operation_id="stop_qos_profile",
+    description=(
+        QOS_EXPERIMENTAL_NOTE
+        + "Stop the profile that runs and remove all traffic shaping from the access point."
+    ),
 )
-async def stop_profile(
+def stop_profile(
+    reservation_mgr: ReservationManagerDep,
     _auth: bool = Depends(require_token),
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),
     qos: QosManager = Depends(get_qos_manager),
     pm: QosProfileManager = Depends(get_qos_profile_manager),
 ):
-    device_id = reservation.device_id
-    st = manager.get_status(device_id)
-    if st is None:
-        raise HTTPException(status_code=404, detail="Unknown device_id")
+    with hold_reservation(reservation_mgr, reservation):
+        device_id = reservation.device_id
+        interface = _require_active_network(device_id, manager)
 
-    ap = pm.get_state(st.interface)
-    if ap is None or not ap.active:
-        raise HTTPException(status_code=404, detail="No active profile on this interface")
+        ap = pm.get_state(interface)
+        if ap is None or not ap.active:
+            raise HTTPException(status_code=409, detail=domain_error(
+                ApiErrorCode.QOS_PROFILE_NOT_ACTIVE, "No active profile on this interface",
+            ))
 
-    profile_id = ap.profile_id
-    pm.stop_profile(st.interface, qos)
+        profile_id = ap.profile_id
+        pm.stop_profile(interface, qos)
+        ap_after = pm.get_state(interface)
+        if ap_after is not None and ap_after.active:
+            raise HTTPException(status_code=500, detail=f"Failed to deactivate profile '{profile_id}'")
 
-    # Verify the profile was actually removed
-    ap_after = pm.get_state(st.interface)
-    if ap_after is not None and ap_after.active:
-        raise HTTPException(status_code=500, detail=f"Failed to deactivate profile '{profile_id}'")
-
-    return {"detail": f"Profile '{profile_id}' deactivated correctly."}
+        return {"detail": f"Profile '{profile_id}' deactivated correctly."}

@@ -1,19 +1,31 @@
+"""dnsmasq of each AP network: DHCP (and DNS for the captive portal), a foreground child (ARCH-6)."""
+
 import logging
 import os
-from typing import Optional, List, Tuple
+import time
 from ipaddress import IPv4Network
-from .commands import execute_command, CommandError
+from typing import Any
+
+from ..paths import DNSMASQ_RUNTIME_DIR, make_private_dir
+from .commands import CommandError, ForegroundProcess, execute_command, start_foreground
 
 logger = logging.getLogger(__name__)
 
-# Directory for dnsmasq config files
-DNSMASQ_CONFIG_DIR = "/tmp/wilab-dnsmasq"
-DNSMASQ_PID_DIR = "/tmp/wilab-dnsmasq/pids"
+# dnsmasq configuration and leases (STAB-2: private, not /tmp).
+DNSMASQ_CONFIG_DIR = DNSMASQ_RUNTIME_DIR
+# A configuration or bind error ends dnsmasq before it serves (it checks and binds
+# before its main loop): a start waits this long to see such an exit (ARCH-6).
+STARTUP_CHECK = 0.3
+OUTPUT_TAIL_LINES = 20      # dnsmasq output kept to explain an early exit
+
+
+def _no_event(line: bytes) -> str | None:
+    """dnsmasq output has no events to classify; it is only drained and kept."""
+    return None
 
 
 class DhcpServerError(Exception):
     """Exception raised for DHCP server issues."""
-    pass
 
 
 class DhcpServer:
@@ -21,27 +33,26 @@ class DhcpServer:
     Manages dnsmasq DHCP server for WiFi AP networks.
     Uses static configuration from config.yaml - one subnet per interface.
     """
-    
+
     def __init__(self):
         """Initialize DHCP server manager."""
-        self._instances: dict[str, dict] = {}  # net_id -> {interface, subnet, config_file, gateway, pid_file}
+        self._instances: dict[str, dict] = {}  # net_id -> {interface, subnet, config_file, gateway, process}
         self._ensure_config_dir()
-    
+
     def _ensure_config_dir(self) -> None:
-        """Ensure config and pid directories exist."""
+        """Ensure the config directory exists."""
         try:
-            os.makedirs(DNSMASQ_CONFIG_DIR, exist_ok=True)
-            os.makedirs(DNSMASQ_PID_DIR, exist_ok=True)
+            make_private_dir(DNSMASQ_CONFIG_DIR)
         except OSError as e:
-            logger.warning(f"Could not create dnsmasq dir: {e}")
-    
-    def _parse_subnet(self, subnet: str) -> Tuple[str, str, str]:
+            logger.warning("Could not create dnsmasq dir: %s", e)
+
+    def _parse_subnet(self, subnet: str) -> tuple[str, str, str]:
         """
         Parse CIDR subnet into network, gateway, and DHCP range.
-        
+
         Args:
             subnet: CIDR notation (e.g., "192.168.10.0/24")
-            
+
         Returns:
             (network_addr, gateway_addr, dhcp_range_start-end)
         """
@@ -58,28 +69,31 @@ class DhcpServer:
             dhcp_start = str(net[start_idx])
             dhcp_end = str(net[end_idx])
             dhcp_range = f"{dhcp_start},{dhcp_end}"
-            
+
             return network_addr, gateway_addr, dhcp_range
         except ValueError as e:
             raise DhcpServerError(f"Invalid subnet {subnet}: {e}") from e
-    
+
     def _generate_config(
         self,
         interface: str,
         gateway: str,
         dhcp_range: str,
         lease_file: str,
-        dns_server: str
+        dns_server: str, *, probe: bool = False, captive_dns: bool = False,
     ) -> str:
         """
         Generate dnsmasq configuration for an interface.
-        
+
         Args:
             interface: WiFi interface name (e.g., "wlan0")
             gateway: Gateway IP address (e.g., "192.168.10.1")
             dhcp_range: DHCP range (e.g., "192.168.10.10,192.168.10.250")
             dns_server: DNS server IP address (e.g., "192.168.10.21")
-            
+            captive_dns: Answer every DNS query on the gateway with the gateway
+                address. Clients still receive ``dns_server``; the captive
+                portal redirects only unauthorized clients' queries here.
+
         Returns:
             dnsmasq configuration as string
         """
@@ -89,82 +103,95 @@ class DhcpServer:
             "bind-interfaces",
             f"listen-address={gateway}",
             f"dhcp-range={dhcp_range},255.255.255.0,12h",
-            f"dhcp-option=option:router,{gateway}",
             f"dhcp-leasefile={lease_file}",
         ]
-        
-        # DNS server configuration (always use explicit value from config)
-        config_lines.append(f"dhcp-option=option:dns-server,{dns_server}")
-        
+
+        if probe:
+            config_lines.extend([
+                "leasefile-ro", "dhcp-option=option:router", "dhcp-option=option:dns-server",
+            ])
+        else:
+            config_lines.extend([
+                f"dhcp-option=option:router,{gateway}", f"dhcp-option=option:dns-server,{dns_server}",
+            ])
+
+        if captive_dns:
+            # --interface implicitly adds lo; exclude it so several portals can coexist.
+            config_lines.extend(["except-interface=lo", f"address=/#/{gateway}"])
+        else:
+            config_lines.append("port=0")  # DHCP-only, avoids 127.0.0.1 conflicts
+
         # Minimal additional settings
         config_lines.extend([
-            "port=0",    # Disable DNS server; DHCP-only to avoid 127.0.0.1 conflicts
             "no-resolv",  # Don't read /etc/resolv.conf
             "no-poll",    # Don't poll /etc/resolv.conf for changes
             "log-dhcp",   # Log DHCP transactions for debugging
         ])
-        
+
         return "\n".join(config_lines) + "\n"
-    
+
     def start(
         self,
         net_id: str,
         interface: str,
         subnet: str,
-        dns_server: str
+        dns_server: str, *, probe: bool = False, captive_dns: bool = False,
     ) -> dict:
         """
         Start DHCP server for a network interface with static subnet configuration.
-        
+
         Args:
             net_id: Network identifier (for tracking)
             interface: WiFi interface name
             subnet: CIDR subnet (e.g., "192.168.10.0/24")
             dns_server: DNS server IP address (e.g., "192.168.10.21")
-            
+
         Returns:
             Dictionary with subnet info (gateway, DHCP range, etc.)
-            
+
         Raises:
             DhcpServerError: If server fails to start or already running
         """
         if net_id in self._instances:
-            logger.warning(f"DHCP server already running for {net_id}, skipping start")
+            logger.warning("DHCP server already running for %s, skipping start", net_id)
             return self._instances[net_id]
-        
+
         try:
             # Parse subnet
             network_addr, gateway_addr, dhcp_range = self._parse_subnet(subnet)
-            
-            # Paths for pid and leases
-            pid_file = os.path.join(DNSMASQ_PID_DIR, f"dnsmasq-{net_id}.pid")
+
             lease_file = os.path.join(DNSMASQ_CONFIG_DIR, f"leases-{net_id}.db")
-            
+
             # Generate config
             config_content = self._generate_config(
                 interface,
                 gateway_addr,
                 dhcp_range,
                 lease_file,
-                dns_server
+                dns_server, probe=probe, captive_dns=captive_dns,
             )
-            
+
             # Write config to file
             config_file = os.path.join(DNSMASQ_CONFIG_DIR, f"dnsmasq-{net_id}.conf")
+            # Registered before the launch, so stop() cleans up after a failed start.
+            instance: dict[str, Any] = {
+                "interface": interface,
+                "subnet": subnet,
+                "gateway": gateway_addr,
+                "config_file": config_file,
+                "lease_file": lease_file,
+                "network_addr": network_addr,
+                "dhcp_range": dhcp_range,
+                "process": None,
+            }
+            self._instances[net_id] = instance
             with open(config_file, "w") as f:
                 f.write(config_content)
-            
-            logger.info(f"Generated dnsmasq config at {config_file}")
-            
-            # Configure interface IP address (gateway)
-            self._configure_interface(interface, gateway_addr, subnet)
-            
-            # Ensure dnsmasq is available
-            try:
-                execute_command(["dnsmasq", "--version"])
-            except CommandError:
-                raise DhcpServerError("dnsmasq not installed")
 
+            logger.info("Generated dnsmasq config at %s", config_file)
+
+            # No separate `dnsmasq --version` (PERF-1): the config test below fails with
+            # "Command not found: dnsmasq" when it is missing.
             # Pre-flight check config (static, minimal) to fail fast on syntax issues
             try:
                 execute_command([
@@ -174,158 +201,105 @@ class DhcpServer:
                 ])
             except CommandError as e:
                 raise DhcpServerError(f"dnsmasq config test failed: {e}") from e
-            
-            # Start dnsmasq for this interface (daemonizes by default)
-            try:
-                execute_command([
-                    "dnsmasq",
-                    f"--conf-file={config_file}",
-                    f"--pid-file={pid_file}",
-                ])
-            except CommandError as e:
-                raise DhcpServerError(f"dnsmasq failed to start: {e}") from e
-            
-            logger.info(f"dnsmasq started for {net_id} on {interface}")
-            
-            # Store instance info
-            self._instances[net_id] = {
-                "interface": interface,
-                "subnet": subnet,
-                "gateway": gateway_addr,
-                "config_file": config_file,
-                "pid_file": pid_file,
-                "lease_file": lease_file,
-                "network_addr": network_addr,
-                "dhcp_range": dhcp_range,
-            }
-            
-            logger.info(f"DHCP server started for {net_id}: {subnet} (gateway: {gateway_addr})")
-            
+
+            # A directly owned child, like hostapd (ARCH-6): no PID file to trust or
+            # clean up. An empty --pid-file stops dnsmasq writing its default
+            # /run/dnsmasq.pid, which every instance (and a system dnsmasq) would share.
+            # The --conf-file argument stays: startup cleanup recognises a dnsmasq
+            # orphaned by a crashed service by it (STAB-4).
+            process = start_foreground(
+                ["dnsmasq", "--keep-in-foreground", "--pid-file=", f"--conf-file={config_file}"],
+                classify_output=_no_event, keep_lines=OUTPUT_TAIL_LINES,
+            )
+            instance["process"] = process
+            self._check_started(process, net_id)
+            logger.info("dnsmasq started for %s on %s", net_id, interface)
+
+            logger.info("DHCP server started for %s: %s (gateway: %s)", net_id, subnet, gateway_addr)
+
             return self._instances[net_id]
-        
+
         except Exception as e:
             raise DhcpServerError(f"Failed to start DHCP server for {net_id}: {e}") from e
-    
-    def stop(self, net_id: str) -> None:
+
+    @staticmethod
+    def _check_started(process: ForegroundProcess, net_id: str) -> None:
+        """Raise if dnsmasq exits during STARTUP_CHECK (bad option, address in use)."""
+        deadline = time.monotonic() + STARTUP_CHECK
+        while process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        code = process.poll()
+        if code is None:
+            return
+        # dnsmasq output holds no secrets (DHCP options, addresses, its own errors).
+        tail = "; ".join(line for line in process.output_tail(exited=True) if line.strip())
+        raise DhcpServerError(
+            f"dnsmasq for {net_id} exited at once with code {code}" + (f": {tail}" if tail else ""),
+        )
+
+    def stop(self, net_id: str, *, keep_leases: bool = False) -> None:
         """
         Stop DHCP server for a network interface.
-        
+
         Args:
             net_id: Network identifier
+            keep_leases: Keep the lease file. Only for a restart of dnsmasq on a
+                network that goes on (watchdog repair): its clients keep their
+                addresses. Otherwise the leases end with the network, so the
+                next user of the adapter never inherits the previous clients
+                (NET-7).
         """
         if net_id not in self._instances:
-            logger.warning(f"No DHCP server running for {net_id}")
+            # Normal after a startup that failed before DHCP started (NET-5).
+            logger.debug("No DHCP server running for %s", net_id)
             return
-        
+
         try:
             instance = self._instances[net_id]
             config_file = instance["config_file"]
-            pid_file = instance.get("pid_file")
-            
-            # Stop dnsmasq process if pid file exists
-            if pid_file and os.path.exists(pid_file):
-                try:
-                    with open(pid_file, "r") as f:
-                        pid = f.read().strip()
-                    if pid:
-                        execute_command(["kill", pid], check=False)
-                except Exception as e:
-                    logger.warning(f"Could not stop dnsmasq for {net_id}: {e}")
-                try:
-                    os.remove(pid_file)
-                except OSError:
-                    pass
-            
+            process = instance.get("process")
+            if process is not None:
+                process.stop()
+                instance["process"] = None
+
             # Remove config file
             if os.path.exists(config_file):
                 os.remove(config_file)
-                logger.info(f"Removed dnsmasq config {config_file}")
-            
+                logger.info("Removed dnsmasq config %s", config_file)
+            if not keep_leases:
+                try:
+                    os.remove(instance["lease_file"])
+                except (KeyError, FileNotFoundError):
+                    pass
+
             del self._instances[net_id]
-            logger.info(f"DHCP server stopped for {net_id}")
-        
+            logger.info("DHCP server stopped for %s", net_id)
+
         except Exception as e:
-            logger.error(f"Error stopping DHCP server for {net_id}: {e}")
-    
-    def _configure_interface(self, interface: str, ip_address: str, subnet: str) -> None:
-        """
-        Configure interface with IP address and bring it up.
-        
-        Args:
-            interface: Interface name
-            ip_address: IP address to assign (e.g., "192.168.10.1")
-            subnet: CIDR subnet for calculating prefix length
-        """
-        try:
-            # Extract prefix length from CIDR
-            prefix_len = subnet.split('/')[-1]
-            
-            # Bring interface up
-            try:
-                execute_command(["ip", "link", "set", interface, "up"])
-            except CommandError as e:
-                logger.warning(f"Could not bring up interface {interface}: {e}")
-            
-            # Flush existing addresses (non-fatal if fails)
-            try:
-                execute_command(
-                    ["ip", "addr", "flush", "dev", interface],
-                    check=False
-                )
-            except CommandError:
-                pass
-            
-            # Assign new address
-            try:
-                execute_command([
-                    "ip", "addr", "add",
-                    f"{ip_address}/{prefix_len}",
-                    "dev", interface
-                ])
-                logger.info(f"Configured interface {interface} with {ip_address}/{prefix_len}")
-            except CommandError as e:
-                logger.warning(f"Could not configure interface {interface}: {e}")
-        
-        except Exception as e:
-            logger.error(f"Error in interface configuration: {e}")
-    
-    def get_subnet_info(self, net_id: str) -> Optional[dict]:
+            logger.warning("Error stopping DHCP server for %s: %s", net_id, e)
+            raise DhcpServerError(f"Failed to stop DHCP server for {net_id}: {e}") from e
+
+    def get_subnet_info(self, net_id: str) -> dict | None:
         """
         Get subnet information for a network.
-        
+
         Args:
             net_id: Network identifier
-            
+
         Returns:
             Dictionary with subnet info or None if not active
         """
-        return self._instances.get(net_id)
-    
-    def list_active(self) -> List[str]:
+        instance = self._instances.get(net_id)
+        if instance is None:
+            return None
+        return {key: value for key, value in instance.items() if key != "process"}
+
+    def is_running(self, net_id: str) -> bool:
+        """Whether the dnsmasq child of this network is alive."""
+        instance = self._instances.get(net_id)
+        process = instance.get("process") if instance is not None else None
+        return process is not None and process.poll() is None
+
+    def list_active(self) -> list[str]:
         """Get list of active DHCP server net_ids."""
         return list(self._instances.keys())
-    
-    def status(self) -> dict:
-        """Return minimal status for dnsmasq instances."""
-        instances = []
-        for net_id, data in self._instances.items():
-            pid_file = data.get("pid_file")
-            instances.append({
-                "net_id": net_id,
-                "interface": data.get("interface"),
-                "pid_file": pid_file,
-                "pid_file_exists": bool(pid_file and os.path.exists(pid_file)),
-            })
-        return {
-            "running": any(item["pid_file_exists"] for item in instances),
-            "instances": instances,
-        }
-    
-    def stop_all(self) -> None:
-        """Stop all active DHCP servers."""
-        net_ids = list(self._instances.keys())
-        for net_id in net_ids:
-            self.stop(net_id)
-        logger.info("All DHCP servers stopped")
-
-

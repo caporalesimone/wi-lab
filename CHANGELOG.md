@@ -2,17 +2,205 @@
 
 All notable changes to Wi-Lab are documented in this file.
 
+How it is written: in each version the sections come in the order Breaking Changes, Features, Bug
+Fixes, Maintenance, CI/CD, Tests, then a pointer to the API documentation. Entries are short and
+written for whoever uses or installs Wi-Lab. The details of the API are not here: they are in
+Swagger and in `docs/`. Each version shows only the differences from the version before it.
+
 ---
 
-## [Unreleased]
+## [4.0.0] - 2026-11-29
+
+> **4.0.0 breaks backward compatibility.** An API client and a `config.yaml` written for 3.x do
+> not work with 4.0.0. There are no compatibility aliases.
+>
+> **4.0.0 is a transition version.** It prepares the refactoring of 5.0.0.
+
+### 📊 Statistics
+
+| Item | Count |
+|---|---:|
+| ⚠️ Breaking changes | 17 |
+| ✨ New features | 29 |
+| 🐛 Bug fixes | 39 |
+| 🔧 Maintenance changes | 29 |
+| ✅ Test changes | 8 |
+| 📦 Commits since 3.0.0 | ~280 |
+
+Counts are the entries of the sections below, as of 2026-11-29. The number of commits is `git rev-list --count 3.0.0..HEAD`, rounded to the nearest 5.
+
+### ⚠️ Breaking Changes
+
+**API** (the details are in [API documentation](#-api-documentation))
+
+- The API prefix is `/api/v2`. Every `/api/v1` path answers `404`.
+- All paths changed: reservations are under `/reservations`, access points under `/access-point/{reservation_id}`, antennas under `/antennas` (Fable API-6).
+- The create of an access point is asynchronous: `POST` answers `202`, then the client polls `GET` until `state` is no longer `starting` (Fable API-4, API-5).
+- The create body and the access point answer are grouped in sections: `radio`, `wifi`, `internet`, `captive_portal` (Fable API-8).
+- Every error body is `{"detail": {"code", "reason", "message"}}`. Every `409` and `503` has a code, and every `404` on a reservation ID has a stable `reason` (Fable API-2, API-3).
+- Requests are strict: an unknown field, a wrong JSON type, `band: "dual"` and `encryption: "wpa"` answer `422` (Fable API-10, REV-11, HAP-10).
+- Timestamps are RFC 3339 UTC with a `Z` suffix.
+- Internet access is one operation: `PUT /access-point/{reservation_id}/internet` with `{"enabled": true|false}` (Fable API-7).
+- `GET /status` has a new structure: `version`, `service` (`health`: `good` or `degraded`, with the reasons) and the health checks. The antennas and their state are in `GET /antennas` (Fable API-1).
+- Removed: the TX power endpoints (the level is set only in the create), `GET /debug` and `available-channels` (use `GET /antennas/{interface}/capabilities`).
+- Release all is `DELETE /reservations/all` and needs the `X-Confirm-Password` header.
+- A release stops the access point and cleans up before it frees the antenna. If the cleanup fails, the server keeps the antenna and repeats the cleanup.
+- `GET /qos/profiles` needs the token, like every other operation.
+
+**Configuration and host**
+
+- Every `config.yaml` setting is required, except `hostapd_debug_dir` and `antennas`. New settings include `log_level`, `dns_server`, `watchdog`, `antenna_selection`, `captive_portal_port` and `protected_commands_password`. A missing key stops the service and names it: start from `config.example.yaml`.
+- The `networks` section is renamed `antennas`, and each entry must set `show_dfs_channels`. Wi-Lab manages every Wi-Fi radio that can be an access point: set `disable: true` for a radio that the host needs.
+- Ubuntu Server 25.04 or newer is required. The host network must be on systemd-networkd: NetworkManager is not supported, and the installer offers to disable it (Fable NM-1).
+- The systemd unit changed (`Type=notify`, `WatchdogSec=90s`, `KillMode=mixed`, `TimeoutStopSec=60s`, `RuntimeDirectory=wilab`, `RestartPreventExitStatus=78`): run the installer again.
+
+### ✨ Features
+
+- Captive portal, optional in the create (`captive_portal.enabled`): clients stay behind a page until they press Sign in.
+- Channel width (20, 40, 80 MHz) and Wi-Fi generation (4, 5, 6) in the create; the defaults keep the behavior of 3.x (Fable HAP-11).
+- The access point announces the optional 802.11n/ac features of its antenna; `radio.enable_ht_vht_capab: false` keeps the minimal access point of 3.x.
+- `radio.enable_generation_fallback: false` accepts only clients of the requested Wi-Fi generation or newer.
+- New `encryption: "wpa1"` (legacy WPA/TKIP) to test old clients, on antennas that support it (Fable HAP-10).
+- DFS channels are offered for each antenna with `antennas[].show_dfs_channels`.
+- Antennas API: `GET /antennas` lists the antennas with their `state` (one value: free, reserved, access point, start, repair, cleanup or quarantine), the reservation ID and the IP address of the API client that reserved each one, `GET /antennas/{interface}` gives one antenna with its `health`, and `.../capabilities` gives its encryptions, bands, channels and widths.
+- `POST /reservations` takes an optional `interface` to reserve one given antenna.
+- `antenna_selection` in `config.yaml` sets how a reservation without `interface` chooses the antenna: `sequential` (the first free antenna in a fixed order), `round_robin` (the antennas in turn), `least_reserved` (the antenna with the least real time reserved; the example default) or `random`.
+- The same create body can be repeated safely: no second access point starts.
+- The server retries a radio failure during the create: 3 starts, then again after pauses, without a time budget. If every start fails, the antenna is quarantined (Fable REV-5).
+- Watchdog: it repairs a running access point (hostapd, dnsmasq, gateway, firewall rules, captive portal) with the same reservation and expiry (Fable WD-1, WD-2, WD-3, WD-7).
+- The repair budgets of the watchdog are in the `watchdog:` section of `config.yaml`, with optional values for each kernel driver.
+- The access point answer has a `restarts` section that counts the repairs of the watchdog: read it before and after a test.
+- Antenna recovery: a quarantined USB antenna is reset through its USB port and returns only after a test access point starts (Fable WD-4).
+- Antenna discovery: Wi-Lab finds the antennas at startup and every 30 s, so an antenna connected later needs no restart.
+- `GET /status` has `started_at` and `uptime_seconds`; the web UI shows the uptime in its toolbar.
+- `GET /antennas` has `reserved_seconds` for each antenna: the real time that reservations held it since the service started, not the requested duration. Each card of the web UI shows it.
+- `GET /status` has `restart_required`: which installed security updates need a restart or a reboot. Wi-Lab never restarts by itself.
+- Startup prechecks: without root or a required command, the service exits with code `78` and systemd does not restart it (Fable NM-1).
+- `--validate-config` checks a `config.yaml` offline, with clear errors and warnings.
+- Optional `hostapd_debug_dir`: each failed hostapd start writes a report there, without passwords.
+- `make reload-drivers` reloads the kernel driver of the antennas, for an antenna whose firmware hangs (Fable ARCH-11 D1).
+- The DHCP subnet of an access point never overlaps an IPv4 route of the host.
+- The API schema and the Swagger and ReDoc pages can be exported for offline use.
+- Web UI: each card shows the state of its antenna.
+- Web UI: the card of an antenna that another user reserved shows "Reserved by" with the IP address of that user, and its access point read only: grey, without the password, without buttons.
+- Web UI: the reservation dialog can choose the antenna; the create dialog offers only what the antenna supports, with the captive portal, the 802.11n/ac features and the generation fallback.
+- Web UI: a banner shows why the service is `degraded` and when a restart is required; a busy antenna (`503 / 1006`) is retried automatically.
+
+### 🐛 Bug Fixes
+
+Only defects that 3.0.0 had. Defects made and corrected during the development of 4.0.0 are not listed.
+
+**Security**
+
+- The web UI route no longer serves files outside its directory: `//etc/shadow` or `/../config.yaml` exposed any file of the host without authentication. If the API port was reachable from outside the lab, change `auth_token` (Fable SEC-1).
+- Clients of an access point can no longer reach the Wi-Lab host (API, SSH, other services, also over IPv6) (Fable SEC-3).
+- Access points are isolated from each other with any `dhcp_base_network`, not only `192.168.*` (Fable NET-3).
+- Each masquerade rule is restricted to the subnet of its access point.
+- Swagger UI no longer shows the token in clear in its cURL command.
+- The Bearer token is compared in constant time (Fable BUG-8).
+- The create request is validated before it touches the antenna: no line injection into `hostapd.conf` (Fable BUG-1).
+
+**Access point start and stop**
+
+- The gateway and DHCP start only after the access point is enabled. A start that fails or times out is rolled back.
+- A start whose NAT or isolation rules cannot be installed fails instead of reporting success (Fable NET-2).
+- A stop that cannot end hostapd no longer answers `200` with the process left behind: it answers `503 / 1012`, and the client repeats it.
+- Stopping an access point on a disconnected antenna completes its cleanup (Fable WD-5).
+- After a stop, the radio is left down in managed mode.
+- `wpa3` and `wpa2-wpa3` write `wpa_key_mgmt` and `ieee80211w` only once; the mixed mode requires PMF for WPA3 clients only (Fable HAP-10).
+- 5 GHz channels read before the regulatory domain was applied are no longer refused until a restart (Fable BUG-4).
+- 6 GHz channels are no longer listed as 5 GHz channels.
+- Weather-radar channels 120, 124 and 128 are no longer offered: their 10-minute radar check always failed the start (Fable HAP-9).
+- Every `422` message starts with the path of the refused field (`radio.channel: ...`).
+
+**Service and host**
+
+- Other requests, other antennas and the status stay responsive during a slow start or cleanup (Fable RACE-1).
+- A host command stuck in the kernel no longer freezes the API: the operation fails and `GET /status` reports it (Fable STAB-1).
+- `GET /status` no longer runs host commands at each call: it reads checks refreshed every 10 s.
+- The health checks look at Wi-Lab's own processes and rules: a rule of Docker no longer hides a missing Wi-Lab rule, and a link that is down is no longer reported up (Fable BUG-2).
+- After an unclean shutdown, startup removes Wi-Lab's stale rules, orphan processes and files, without flushing host chains (Fable STAB-4).
+- `systemctl stop` lets Wi-Lab stop its access points in order, within the 60 s timeout (Fable STAB-8, FS-13).
+- A clock jump (NTP, a resumed VM) no longer expires or stretches reservations and access points (Fable STAB-5).
+- Runtime files of hostapd and dnsmasq move from `/tmp` to `/run/wilab`, readable by root only (Fable STAB-2).
+- Wi-Lab radios are kept away from systemd-networkd from discovery on, also after a USB re-enumeration; 3.0.0 released a radio only at each start.
+- With `upstream_interface: auto`, Wi-Lab follows the default route when it moves, without a restart (Fable STAB-6).
+- `iptables` calls wait up to 5 s for the xtables lock instead of failing at once (Fable NET-1).
+- The API listens on the configured port instead of always 8080.
+- A wrong `config.yaml` (YAML error, empty `auth_token`, bad `country_code`, `dns_server` or ports) stops the service with a clear message (Fable BUG-3, FS-6).
+- An unexpected server error answers `500` without closing the connection.
+- Normal outcomes are no longer written as errors in the journal (Fable NET-5).
+- The installer's API test checks `GET /api/v2/status`; it called an endpoint that did not exist.
+- `uninstall.sh` removes what a stopped service leaves; `config.yaml` is kept.
+
+**Internet, DHCP and QoS**
+
+- Disabling Internet also resets the connections already open.
+- The DHCP leases of an access point are deleted when it ends (Fable NET-7).
+- Active QoS profiles stop when their access point is released or expires.
+
+**Web UI**
+
+- A reload keeps the saved reservations unless the server answers `404` (Fable REV-14).
+- A connection error no longer suggests a CORS problem (Fable REV-17).
 
 ### 🔧 Maintenance
 
-- **hostapd regulatory compliance** — The generated hostapd configuration now enables `ieee80211d=1` (advertise country code and apply the regulatory domain) on all bands, and `ieee80211h=1` (DFS/TPC) on 5 GHz where regulatory rules require it.
+- Documentation rewritten in ASD-STE100 Simplified Technical English and checked against the code. `CLAUDE.md` holds the project rules.
+- New [AP creation procedure](docs/ap-creation-procedure.md) for API client developers: the sequence from reservation to release, each answer, and the complete retry rules.
+- New [docs/error-codes.md](docs/error-codes.md): every `detail.code`, its HTTP status, `Retry-After` and the client action.
+- New [architecture](docs/architecture.md) guide: startup, threads, creation, retries, watchdog and recovery.
+- Swagger: new introduction (quick start, conventions, error tables, retry rules), a stable `operationId` and a schema for every answer, so a client can be generated from `/openapi.json`.
+- API texts use "antenna" and "access point" only (Fable FS-22).
+- The journal tells real problems apart: `ERROR` only when someone must act. Lines carry their syslog priority and `[ant=… res=…]` (Fable ARCH-10).
+- At `log_level: INFO` the successful reads of the HTTP access log are not written.
+- Journal entries for server errors include the operation, the HTTP status and the error code, without request data.
+- Each access point keeps one control connection to hostapd: a crashed access point is restored in about a second (Fable PERF-4).
+- dnsmasq runs as a foreground child like hostapd, without PID files (Fable ARCH-6).
+- An access point start runs fewer host commands; Internet and QoS requests no longer read the radio (Fable PERF-1, PERF-2).
+- A command timeout is the value passed, without a hidden minimum (Fable PERF-5).
+- hostapd advertises the country code (`ieee80211d=1`) on all bands and enables DFS/TPC (`ieee80211h=1`) on 5 GHz.
+- `requirements.lock` pins the tested dependency versions; `make lock` regenerates it (Fable STAB-7).
+- Dependencies: `jq`, `network-manager` and the system `python3-pip` are no longer installed; `ip6tables`, `hostapd_cli`, `networkctl` and `usbreset` are checked.
+- The network manager is split into smaller modules (Fable ARCH-1).
+- Start failures are classified once, where they happen (Fable ARCH-2).
+- A running access point is stored apart from its API answer; the watchdog restarts it from the original request (Fable ARCH-3).
+- One device registry holds the antennas and their locks (Fable ARCH-4).
+- The parts of the service are built once and started and stopped in a fixed order (Fable ARCH-5).
+- The create job reports its outcome as a value; error codes are in one enum (Fable REV-16).
+- Dead code removed, `flush_all_rules` included, which would have emptied the whole NAT table of the host (Fable ARCH-9, BUG-6, REV-17).
+- `wilab/wifi` is a regular Python package (Fable ARCH-12).
+- The size limit of each component style in the web UI is doubled (warning at 4 kB, error at 8 kB): the web UI will be made again in 5.0.0.
+- One `pyproject.toml` configures pytest, ruff and mypy; `make lint` and `make type-check` are clean. `update_version.sh` moves to `scripts/` (Fable ARCH-11).
+- QoS catalogue rewritten with realistic values. Same ids.
+- QoS is marked experimental in Swagger and in `docs/`: it will change in a future version. Do not use it in a stable test setup.
+- Documented the safe recovery of a blocked USB antenna.
 
 ### ✅ Tests
 
-- Added `TestHostapdConfigGeneration` covering the presence of `ieee80211d` on all bands and the band-dependent handling of `ieee80211h` (enabled on 5 GHz, absent on 2.4 GHz).
+- Tests are split into `tests/unit-tests/` (mocked hardware) and the new `tests/e2e-tests/`, which run on the Wi-Lab machine against the running service (`make test-e2e`, see `docs/e2e-testing.md`).
+- The e2e tests cover the API contract, the asynchronous create and its cancels, the firewall rules, the watchdog repairs, the loss of an antenna and unclean restarts.
+- The API contract (paths, fields, types, codes) is frozen in a snapshot: a change of it fails a unit test.
+- A test makes sure that the documents name only operations that exist.
+- A 14-hour simulation in about a second (`test_soak.py`): every access point must survive crashes and failures within the watchdog budgets (T-20).
+- The long run adds a burst test with a chaos monkey that kills hostapd and dnsmasq, and checks that memory, descriptors and threads did not grow (PERF-7).
+- The web UI route is tested against `..`, absolute and `//` paths (T-01).
+- Web UI specs for the create (`make frontend-test`); unit coverage of the backend is 94 %.
+
+### 🔌 API documentation
+
+The API changed too much to list each difference from 3.x here. Write the API client again from
+these documents:
+
+| Document | Content |
+|---|---|
+| [docs/ap-creation-procedure.md](docs/ap-creation-procedure.md) | **Start here.** How to create an access point: reservation, create, polling, stop, release, and the retry rules. |
+| Swagger (`/docs` on the server) | The reference of every operation, with schemas, examples and error tables. A client can be generated from `/openapi.json`. |
+| [docs/error-codes.md](docs/error-codes.md) | Every error code and the client action. |
+
+**Not stable in 4.0:** `radio.tx_power_level` (no effect on the MT7921U). The rest of the API is frozen for the series 4, except QoS.
+
+**QoS is experimental.** All of QoS (the API, the profiles and the behavior) will change in a future version. Do not use it in a stable test setup.
 
 ---
 
@@ -20,58 +208,56 @@ All notable changes to Wi-Lab are documented in this file.
 
 ### ✨ Features
 
-- **QoS Profiles** — Per-reservation network condition simulation via profiles. A profile is an ordered sequence of timed steps, each defining bandwidth limits, a 0–100 quality score (mapped to packet loss, delay, jitter, corruption via netem), or advanced netem overrides. Supports 4 playback modes: `loop`, `bounce`, `once`, `once-hold-last`.
-- **Built-in profile catalogue** — 10 ready-to-use profiles covering 4G urban/highway/rural/tunnel/stadium, 4G-to-3G fallback, WiFi interference, satellite link, and progressive degradation. Custom profiles can be added as `*.json` files in `wilab/data/qos-profiles/`, validated against a JSON Schema at startup.
-- **Inline static QoS** — Submitting speed/quality parameters directly auto-generates a single-step `once-hold-last` profile, applied indefinitely until stopped.
-- **Profile source tracking** — Each profile includes a `source_file` field showing which JSON file it was loaded from, both in the catalogue and in active profile state responses. Inline generated profiles show `"generated"`.
-- **Profile state includes step count** — The `steps` field in profile state responses shows the total number of steps in the active profile.
+- **QoS Profiles**: simulate network conditions per reservation with a profile, an ordered sequence of timed steps. Each step sets bandwidth limits, a 0–100 quality score (mapped to packet loss, delay, jitter and corruption via netem) or advanced netem overrides. Playback modes: `loop`, `bounce`, `once`, `once-hold-last`.
+- **Built-in profile catalogue**: 10 ready-to-use profiles (4G urban/highway/rural/tunnel/stadium, 4G-to-3G fallback, WiFi interference, satellite link, progressive degradation). Add custom profiles as `*.json` files in `wilab/data/qos-profiles/`; they are validated against a JSON Schema at startup.
+- **Inline static QoS**: sending speed/quality parameters directly creates a single-step `once-hold-last` profile, applied until stopped.
+- **Profile source**: each profile has a `source_file` field (the JSON file it was loaded from, or `"generated"` for inline QoS), in the catalogue and in the active profile state.
+- **Step count**: the `steps` field of the profile state gives the number of steps of the active profile.
 - **New API endpoints:**
-  - `GET /api/v1/qos/profiles` — browse the full catalogue (no auth)
-  - `POST /api/v1/interface/{rid}/qos/profile` — start a profile or inline QoS
-  - `GET /api/v1/interface/{rid}/qos/profile` — active profile state
-  - `DELETE /api/v1/interface/{rid}/qos/profile` — stop and clear (returns 200 with confirmation, 404 if no active profile)
+  - `GET /api/v1/qos/profiles`: the full catalogue (no auth)
+  - `POST /api/v1/interface/{rid}/qos/profile`: start a profile or inline QoS
+  - `GET /api/v1/interface/{rid}/qos/profile`: active profile state
+  - `DELETE /api/v1/interface/{rid}/qos/profile`: stop and clear (`200` with confirmation, `404` if no active profile)
 
 ### 🔧 Maintenance
 
-- Added `jsonschema>=4.19.0` to `requirements.txt` and `types-jsonschema` to `requirements-dev.txt`.
+- New dependency `jsonschema>=4.19.0` (`requirements.txt`), and `types-jsonschema` for development.
 
 ### ✅ Tests
 
-- 113 tests covering models, catalogue loading, profile manager (all 4 playback modes, step isolation, inline profiles), API endpoints, and the underlying tc driver (`QosManager`).
+- New QoS test suite (113 tests): models, catalogue loading, profile playback in all 4 modes, inline profiles, API endpoints and the `tc` driver.
 
 ---
 
 ## [2.5.1] - 2026-04-18
 
-### 🔧 Maintenance
-
-- **Non-interactive version bump support** – `update_version.sh` now accepts `--bump-to X.Y.Z`, while preserving the interactive prompt when no argument is provided.
-
 ### 🐛 Bug Fixes
 
-- **Aligned frontend typing with unlimited reservation responses** – The frontend `NetworkStatus` model now accepts `expires_at: null` and `expires_in: null`, matching the backend contract for unlimited reservations on `GET /api/v1/interface/{reservation_id}/network`.
+- The frontend accepts `expires_at: null` and `expires_in: null` from `GET /api/v1/interface/{reservation_id}/network` for unlimited reservations.
 
-### ✅ Tests
+### 🔧 Maintenance
 
-- **Added explicit unlimited reservation API coverage** – New tests verify that both `GET /api/v1/device-reservation/{reservation_id}` and `GET /api/v1/interface/{reservation_id}/network` return `expires_at: null` and `expires_in: null` for unlimited reservations.
+- `update_version.sh` accepts `--bump-to X.Y.Z` for non-interactive version bumps; without it, it still prompts.
+
+---
 
 ## [2.5.0] - 2026-04-16
 
-### 🔧 Maintenance
+### ✨ Features
 
-- **Removed `default_timeout` config parameter** – Reservation duration is now always required explicitly via `duration_seconds` in the API. The legacy fallback in `NetworkManager.start_network()` was dead code (never triggered by the reservation flow) and has been removed.
-- **Updated documentation** – README rewritten: concise structure, current config format, API usage example, Makefile-based workflow. Removed outdated `net_id` references, duplicate sections, and obsolete curl examples.
+- **API docs links in the toolbar**: two frontend toolbar buttons open Swagger UI and ReDoc in a new tab.
+- **Reservation policy API**: `GET /api/v1/status` returns a `reservation_policy` object with `min_seconds`, `max_seconds` and `allow_unlimited`, replacing the flat `allow_unlimited_reservation` field.
+- **Dynamic reservation dialog**: the frontend validates the duration against the server's min/max, shows it as a live `00h 00m 00s` badge and shows the valid range below the input.
 
 ### 🐛 Bug Fixes
 
-- **Fixed `TypeError` on unlimited reservations** – `_expires_at_timestamp` `None` comparisons in `NetworkManager` (get_status, enable/disable internet) now handle unlimited reservations correctly.
-- **Fixed missing ANSI colors in `start-service.sh`** – URL lines were using `echo` without `-e`, printing raw escape codes instead of colored output.
+- Unlimited reservations no longer cause a `TypeError` in the network status and Internet enable/disable.
+- `start-service.sh` prints colored URL lines instead of raw escape codes.
 
-### ✨ Features
+### 🔧 Maintenance
 
-- **Swagger UI & ReDoc links in toolbar** – Two icon buttons (`description`, `menu_book`) added to the frontend toolbar, separated from the auth lock button by a vertical divider. Each opens the corresponding API docs in a new tab.
-- **Reservation policy API** – `GET /api/v1/status` now returns a `reservation_policy` object with `min_seconds`, `max_seconds`, and `allow_unlimited`, replacing the flat `allow_unlimited_reservation` field.
-- **Dynamic reservation dialog** – The frontend fetches reservation policy from the API and uses server-configured min/max for validation. Duration is shown as a live `00h 00m 00s` badge in the dialog title bar, with a human-readable valid range hint below the input.
+- **Removed the `default_timeout` config parameter**: the reservation duration is always set with `duration_seconds` in the API.
+- **Updated documentation**: README rewritten with the current config format, an API usage example and the Makefile workflow; outdated `net_id` references and obsolete curl examples removed.
 
 ---
 
@@ -79,18 +265,18 @@ All notable changes to Wi-Lab are documented in this file.
 
 ### ✨ Features
 
-- **Token-based login dialog** – The frontend no longer stores the auth token in environment files. On first load, a dialog prompts the user to enter a Bearer token, which is saved in `localStorage` and used for all API requests. A lock icon button in the toolbar allows changing the token at any time.
+- **Token login dialog**: on first load, the frontend asks for the Bearer token and keeps it in `localStorage` for all API requests. A lock button in the toolbar changes the token at any time.
 
-### 🔒 Security
+### 🐛 Bug Fixes
 
-- **Removed hardcoded `authToken`** from both `environment.ts` and `environment.prod.ts`. The token is now provided at runtime by the user, eliminating secrets from the source code.
-- **Removed hardcoded IP** from the development environment file. Both environments now use the relative path `/api/v1`.
-- **401 auto-detection** – An HTTP interceptor detects unauthorized responses, clears the invalid token, and re-prompts the user immediately.
+- **Security:** the hardcoded `authToken` is removed from the frontend environment files; the token is entered at runtime, so no secret is in the source code.
+- **Security:** the hardcoded IP is removed from the development environment; both environments use the relative path `/api/v1`.
+- **Security:** a `401` answer clears the invalid token and asks for a new one at once.
 
 ### 🔧 Maintenance
 
-- **New `AuthService`** – Centralized service for token management via `localStorage`.
-- **New `TokenDialogComponent`** – Angular Material dialog for entering/updating the auth token.
+- The frontend keeps the auth token in one service, using `localStorage`.
+- New frontend dialog to enter or update the auth token.
 
 ---
 
@@ -98,7 +284,7 @@ All notable changes to Wi-Lab are documented in this file.
 
 ### 🐛 Bug Fixes
 
-- **Auto-stop network on reservation release** – Releasing a reservation (single or bulk delete) now automatically stops any active WiFi network on the associated device. Previously, the network remained running until its expiry timeout, leaving orphaned AP/DHCP/NAT resources.
+- **Auto-stop network on reservation release**: releasing a reservation (single or bulk) stops the network on its device. Before, the network kept running until its expiry, leaving AP/DHCP/NAT resources behind.
 
 ---
 
@@ -106,13 +292,13 @@ All notable changes to Wi-Lab are documented in this file.
 
 ### ✨ Features
 
-- **Unlimited reservations** – When `allow_unlimited_reservation: true` in config, users can create reservations with no expiry by sending `duration_seconds: 0`. The reservation stays active until explicitly released.
-- **Duration validation** – `POST /device-reservation` now validates `duration_seconds` against `min_timeout` and `max_timeout` from config (previously only enforced client-side)
-- **Hardcoded `min_timeout` floor** – `min_timeout` can never be set below 10 seconds in config
+- **Unlimited reservations**: with `allow_unlimited_reservation: true` in the config, `duration_seconds: 0` creates a reservation with no expiry, active until released.
+- **Duration validation**: `POST /device-reservation` validates `duration_seconds` against `min_timeout` and `max_timeout` from the config (before, only the frontend checked it).
+- **`min_timeout` floor**: `min_timeout` cannot be set below 10 seconds.
 
 ### 🔧 Maintenance
 
-- **Frontend unlimited UX** – Reservation dialog shows an "Unlimited" checkbox when allowed. Owned cards show "∞ Unlimited" instead of countdown; occupied cards show "Occupied — No expiry"
+- **Frontend unlimited UX**: the reservation dialog shows an "Unlimited" checkbox when allowed; owned cards show "∞ Unlimited" instead of a countdown, occupied cards "Occupied — No expiry".
 
 ### 🔌 API Changes
 
@@ -147,20 +333,19 @@ allow_unlimited_reservation: false
 
 ## [2.1.0] - 2026-03-28
 
-### 🔧 Maintenance
-
-- **Reorganized `scripts/` folder** – Removed 10 obsolete API helper scripts; split `restart-service.sh` into `scripts/stop-service.sh` and `scripts/start-service.sh`
-- **Makefile service targets** – Added `make stop`, `make start`, `make restart`; removed duplicate `build-release`/`run-release` targets
-- **Test suite decoupled from host config** – Tests now use a dedicated `tests/test.config.yaml` so they pass regardless of the host `config.yaml`
-
 ### ✨ Features
 
-- **Available WiFi Channels API**
-  - New endpoint to query all WiFi channels supported by a reserved device, split by band
-- **Channel cache warm-up at startup** – WiFi channel info is pre-fetched in a background thread so the first API call is served from cache
-- **Centralized channel validation** – Static and hardware-aware channel validation, with 5 GHz channels 169/173/177 now recognized. Network creation rejects unsupported or disabled channels with a clear 422 error
-- **Configurable country code** – WiFi regulatory domain (`country_code`) moved from hardcoded value to `config.yaml` (default: `IT`)
-- **Regulatory domain enforcement at startup** – `iw reg set` is called with the configured country code before cache warm-up, ensuring the kernel reports correct channel flags. Channels marked `No IR` (no initiate radiation) are now detected and treated as disabled
+- **Available WiFi Channels API**: new endpoint listing the WiFi channels supported by a reserved device, split by band.
+- **Channel cache warm-up**: channel information is read at startup, so the first API call is answered from the cache.
+- **Channel validation**: 5 GHz channels 169/173/177 are recognized, and network creation refuses unsupported or disabled channels with a clear `422`.
+- **Configurable country code**: the WiFi regulatory domain is set with `country_code` in `config.yaml` (default `IT`).
+- **Regulatory domain at startup**: `iw reg set` applies the configured country code before the channel warm-up, so channel flags are correct; channels marked `No IR` are treated as disabled.
+
+### 🔧 Maintenance
+
+- **Reorganized `scripts/`**: 10 obsolete API helper scripts removed; `restart-service.sh` split into `scripts/stop-service.sh` and `scripts/start-service.sh`.
+- **Makefile service targets**: new `make stop`, `make start`, `make restart`; duplicate `build-release`/`run-release` targets removed.
+- **Tests independent of the host config**: tests use their own `tests/test.config.yaml`, so they pass whatever the host `config.yaml`.
 
 ### 🔌 API Changes
 
@@ -195,7 +380,7 @@ Major release introducing a reservation-based device lifecycle. Users must now a
 
 ### ⚠️ Breaking Changes
 
-- **`net_id` removed from configuration.** Each device is now identified internally by its physical interface name (`device_id`). A new required field `display_name` replaces the old `net_id` label.
+- **`net_id` removed from the configuration.** Each device is identified by its interface name; the new required field `display_name` replaces the `net_id` label.
   ```yaml
   # Before
   networks:
@@ -207,28 +392,20 @@ Major release introducing a reservation-based device lifecycle. Users must now a
     - interface: "wlxbc071dc527d6"
       display_name: "bench-antenna-1"
   ```
-- **All network, internet, and txpower routes now use `{reservation_id}` as path parameter** instead of the old `{net_id}`. A valid reservation token is required for every operation.
-- **The `timeout` parameter on network creation has been removed.** Reservation `duration_seconds` is the only lifetime source; WiFi auto-stops when the reservation expires.
+- **Network, Internet and TX power routes take `{reservation_id}`** instead of `{net_id}`; every operation needs a valid reservation token.
+- **The `timeout` parameter of network creation is removed.** The reservation `duration_seconds` is the only lifetime: WiFi stops when the reservation expires.
 
 ### ✨ Features
 
-- **Device Reservation System**
-  - Reservation-first workflow: a time-limited token must be acquired before any network operation
-  - Devices are allocated automatically — the API assigns the first available interface
-  - Token is an 8-character hex string, cryptographically generated
-  - At reservation expiry the network is stopped, the device is released, and the token is invalidated
-  - When all devices are occupied, the API returns the estimated wait time until the next device becomes free
+- **Device reservations**: get a time-limited token before any network operation. The API assigns the first free device and returns an 8-character hex token; at expiry the network stops, the device is released and the token is invalidated. When all devices are taken, the API returns the estimated wait until one is free.
+- **Frontend reservation UX**: every physical interface is a card (refreshed every 10 seconds) that is owned (with WiFi controls), occupied by another user (with a countdown) or available. Users can hold several reservations, each with a countdown; "Release All" frees all owned devices after a confirmation. Reservations survive a page reload, and when capacity is full a countdown shows when the next device is free.
+- **Installer state**: installer stages share a persistent state across precondition checks, install stages and post-install tests.
 
-- **Frontend Reservation UX**
-  - All physical interfaces are displayed as cards, polled every 10 seconds from the status API
-  - Each card shows one of three states: owned (with full WiFi controls), occupied by another user (with live countdown), or available
-  - Users can hold multiple reservations simultaneously; cards appear with a countdown progress bar and `hh:mm:ss` label
-  - "Release All" button with destructive-action confirmation dialog to free all owned devices at once
-  - Reservations persist to `localStorage` and are validated on page reload — surviving browser refresh
-  - When capacity is full, an inline error shows a live countdown to the next available slot
+### 🔧 Maintenance
 
-- **Shared Installation State Contract**
-  - Installer stages now share a persistent state contract, propagated across precondition checks, install stages, and post-install tests
+- Configuration example updated: `interface` + `display_name`, no `net_id`.
+- Networking docs: "Secure Timeout Configuration" replaced with "Reservation-Driven Timeout".
+- Developer guide updated with the new config format and Makefile workflow.
 
 ### 🔌 API Changes
 
@@ -262,448 +439,158 @@ When all devices are reserved, `POST` returns `409 Conflict`:
 - **`GET /api/v1/status`** — each device now includes `reservation_remaining_seconds` (integer or `null` when unreserved) and `display_name`.
 - **`GET /api/v1/debug`** — each network entry includes `reservation_id` and `display_name`.
 
-### 📝 Documentation
-
-- Configuration example updated: `interface` + `display_name`, no `net_id`
-- Networking docs: "Secure Timeout Configuration" section replaced with "Reservation-Driven Timeout"
-- Developer guide updated with new config format and Makefile workflow
-
 ---
 
 ## [1.5.0] - 2026-03-24
 
-### 📚 Documentation
+### 🔧 Maintenance
 
-- **Consolidated Troubleshooting Documentation**
-  - Merged troubleshooting content from `networking.md` into centralized `docs/troubleshooting.md`
-  - Removed redundant troubleshooting sections from `networking.md`
-  - Added disclaimer about interface name alignment for diagnostics scripts
-- **Removed Obsolete Installation Guide**
-  - Deleted `docs/installation-guide.md` (content migrated to README.md and troubleshooting.md)
-  - Updated all documentation references to point to current resources
-- **Simplified API Documentation**
-  - Removed hardcoded API endpoint examples from `docs/swagger.md`
-  - Directed users to Swagger UI at `http://localhost:8080/docs` as single source of truth
-- **Updated Development Guide**
-  - `docs/readme-dev.md` now prioritizes Makefile targets over manual commands
-  - Added `make venv` and `make test-local*` examples
-  - Removed references to old setup patterns
-  - Added `make type-check` to development workflow documentation
-
-### 🔧 Tool Integration
-
-- **Added Ruff Linter to Build System**
-  - Integrated `ruff>=0.3.0` as primary code quality tool
-  - Added `make lint` target to check code style
-  - Added `make lint-fix` target to auto-fix code style issues
-  - Updated development workflow to include linting step in pre-commit checklist
-  - Documented ruff usage in `docs/readme-dev.md`
-- **Added MyPy Static Type Checking**
-  - Integrated `mypy>=1.8.0` for static type validation
-  - Added `make type-check` target to run type checker
-  - Type checking included in pre-commit guidelines (warnings expected during type hint migration)
-  - Updated Makefile and documentation to reflect type-checking workflow
-
-### 🧹 Code Quality
-
-- **Applied Ruff Fixes Across Codebase**
-  - Removed 14 unused imports: `AppConfig`, `tempfile` (3x), `pytest`, `MagicMock`, `Body`, `Optional`, `datetime`, `execute_iptables`
-  - Removed unused exception variables in except clauses
-  - Fixed 3 f-strings without placeholders (unnecessary `f` prefix)
-  - Files improved: 12 files across tests/, wilab/api/routes/, wilab/network/, wilab/wifi/
-  - All 151 tests pass successfully
+- Troubleshooting is consolidated in `docs/troubleshooting.md`, with a note that the diagnostics scripts need the right interface names.
+- `docs/installation-guide.md` is removed; its content is in README.md and `docs/troubleshooting.md`.
+- The API reference is Swagger UI at `http://localhost:8080/docs`; hardcoded examples are removed from `docs/swagger.md`.
+- `docs/readme-dev.md` uses Makefile targets (`make venv`, `make test-local*`, `make type-check`) instead of manual commands.
+- New `make lint` and `make lint-fix` targets (Ruff `>=0.3.0`), part of the pre-commit checklist.
+- New `make type-check` target (MyPy `>=1.8.0`); warnings are expected while type hints are added.
+- Ruff fixes applied across the codebase (unused imports and variables, f-strings without placeholders).
 
 ---
 
 ## [1.4.0] - 2026-03-23
 
-### 🔒 Security
+### ⚠️ Breaking Changes
 
-- **Fixed unauthenticated access to `/api/v1/debug` endpoint**
-  - `GET /api/v1/debug` now requires a valid Bearer token, consistent with all other protected endpoints
-  - Previously, the endpoint exposed full system debug information (services, interfaces, diagnostics) without authentication
+- Network and Internet calls answer a short message instead of the network details: `POST` and `DELETE /api/v1/interface/{net_id}/network` return `{"detail": "Network {net_id} created successfully"}` / `{"detail": "Network {net_id} stopped successfully"}`, and `POST .../internet/enable` / `disable` return `{"detail": "Network {net_id} internet enabled successfully"}` / `{"detail": "Network {net_id} internet disabled successfully"}`. Read the network details with `GET /api/v1/interface/{net_id}/network`.
+- Validation errors are a plain string: `{"detail": "..."}` instead of the Pydantic list.
+- `DELETE /api/v1/interface/{net_id}/network` returns `404` for an unknown `net_id` and `409` when the network is already inactive.
 
-### 🧪 Testing
+### 🐛 Bug Fixes
 
-- Added `test_debug_requires_auth`: verifies `GET /api/v1/debug` returns `401` without a token
-- Added `test_debug_with_invalid_token`: verifies `GET /api/v1/debug` returns `401` with an invalid token
-- Updated existing `TestDebugEndpoint` tests to supply the valid Bearer token header
-
-### 🔧 Refactoring & Infrastructure
-
-- **Network Lifecycle API Response Simplification**
-  - `POST /api/v1/interface/{net_id}/network` now returns a compact success payload: `{"detail": "Network {net_id} created successfully"}`
-  - `DELETE /api/v1/interface/{net_id}/network` now returns a consistent payload: `{"detail": "Network {net_id} stopped successfully"}`
-  - `POST /api/v1/interface/{net_id}/internet/enable` now returns: `{"detail": "Network {net_id} internet enabled successfully"}`
-  - `POST /api/v1/interface/{net_id}/internet/disable` now returns: `{"detail": "Network {net_id} internet disabled successfully"}`
-  - Full network details are now retrieved only via `GET /api/v1/interface/{net_id}/network`
-- **Validation Error Payload Simplification**
-  - Request validation errors are exposed with a simple string payload: `{"detail": "..."}`
-  - Removed dependency on verbose Pydantic-style validation lists for API clients
-- **DELETE Network State Semantics**
-  - `DELETE /api/v1/interface/{net_id}/network` now enforces proper state transitions:
-    - `404` for unknown `net_id`
-    - `409` when the network is already inactive
-
-### 🧪 Testing
-
-- Added coverage for simplified POST network success response payload
-- Added coverage that `422` validation responses expose a string `detail`
-- Added deterministic coverage for DELETE network behavior:
-  - stop active network succeeds (`200`)
-  - stop inactive network returns `409`
-  - stop unknown network returns `404`
-- Added coverage for internet enable/disable success cases:
-  - `test_enable_internet_success`: validates POST returns detail message with net_id
-  - `test_disable_internet_success`: validates POST returns detail message with net_id
-- Hardened internet-control tests by isolating manager state per test
+- **Security:** `GET /api/v1/debug` requires a valid Bearer token like the other protected endpoints; before, it exposed system debug information (services, interfaces, diagnostics) without authentication.
 
 ---
 
 ## [1.3.0] - 2026-03-18
 
-### 🐛 Bug Fixes
+### ⚠️ Breaking Changes
 
-- **TX Power POST Hardware Mismatch Handling**
-  - `POST /api/v1/interface/{net_id}/txpower` now returns HTTP `422 Unprocessable Entity` when the wireless interface reports a different power than the requested one
-  - Replaced warning-style success handling with explicit API error semantics for unsupported dynamic TX power changes
-- **TX Power POST Out-of-Range Validation**
-  - `POST /api/v1/interface/{net_id}/txpower` now always returns HTTP `422 Unprocessable Entity` for out-of-range levels
-  - Out-of-range errors now use a short and stable payload: `{"detail": "Requested power out of range. Valid values are 1, 2, 3, 4."}`
+- TX power responses use a nested `tx_power` object (`requested_level`, `reported_level`, `reported_dbm`); the flat fields `current_level`, `current_dbm` and top-level `reported_dbm` and the warning field are removed.
 
 ### ✨ Features
 
-- **Client Details in Network Cards (Phase 1)**
-  - Replaced count-only view with a connected clients table in each active AP card
-  - Added client list columns for `IP Address` and `MAC Address`
-  - Added empty-state message when no clients are connected
-  - Kept polling-based refresh behavior unchanged
+- **Connected clients table**: each active AP card lists its clients with `IP Address` and `MAC Address`, or a message when none is connected.
+- **Network card details**: new `TX Power` row (same labels as the creation dialog) and `Expires in` row (`h m s`); the card border is green when Internet is enabled and yellow when disabled.
+- **AP diagnostic utility**: restored as `diagnostics/diagnose-ap.py` (was `scripts/10-diagnose-ap.py`), with usage examples for running it from the repository root.
+- **Requested vs reported TX power**: `GET /api/v1/interface/{net_id}/network` and `GET /api/v1/interface/{net_id}/txpower` return `tx_power` with `requested_level`, `reported_level` and `reported_dbm`.
+- Network cards: a single right-aligned `Connected Clients:` count, tighter spacing, and the WiFi icon, network name and interface left-aligned in the header.
+- Network cards: the Internet status is an icon badge in the top-right corner (green `cloud_done` "Internet available", yellow `cloud_off` "Internet disabled").
+- Inactive cards show `Access point <net_id> disabled.` with the name in bold, and cards show `TX Power requested/reported`.
 
-- **Network Card Status Visibility Improvements**
-  - Added `TX Power` row with descriptive values matching the creation dialog labels
-  - Added `Expires in` row with human-readable duration formatting (`h m s`)
-  - Dynamic card border state by Internet status:
-    - Green when Internet is enabled
-    - Yellow when Internet is disabled
+### 🐛 Bug Fixes
 
-- **AP Diagnostic Utility Restoration**
-  - Restored the AP diagnostic helper on `main`
-  - Moved the script from `scripts/10-diagnose-ap.py` to `diagnostics/diagnose-ap.py`
-  - Added clearer command-line usage examples for running diagnostics from the repository root
+- `POST /api/v1/interface/{net_id}/txpower` returns `422 Unprocessable Entity` when the interface reports a different power than requested, instead of a success with a warning.
+- `POST /api/v1/interface/{net_id}/txpower` returns `422` for out-of-range levels with `{"detail": "Requested power out of range. Valid values are 1, 2, 3, 4."}`.
 
-- **Requested vs Reported TX Power API Model**
-  - Added nested `tx_power` payloads exposing `requested_level`, `reported_level`, and `reported_dbm`
-  - `GET /api/v1/interface/{net_id}/network` now includes TX power details alongside DHCP and client information
-  - `GET /api/v1/interface/{net_id}/txpower` now returns the same requested/reported TX power structure
+### 🔧 Maintenance
 
-### 🎨 UI/UX
-
-- Simplified clients summary presentation:
-  - Removed duplicate `Clients` row
-  - Kept `Connected Clients:` label with right-aligned count
-- Improved spacing and readability in network cards:
-  - Increased separation between interface subtitle and details section
-  - Reduced vertical spacing between detail rows (`SSID`, `Password`, `Channel`, etc.)
-- Refined card header layout:
-  - Kept WiFi icon, network name, and interface subtitle consistently left-aligned
-- Moved Internet status indicator to the top-right corner of the card:
-  - Replaced text chip with icon-only rounded rectangular badge
-  - Green badge with `cloud_done` when Internet is available
-  - Yellow badge with `cloud_off` when Internet is disabled
-  - Added hover tooltip text: `Internet available` / `Internet disabled`
-- Updated inactive card copy:
-  - Replaced `No active network` with `Access point <net_id> disabled.`
-  - Network name is emphasized in bold for better visibility
-- Updated frontend network cards to display `TX Power requested/reported` instead of a single legacy TX power level
-
-### 🔧 Refactoring & Infrastructure
-
-- **TX Power Response Reshape**
-  - Introduced shared backend model for requested/reported TX power data
-  - Removed legacy flat TX power fields such as `current_level`, `current_dbm`, and top-level `reported_dbm`
-  - Removed the legacy warning field from successful TX power responses
-
-- **OpenAPI Example Alignment**
-  - Updated Swagger examples for `GET /api/v1/interface/{net_id}/network`
-  - Updated Swagger examples for `GET /api/v1/interface/{net_id}/txpower` to match the nested `tx_power` response shape
-  - Added explicit Swagger examples for `POST /api/v1/interface/{net_id}/txpower` success and `422` error variants (out-of-range and hardware mismatch)
-
-### 🧪 Testing
-
-- Added/updated backend API coverage for `GET /api/v1/interface/{net_id}/network` client structure:
-  - Validates `clients[]` payload entries include stable `ip` and `mac` fields
-  - Confirms correct `clients_connected` count for active networks
-- Added manager-level TX power coverage:
-  - Validates requested TX power updates keep internal state in sync on success
-  - Validates hardware mismatch raises an error and preserves the previous configured TX power level
-- Added API coverage for TX power endpoints:
-  - Verifies nested `tx_power` serialization on `GET /api/v1/interface/{net_id}/txpower`
-  - Confirms legacy warning and flat TX power fields are no longer exposed by the GET response
-  - Confirms `POST /api/v1/interface/{net_id}/txpower` returns `422` on hardware mismatch
-  - Confirms `POST /api/v1/interface/{net_id}/txpower` returns the simplified `422` out-of-range error message
-  - Confirms OpenAPI schema documents `422` examples for both out-of-range and hardware mismatch cases
-
-### 📝 Documentation
-
-- Consolidated client and traffic planning docs into:
-  - `TODOs/clients-info-and-statistics.md`
-- Removed overlapping legacy planning document:
-  - `TODOs/traffic-statistics.md`
+- Swagger examples for `GET .../network`, `GET .../txpower` and `POST .../txpower` (success, out-of-range `422`, hardware mismatch `422`) match the nested `tx_power` shape.
+- Client and traffic planning docs merged into `TODOs/clients-info-and-statistics.md`; `TODOs/traffic-statistics.md` removed.
 
 ---
 
 ## [1.2.1] - 2026-03-18
 
-### 🐛 Bug Fixes
-
-- **Hostapd Startup Timeout**: Fixed intermittent hostapd failures on interface transitions
-  - Command execution timeout increased from hardcoded 1s to configurable 8s default
-  - Minimum timeout floor enforced at 5s to prevent accidental timeouts
-  - Resolves "Failed to start hostapd" errors during AP initialization
-  - Added comprehensive test coverage for timeout enforcement
-
 ### ✨ Features
 
-- **Dynamic WiFi Network Names**: SSID now generated based on AP identifier
-  - Format: `test-network-ap-01`, `test-network-ap-02`, `test-network-ap-03`
-  - Each AP card displays unique, recognizable network name
-  - Prevents duplicate network names across multiple access points
-  - Frontend dynamically generates SSID from AP ID parameter
+- **Dynamic WiFi network names**: each AP gets its own SSID (`test-network-ap-01`, `test-network-ap-02`, ...), generated by the frontend from the AP ID.
 
-### 🔧 Refactoring & Infrastructure
+### 🐛 Bug Fixes
 
-- **Setup → Install Terminology Migration**:
-  - Renamed `install/02-setup-stages/` → `install/02-install-stages/`
-  - Updated variable naming: `SETUP_DIR` → `INSTALL_DIR`, `setup_common_vars()` → `install_common_vars()`
-  - Consistent terminology across all installation scripts and documentation
-  - Removed backward compatibility alias (internal scripts only)
+- **Hostapd startup timeout**: the command timeout is configurable with an 8 s default (was a fixed 1 s) and at least 5 s, fixing intermittent "Failed to start hostapd" errors.
 
-- **API Response Documentation**:
-  - Explicitly documented 401 Unauthorized responses in OpenAPI/Swagger schema
-  - All authentication-protected endpoints now properly reflected in API documentation
-  - Improved API contract clarity for client implementations
+### 🔧 Maintenance
 
-- **Development Tooling**:
-  - Added `restart-service.sh` utility script for rapid development iteration
-  - Simplified restart flow: stop (10s → 5s) → wait → start
-  - Removed unnecessary Docker container check (frontend served as static files)
-
-### 📝 Testing
-
-- Enhanced timeout behavior validation:
-  - Test coverage for default 8s timeout enforcement
-  - Test coverage for 5s minimum timeout clamping
-  - Added custom timeout configuration tests
-  - All 136+ tests passing
-
-### 📦 Dependencies & Build
-
-- Frontend build optimization: reduced bundle size analysis and warnings review
-- Docker multi-stage build for frontend compilation remains unchanged
+- **Setup → Install renaming**: `install/02-setup-stages/` is now `install/02-install-stages/`, with matching variable names (`INSTALL_DIR`, `install_common_vars()`); no compatibility alias.
+- **API documentation**: `401 Unauthorized` responses are documented in Swagger for every protected endpoint.
+- **Development tooling**: new `restart-service.sh` script to stop and start the service quickly.
+- Frontend build: bundle size and warnings reviewed; the Docker multi-stage frontend build is unchanged.
 
 ---
 
 ## [1.2.0] - 2026-01-29
 
-### 🚀 Major API Simplification
+### ⚠️ Breaking Changes
 
-- **Unified Network Endpoints** (Breaking Change):
-  - Consolidated 4 redundant endpoints into single `GET /interface/{net_id}/network`
-  - **Removed endpoints**: `/interface/{net_id}/status`, `/interface/{net_id}/summary`, `/interface/{net_id}/clients`
-  - New unified endpoint returns complete network state: configuration, DHCP info, connected clients
-  - 75% reduction in API surface area (4→1 endpoints)
-  - Enhanced `NetworkStatus` model with `dhcp`, `clients`, `clients_connected` fields
-  - Frontend migrated to use unified endpoint (1 call instead of 3)
+- **Unified network endpoint**: `/interface/{net_id}/status`, `/interface/{net_id}/summary` and `/interface/{net_id}/clients` are removed. `GET /interface/{net_id}/network` returns the whole network state, with new `dhcp`, `clients` and `clients_connected` fields.
 
 ### ✨ Features
 
-- **Version Display**: Software version (1.2.0) now displayed in frontend page title
-- **Enhanced Swagger UI**: Added example values (`ap-01`) precompiled in all `net_id` parameters
-- **System Health Monitoring**:
-  - Added `/api/v1/status` endpoint (renamed from `/health`) with comprehensive health checks
-  - Standby mode when no networks active
-  - Checks: dnsmasq status, iptables NAT, upstream interface connectivity
-  - Status levels: `ok`, `standby`, `degraded`
-  
-- **Debug Endpoint**: New `/api/v1/debug` endpoint for troubleshooting
-  - System info: OS, kernel, Python version, uptime
-  - Network diagnostics: active networks, DHCP leases, iptables rules
-  - Service status: hostapd, dnsmasq processes
-  - ~600ms response time for comprehensive diagnostics
+- **Version display**: the frontend page title shows the software version (1.2.0).
+- **Swagger examples**: `net_id` parameters are prefilled with `ap-01`.
+- **System health**: `/api/v1/status` (renamed from `/health`) checks dnsmasq, iptables NAT and the upstream interface, and reports `ok`, `standby` (no network active) or `degraded`.
+- **Debug endpoint**: new `/api/v1/debug` with system information (OS, kernel, Python, uptime), active networks, DHCP leases, iptables rules and hostapd/dnsmasq status (about 600 ms).
+- The frontend reads the network state with one API call instead of two or three.
 
-### 🔒 Security
+### 🐛 Bug Fixes
 
-- **Authentication Enforcement**: `/api/v1/status` endpoint now requires authentication token
-- All system status endpoints protected behind auth layer
+- **Security:** `/api/v1/status` requires the authentication token, like the other system status endpoints.
 
-### 🔧 Refactoring & Code Quality
+### 🔧 Maintenance
 
-- **API Route Organization**:
-  - Renamed `health.py` → `status.py` for semantic clarity
-  - Removed `clients.py` route file (functionality merged into network endpoint)
-  - Deleted `ClientsResponse` model (no longer needed)
-  - Cleaner route structure and reduced code duplication
-
-- **JSON Response Optimization**:
-  - Reordered `/status` endpoint fields: `version` → `status` → `networks` → `active_networks` → `checks`
-  - More logical field ordering for better API ergonomics
-
-- **Code Reduction**:
-  - Removed `get_summary()` method from NetworkManager
-  - Eliminated 251 lines of redundant code across backend and frontend
-  - Simplified frontend service: removed `getClients()` and `loadClients()` methods
-
-### 🧪 Testing
-
-- **Test Suite Optimization**: Reduced from 33 to 29 tests (removed redundant endpoint tests)
-- **Enhanced Coverage**: Added comprehensive test for unified network endpoint with DHCP and clients validation
-- All tests passing with new consolidated structure
-
-### 📚 Documentation
-
-- **API Simplification**: Updated `TODOs/api-simplification.md` to COMPLETED status
-- **Swagger Documentation**: Updated OpenAPI specs with consolidated endpoint structure
-- Improved endpoint descriptions and response examples
-
-### ⚡ Performance
-
-- Frontend efficiency: Single API call replaces 2-3 previous calls for network status
-- Reduced network overhead and improved page load times
+- `/status` fields are ordered `version`, `status`, `networks`, `active_networks`, `checks`.
+- Internal cleanup: routes renamed and merged, redundant code removed (251 lines) from backend and frontend.
+- Swagger and `TODOs/api-simplification.md` updated for the unified endpoint.
 
 ---
 
 ## [1.1.0] - 2026-01-29
 
-### 🔧 Refactoring & Infrastructure Improvements
+### ✨ Features
 
-- **Modularized Setup Infrastructure**:
-  - Centralized common functions in `install/common.sh` (9 reusable functions)
-  - Split setup into 15 modular stages (5 preconditions + 5 setup + 5 tests)
-  - Eliminated all code duplication across setup scripts
-  - 60% reduction in install.sh size (from 436 to 76 lines)
-
-- **Dynamic Stage Discovery**:
-  - Setup stages automatically discovered at runtime from `install/` directory
-  - Numerical sorting ensures correct execution order
-  - Add new stages without modifying install.sh
-  - Each stage independent and reusable
-
-- **Setup Orchestrator Pattern**:
-  - Replaced monolithic install.sh with slim orchestrator
-  - Complex logic moved to individual `install/*` stage scripts
-  - User confirmation flow and dynamic config extraction
-  - Added `install/99-final-test.sh` for comprehensive verification
-
-- **API Routes Refactoring**:
-  - Split monolithic `routes.py` into modular domain-based structure
-  - Separate modules: clients, health, internet, network, txpower
-  - Improved maintainability and testability
-
-- **Make Scripts Executable**:
-  - Ensured all install.sh and uninstall.sh scripts have execute permissions
-  - Improved CI/CD pipeline compatibility
+- **CORS**: the frontend and backend can be served from different origins; allowed origins are configurable.
 
 ### 🐛 Bug Fixes
 
-- **Fix Homepage Test**: Updated to use GET request for reliable HTTP detection
-- **Prevent Duplicate iptables Rules**: Enhanced rule creation logic to prevent duplicates
-- **Fix Gateway Assignment**: Corrected gateway assignment logic
-- **Fix Client Count Reporting**: Fixed reported number of connected clients calculation
-- **Test Hardware Independence**: Made tests hardware-independent for better CI/CD compatibility
-- **Improve NAT Test Mocks**: Enhanced mocks in `test_enable_nat_auto_upstream` to distinguish between commands
-- **Extract Docker IMAGE_NAME**: Improved DRY principle by extracting `IMAGE_NAME` from `deploy_frontend.sh` in uninstall script
+- The installer homepage test uses a GET request for reliable HTTP detection.
+- iptables rules are no longer created twice.
+- Gateway assignment is fixed.
+- The number of connected clients is reported correctly.
 
-### 📖 Documentation & Configuration
+### 🔧 Maintenance
 
-- **API Documentation**: Added HTTP status codes to Swagger/OpenAPI responses
-- **Configuration Management**: Improved config.yaml handling with example file
-- **Development Guidelines**: Updated copilot instructions for development best practices
-- **Service Naming**: Renamed service from `wilab.service` to `wi-lab.service` for consistency
+- **Modular installer**: `install.sh` is a slim orchestrator that runs 15 stages (5 preconditions, 5 setup, 5 tests) discovered at runtime from `install/` in numeric order, with shared functions in `install/common.sh`; add a stage without editing `install.sh`. `install/99-final-test.sh` verifies the installation.
+- **API routes**: split by domain (clients, health, internet, network, txpower).
+- All `install.sh` and `uninstall.sh` scripts are executable.
+- The uninstall script takes the Docker `IMAGE_NAME` from `deploy_frontend.sh`.
+- Swagger/OpenAPI responses document their HTTP status codes.
+- `config.yaml` comes with an example file.
+- Development guidelines updated.
+- The service is renamed from `wilab.service` to `wi-lab.service`.
 
-### 🔐 Security & CORS
+### ✅ Tests
 
-- **CORS Support**: Enhanced frontend integration with proper Cross-Origin Resource Sharing configuration
-- **Allowed Origins**: Updated configuration for cross-domain requests between frontend and backend
+- Tests no longer need Wi-Fi hardware, so they run in CI.
 
 ---
 
 ## [1.0.0] - Initial Release
 
-### 🎯 Core Features
+### ✨ Features
 
-- **WiFi Network Management**:
-  - Create and manage WiFi networks with customizable SSID and security settings
-  - Network lifecycle management (create, activate, deactivate, delete)
-  - Support for WPA2 authentication
+- **WiFi networks**: create and manage networks with custom SSID and WPA2 security, with a full lifecycle (create, activate, deactivate, delete).
+- **Clients**: real-time monitoring and tracking of connected devices, with connection history and statistics.
+- **DHCP server**: configurable subnets, automatic IP assignment and lease management.
+- **NAT and Internet access**: Internet for clients through an automatically detected upstream connection.
+- **Traffic control**: Linux `tc` integration and TX power management.
+- **REST API**: network operations, a health check endpoint and Swagger/OpenAPI documentation.
+- **Frontend**: Angular web application for network status and client management, with a production Docker build.
+- **Systemd service**: starts automatically on boot.
+- **Docker**: containerized deployment with Docker Compose; the frontend build runs in Docker.
+- **Security**: HTTPS for the API, configuration validation at startup, network isolation checks and safe cleanup of system resources.
+- **Installation**: automated multi-stage setup with verification, service registration and health checks.
 
-- **Client Management**:
-  - Real-time client connection monitoring
-  - Client device tracking and identification
-  - Connection history and statistics
+### 🔧 Maintenance
 
-- **DHCP Server**:
-  - Integrated DHCP server with configurable subnet allocation
-  - Automatic IP assignment to connected clients
-  - Lease management and renewal
-
-- **NAT & Internet Access**:
-  - Network Address Translation (NAT) for client internet connectivity
-  - Upstream connection handling
-  - Automatic upstream detection and configuration
-
-- **Traffic Control**:
-  - Linux `tc` (traffic control) integration for advanced network management
-  - TX power management for WiFi interface control
-
-- **REST API**:
-  - Full-featured REST API for network operations
-  - Comprehensive health check endpoint
-  - Swagger/OpenAPI documentation
-
-- **Frontend Application**:
-  - Angular-based web frontend for network management
-  - Real-time network status monitoring
-  - Client device management interface
-  - Production-ready Docker build
-
-- **Systemd Service**:
-  - Linux systemd service integration
-  - Automatic service startup on boot
-  - Service lifecycle management
-
-- **Docker Support**:
-  - Docker containerization for easy deployment
-  - Docker Compose for multi-service orchestration
-  - Frontend build integrated in Docker pipeline
-
-### 🛠️ System Requirements
-
-- Linux OS with WiFi support (hostapd, dnsmasq)
-- Python 3.8+
-- Docker & Docker Compose
-- Network interface management capabilities
-
-### 📚 Documentation
-
-- Comprehensive setup and installation guide
-- API documentation with examples
-- Network configuration guide
-- Troubleshooting documentation
-- Development guidelines for contributors
-
-### 🔐 Security Features
-
-- HTTPS support for API endpoints
-- Configuration validation on startup
-- Security checks for network isolation
-- Safe cleanup of system resources
-
-### 🚀 Setup & Installation
-
-- Automated setup script for quick deployment
-- Multi-stage installation with verification
-- Service registration and auto-start configuration
-- Health checks and validation
+- Requirements: Linux with WiFi support (hostapd, dnsmasq), Python 3.8+, Docker and Docker Compose.
+- Documentation: setup and installation, API with examples, network configuration, troubleshooting and development guidelines.
 
 ---
-

@@ -7,9 +7,9 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import jsonschema
+from pydantic import ValidationError
 
 from ..models import (
     QosProfile,
@@ -38,7 +38,7 @@ class _ActiveProfile:
     step_started_at: float = 0.0
     started_at: float = 0.0
     stop_event: threading.Event = field(default_factory=threading.Event)
-    thread: Optional[threading.Thread] = None
+    thread: threading.Thread | None = None
     active: bool = True
 
 
@@ -47,8 +47,8 @@ class QosProfileManager:
 
     def __init__(self, catalogue_dir: str) -> None:
         self._catalogue_dir = Path(catalogue_dir)
-        self._profiles: Dict[str, QosProfile] = {}
-        self._active: Dict[str, _ActiveProfile] = {}  # interface -> _ActiveProfile
+        self._profiles: dict[str, QosProfile] = {}
+        self._active: dict[str, _ActiveProfile] = {}  # interface -> _ActiveProfile
         self._lock = threading.Lock()
         self._load_catalogue()
         logger.info(
@@ -67,8 +67,13 @@ class QosProfileManager:
             logger.warning("Profile schema not found at %s", schema_path)
             return
 
-        with open(schema_path) as f:
-            schema = json.load(f)
+        try:
+            with open(schema_path) as f:
+                schema = json.load(f)
+        except (json.JSONDecodeError, OSError) as exc:
+            # No catalogue, but the service starts (BUG-9): QoS profiles are an extra.
+            logger.error("Cannot read QoS profile schema %s: %s; no profiles loaded", schema_path, exc)
+            return
 
         # Collect JSON files: default.json first, then the rest alphabetically
         json_files: list[Path] = []
@@ -89,15 +94,21 @@ class QosProfileManager:
                 logger.warning("Skipping invalid JSON file '%s': %s", json_file.name, exc)
                 continue
 
-            try:
-                jsonschema.validate(data, schema)
-            except jsonschema.ValidationError as exc:
-                logger.warning(
-                    "Schema validation failed for '%s': %s", json_file.name, exc.message
-                )
+            if not isinstance(data, list) or not data:
+                logger.warning("Skipping '%s': not a non-empty array of profiles", json_file.name)
                 continue
 
+            # Each profile is checked on its own (BUG-9): one wrong profile skips
+            # itself, not the valid ones next to it in the same file.
             for raw_profile in data:
+                try:
+                    jsonschema.validate(raw_profile, schema["items"])
+                except jsonschema.ValidationError as exc:
+                    name = raw_profile.get("id") if isinstance(raw_profile, dict) else None
+                    logger.warning(
+                        "Schema validation failed for profile '%s' in '%s': %s", name, json_file.name, exc.message,
+                    )
+                    continue
                 pid = raw_profile["id"]
                 if pid in self._profiles:
                     logger.warning(
@@ -106,32 +117,39 @@ class QosProfileManager:
                         json_file.name,
                     )
                     continue
-                steps = [
-                    QosProfileStep(
-                        duration_sec=s["duration_sec"],
-                        quality=s.get("quality"),
-                        dl_speed_kbit=s.get("dl_speed_kbit"),
-                        ul_speed_kbit=s.get("ul_speed_kbit"),
-                        advanced=QosQualityAdvanced(**s["advanced"]) if s.get("advanced") else None,
+                # A profile the schema lets through but the model refuses is
+                # skipped with a warning: it never stops the service (BUG-9).
+                try:
+                    steps = [
+                        QosProfileStep(
+                            duration_sec=s["duration_sec"],
+                            quality=s.get("quality"),
+                            dl_speed_kbit=s.get("dl_speed_kbit"),
+                            ul_speed_kbit=s.get("ul_speed_kbit"),
+                            advanced=QosQualityAdvanced(**s["advanced"]) if "advanced" in s else None,
+                        )
+                        for s in raw_profile["steps"]
+                    ]
+                    profile = QosProfile(
+                        id=pid,
+                        description=raw_profile.get("description", ""),
+                        source_file=json_file.name,
+                        mode=QosProfileMode(raw_profile["mode"]),
+                        steps=steps,
                     )
-                    for s in raw_profile["steps"]
-                ]
-                self._profiles[pid] = QosProfile(
-                    id=pid,
-                    description=raw_profile.get("description", ""),
-                    source_file=json_file.name,
-                    mode=QosProfileMode(raw_profile["mode"]),
-                    steps=steps,
-                )
+                except (ValidationError, ValueError) as exc:
+                    logger.warning("Skipping invalid profile '%s' in '%s': %s", pid, json_file.name, exc)
+                    continue
+                self._profiles[pid] = profile
 
     # ------------------------------------------------------------------
     # Public API — catalogue
     # ------------------------------------------------------------------
 
-    def list_profiles(self) -> List[QosProfile]:
+    def list_profiles(self) -> list[QosProfile]:
         return list(self._profiles.values())
 
-    def get_profile(self, profile_id: str) -> Optional[QosProfile]:
+    def get_profile(self, profile_id: str) -> QosProfile | None:
         return self._profiles.get(profile_id)
 
     # ------------------------------------------------------------------
@@ -143,7 +161,7 @@ class QosProfileManager:
             ap = self._active.get(interface)
             return ap is not None and ap.active
 
-    def get_state(self, interface: str) -> Optional[_ActiveProfile]:
+    def get_state(self, interface: str) -> _ActiveProfile | None:
         with self._lock:
             return self._active.get(interface)
 
@@ -189,11 +207,10 @@ class QosProfileManager:
         ap.stop_event.set()
         if ap.thread is not None:
             ap.thread.join(timeout=5)
+            if ap.thread.is_alive():
+                raise RuntimeError(f"QoS profile on {interface} did not stop")
 
-        try:
-            qos_manager.clear_qos(interface)
-        except Exception as exc:
-            logger.warning("Failed to clear QoS on %s: %s", interface, exc)
+        qos_manager.clear_qos(interface)
 
         with self._lock:
             self._active.pop(interface, None)
@@ -204,11 +221,11 @@ class QosProfileManager:
 
     @staticmethod
     def build_inline_profile(
-        download_speed_kbit: Optional[int] = None,
-        upload_speed_kbit: Optional[int] = None,
-        download_quality: Optional[int] = None,
-        upload_quality: Optional[int] = None,
-        advanced: Optional[QosQualityAdvanced] = None,
+        download_speed_kbit: int | None = None,
+        upload_speed_kbit: int | None = None,
+        download_quality: int | None = None,
+        upload_quality: int | None = None,
+        advanced: QosQualityAdvanced | None = None,
     ) -> QosProfile:
         """Create an ephemeral once-hold-last profile from inline QoS parameters."""
         # Map symmetric quality fields into the step model

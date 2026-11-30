@@ -12,6 +12,17 @@
   flex: 1 1 auto;
 }
 
+.toolbar-uptime {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+  font-size: 14px;
+  opacity: 0.9;
+
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+}
+
 .toolbar-divider {
   width: 1px;
   height: 24px;
@@ -37,6 +48,39 @@
 
 .error-container {
   color: #d32f2f;
+}
+
+.degraded-banner {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: rgba(255, 152, 0, 0.12);
+  border-left: 4px solid #ff9800;
+
+  ul {
+    margin: 4px 0 0;
+    padding-left: 18px;
+  }
+}
+
+.restart-banner {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  color: #fff;
+  background: #c62828;
+
+  .restart-hint {
+    margin-top: 4px;
+    opacity: 0.85;
+    font-size: 0.9em;
+  }
 }
 
 .summary-bar {

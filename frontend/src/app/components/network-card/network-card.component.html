@@ -1,8 +1,9 @@
 <mat-card
   class="network-card"
-  [class.active-online]="isMine && status?.active && status?.internet_enabled"
-  [class.active-offline]="isMine && status?.active && !status?.internet_enabled"
+  [class.active-online]="isMine && status?.active && status?.internet?.enabled"
+  [class.active-offline]="isMine && status?.active && !status?.internet?.enabled"
   [class.card-occupied]="isOccupied"
+  [class.card-watched]="isWatched"
   [class.card-available]="isAvailable">
   <mat-card-header>
     <div class="header-main">
@@ -10,31 +11,70 @@
         <mat-icon *ngIf="isMine">{{ status?.active ? 'wifi' : 'wifi_off' }}</mat-icon>
         <mat-icon *ngIf="isAvailable">check_circle_outline</mat-icon>
         <mat-icon *ngIf="isOccupied">lock</mat-icon>
+        <mat-icon *ngIf="slot.recoveryState">build</mat-icon>
         {{ slot.display_name }}
       </mat-card-title>
-      <mat-card-subtitle>{{ slot.interface }}</mat-card-subtitle>
+      <!-- Small fixed lines on every card: interface, total reserved time, state, and who reserved it -->
+      <div class="info-line antenna-interface" matTooltip="Linux interface name: identifies the antenna in the API">
+        <mat-icon>router</mat-icon>
+        <span>Interface:</span>
+        <code>{{ slot.interface }}</code>
+      </div>
+      <!-- The total grows only while a reservation holds the antenna -->
+      <div class="info-line reserved-total"
+        matTooltip="Total time that reservations held this antenna since the server started, for all users. Real time, not the requested durations.">
+        <mat-icon>timer</mat-icon>
+        <span>Total reserved time:</span>
+        <span class="reserved-total-value">{{ reservedTotalText }}</span>
+      </div>
+      <!-- The state of the antenna (`state` of GET /antennas), on every card -->
+      <div class="info-line antenna-state" [matTooltip]="stateView.hint">
+        <mat-icon>sensors</mat-icon>
+        <span>State:</span>
+        <span class="state-badge" [ngClass]="'tone-' + stateView.tone">{{ stateView.label }}</span>
+      </div>
+      <!-- Another user's reservation: who holds it, small, under the state -->
+      <div *ngIf="isOccupied" class="info-line reserved-by">
+        <mat-icon>person</mat-icon>
+        <span *ngIf="slot.otherReservationIp; else reservedByAnotherUser">Reserved by <code>{{ slot.otherReservationIp }}</code></span>
+        <ng-template #reservedByAnotherUser><span>Reserved by another user</span></ng-template>
+      </div>
     </div>
-    <div *ngIf="isMine && status?.active"
-      class="internet-status-badge"
-      [class.online]="status?.internet_enabled"
-      [class.offline]="!status?.internet_enabled"
-      [matTooltip]="status?.internet_enabled ? 'Internet available' : 'Internet disabled'"
-      matTooltipPosition="above">
-      <mat-icon>{{ status?.internet_enabled ? 'cloud_done' : 'cloud_off' }}</mat-icon>
+    <!-- Right column: the status chip, then the badges; it never shrinks, so the title keeps one line -->
+    <div class="header-side">
+      <span *ngIf="isAvailable" class="status-chip available-chip">Available</span>
+      <span *ngIf="slot.recoveryState" class="status-chip occupied-chip">
+        {{ slot.recoveryState === 'recovering' ? 'Recovering' : 'Unavailable' }}
+      </span>
+      <span *ngIf="isOccupied" class="status-chip occupied-chip">
+        <ng-container *ngIf="isOccupiedUnlimited">Occupied &mdash; No expiry</ng-container>
+        <ng-container *ngIf="!isOccupiedUnlimited">Occupied &mdash; {{ formatCountdown(occupiedCountdown) }}</ng-container>
+      </span>
+      <div class="header-badges">
+        <div *ngIf="(isMine || isWatched) && status?.active"
+          class="internet-status-badge"
+          [class.online]="status?.internet?.enabled"
+          [class.offline]="!status?.internet?.enabled"
+          [matTooltip]="status?.internet?.enabled ? 'Internet available' : 'Internet disabled'"
+          matTooltipPosition="above">
+          <mat-icon>{{ status?.internet?.enabled ? 'cloud_done' : 'cloud_off' }}</mat-icon>
+        </div>
+        <div *ngIf="(isMine || isWatched) && status?.active && status?.captive_portal?.enabled"
+          class="internet-status-badge captive"
+          [matTooltip]="'Captive portal on: clients sign in at ' + (status?.captive_portal?.url ?? 'the portal page')"
+          matTooltipPosition="above">
+          <mat-icon>login</mat-icon>
+        </div>
+      </div>
     </div>
-    <!-- Status chip for non-owned cards -->
-    <span *ngIf="isAvailable" class="status-chip available-chip">Available</span>
-    <span *ngIf="isOccupied" class="status-chip occupied-chip">
-      <ng-container *ngIf="isOccupiedUnlimited">Occupied &mdash; No expiry</ng-container>
-      <ng-container *ngIf="!isOccupiedUnlimited">Occupied &mdash; {{ formatCountdown(occupiedCountdown) }}</ng-container>
-    </span>
   </mat-card-header>
 
-  <!-- ============ OWNED BY ME ============ -->
-  <ng-container *ngIf="isMine">
+  <!-- ============ OWNED BY ME, or WATCHED (another user's reservation, read only) ============ -->
+  <ng-container *ngIf="isMine || isWatched">
     <mat-card-content>
-      <!-- Reservation countdown + progress bar -->
-      <div class="reservation-timer">
+      <!-- Watched (another user's reservation): no password, no buttons, no control -->
+      <!-- Reservation countdown + progress bar (mine only: the other's time is in the chip) -->
+      <div *ngIf="isMine" class="reservation-timer">
         <div class="timer-header">
           <span class="label">Reservation</span>
           <span *ngIf="isUnlimited" class="countdown unlimited">&#8734; Unlimited</span>
@@ -52,28 +92,71 @@
       <div *ngIf="status?.active" class="network-info">
         <div class="info-row">
           <span class="label">SSID:</span>
-          <span class="value">{{ status?.ssid }}</span>
+          <span class="value">{{ status?.wifi?.ssid }}</span>
         </div>
-        <div class="info-row" *ngIf="status?.password">
+        <div class="info-row" *ngIf="isMine && status?.wifi?.security?.password">
           <span class="label">Password:</span>
-          <span class="value">{{ status?.password }}</span>
+          <span class="value">{{ status?.wifi?.security?.password }}</span>
         </div>
-        <div class="info-row" *ngIf="status?.channel">
+        <div class="info-row" *ngIf="status?.radio?.channel">
           <span class="label">Channel:</span>
-          <span class="value">{{ status?.channel }}</span>
+          <span class="value">{{ status?.radio?.channel }}</span>
         </div>
-        <div class="info-row" *ngIf="status?.band">
+        <div class="info-row" *ngIf="status?.radio?.band">
           <span class="label">Band:</span>
-          <span class="value">{{ status?.band }}</span>
+          <span class="value">{{ status?.radio?.band }}</span>
         </div>
-        <div class="info-row" *ngIf="status?.tx_power?.requested_level !== undefined && status?.tx_power?.requested_level !== null">
+        <div class="info-row" *ngIf="status?.radio?.channel_width as width">
+          <span class="label">Channel width:</span>
+          <span class="value">{{ width.requested }} MHz
+            <ng-container *ngIf="width.reported && width.reported !== width.requested">
+              (radio: {{ width.reported }} MHz)
+            </ng-container>
+          </span>
+        </div>
+        <div class="info-row" *ngIf="status?.radio?.wifi_generation">
+          <span class="label">Wi-Fi:</span>
+          <span class="value">{{ generationLabels[status!.radio!.wifi_generation] }}</span>
+        </div>
+        <div class="info-row" *ngIf="status?.radio"
+          matTooltip="On: clients of older Wi-Fi generations can connect with their own generation. Off: only clients of the chosen generation or newer.">
+          <span class="label">Older generations:</span>
+          <span class="value">
+            <span class="state-pill" [class.on]="status?.radio?.enable_generation_fallback !== false">
+              {{ status?.radio?.enable_generation_fallback !== false ? 'Accepted' : 'Refused' }}
+            </span>
+          </span>
+        </div>
+        <div class="info-row" *ngIf="status?.radio"
+          matTooltip="On: the AP announces the optional Wi-Fi 4/5 features of the antenna (short guard interval, LDPC, STBC, larger frames, beamforming), so links are faster and steadier. Off: a minimal AP that announces none of them.">
+          <span class="label">HT/VHT capabilities:</span>
+          <span class="value">
+            <span class="state-pill" [class.on]="status?.radio?.enable_ht_vht_capab !== false">
+              {{ status?.radio?.enable_ht_vht_capab !== false ? 'On' : 'Off' }}
+            </span>
+          </span>
+        </div>
+        <div class="info-row">
+          <span class="label">Captive portal:</span>
+          <span class="value captive-value">
+            <span class="state-pill" [class.on]="status?.captive_portal?.enabled">
+              <mat-icon>{{ status?.captive_portal?.enabled ? 'login' : 'public' }}</mat-icon>
+              {{ status?.captive_portal?.enabled ? 'On' : 'Off' }}
+            </span>
+            <span *ngIf="status?.captive_portal?.enabled && status?.captive_portal?.url" class="portal-url">
+              {{ status?.captive_portal?.url }}
+            </span>
+          </span>
+        </div>
+        <div class="info-row" *ngIf="status?.radio?.tx_power?.requested_level !== undefined && status?.radio?.tx_power?.requested_level !== null"
+          matTooltip="The reported level comes from the driver and does not guarantee actual transmitted power.">
           <span class="label">TX Power requested/reported:</span>
-          <span class="value">{{ status?.tx_power?.requested_level }}/{{ status?.tx_power?.reported_level ?? '-' }}</span>
+          <span class="value">{{ status?.radio?.tx_power?.requested_level }}/{{ status?.radio?.tx_power?.reported_level ?? '-' }}</span>
         </div>
         <div class="clients-section">
           <div class="clients-header">
             <span class="label">Connected Clients:</span>
-            <span class="value">{{ clientsCount }}</span>
+            <span class="value">{{ status?.clients?.length ?? 0 }}</span>
           </div>
           <div class="clients-table-wrapper" *ngIf="clients.length > 0; else noClientsConnected">
             <table class="clients-table">
@@ -81,12 +164,14 @@
                 <tr>
                   <th>IP Address</th>
                   <th>MAC Address</th>
+                  <th *ngIf="status?.captive_portal?.enabled">Portal</th>
                 </tr>
               </thead>
               <tbody>
                 <tr *ngFor="let client of clients">
                   <td>{{ client.ip }}</td>
                   <td>{{ client.mac }}</td>
+                  <td *ngIf="status?.captive_portal?.enabled">{{ client.captive_authorized ? 'Signed in' : 'Not signed in' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -96,27 +181,37 @@
           </ng-template>
         </div>
       </div>
-      <div *ngIf="!status?.active" class="inactive-message">
+      <p *ngIf="isMine && runtimeStateLabel as label" role="status">{{ label }}</p>
+      <!-- A start runs, from this card or elsewhere (reload, another tab): REV-13 -->
+      <div *ngIf="isMine && (starting || createMessage)" class="inactive-message">
+        <mat-spinner diameter="24"></mat-spinner>
+        <p role="status">{{ createMessage ?? 'Starting the access point...' }}</p>
+      </div>
+      <div *ngIf="isMine && !status?.active && !restoring && !starting && !createMessage" class="inactive-message">
         <mat-icon>wifi_off</mat-icon>
-        <p>Access point not active — start WiFi to begin</p>
+        <p role="status">Access point not active — start WiFi to begin</p>
+      </div>
+      <div *ngIf="isWatched && !status?.active" class="inactive-message">
+        <mat-icon>wifi_off</mat-icon>
+        <p role="status">Access point not active</p>
       </div>
     </mat-card-content>
 
-    <mat-card-actions>
+    <mat-card-actions *ngIf="isMine">
       <div class="actions-container">
         <div class="button-row">
-          <button mat-raised-button color="primary" (click)="startWiFi()" [disabled]="loading || status?.active">
+          <button mat-raised-button color="primary" (click)="startWiFi()" [disabled]="loading || restoring || status?.active || starting || createMessage">
             <mat-icon>play_arrow</mat-icon> Start WiFi
           </button>
-          <button mat-raised-button color="warn" (click)="stopWiFi()" [disabled]="loading || !status?.active">
+          <button mat-raised-button color="warn" (click)="stopWiFi()" [disabled]="loading || restoring || !canStop">
             <mat-icon>stop</mat-icon> Stop WiFi
           </button>
         </div>
         <div class="button-row">
-          <button mat-raised-button color="accent" (click)="enableInternet()" [disabled]="loading || !status?.active || status?.internet_enabled">
+          <button mat-raised-button color="accent" (click)="enableInternet()" [disabled]="loading || restoring || !status?.active || status?.internet?.enabled">
             <mat-icon>cloud_done</mat-icon> Enable Internet
           </button>
-          <button mat-raised-button color="accent" (click)="disableInternet()" [disabled]="loading || !status?.active || !status?.internet_enabled">
+          <button mat-raised-button color="accent" (click)="disableInternet()" [disabled]="loading || restoring || !status?.active || !status?.internet?.enabled">
             <mat-icon>cloud_off</mat-icon> Disable Internet
           </button>
         </div>
@@ -130,6 +225,16 @@
     </mat-card-actions>
   </ng-container>
 
+  <!-- ============ RECOVERING / UNAVAILABLE (usually not mine: quarantine ends the reservation) ============ -->
+  <mat-card-content *ngIf="slot.recoveryState && !isMine">
+    <div class="placeholder-message occupied">
+      <mat-icon>build</mat-icon>
+      <p>{{ slot.recoveryState === 'recovering'
+        ? 'This antenna is recovering and cannot be reserved yet.'
+        : 'This antenna is unavailable and cannot be reserved.' }}</p>
+    </div>
+  </mat-card-content>
+
   <!-- ============ AVAILABLE (not reserved) ============ -->
   <mat-card-content *ngIf="isAvailable">
     <div class="placeholder-message">
@@ -139,10 +244,11 @@
   </mat-card-content>
 
   <!-- ============ OCCUPIED (reserved by someone else) ============ -->
-  <mat-card-content *ngIf="isOccupied">
+  <mat-card-content *ngIf="isOccupied && !isWatched">
     <div class="placeholder-message occupied">
       <mat-icon>lock</mat-icon>
-      <p>Reserved by another user.</p>
+      <p *ngIf="slot.otherReservationIp; else anotherUser">Reserved by <code>{{ slot.otherReservationIp }}</code></p>
+      <ng-template #anotherUser><p>Reserved by another user.</p></ng-template>
     </div>
   </mat-card-content>
 </mat-card>

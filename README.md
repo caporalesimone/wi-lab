@@ -8,11 +8,11 @@ Typical use-cases: automated wireless testing, RF/antenna benchmarking, classroo
 
 ## How It Works
 
-1. **Multiple WiFi interfaces** — each USB adapter is declared in `config.yaml` and managed independently.
-2. **Reservation system** — before touching an interface you acquire a time-limited (or unlimited) reservation token via the API. The token is an 8-char hex string; when it expires the AP is torn down automatically.
-3. **One AP per interface** — while reserved, you can create a WiFi network (hostapd), configure DHCP (dnsmasq), enable/disable Internet (iptables NAT), and adjust TX power — all via REST calls.
-4. **Web frontend** — an Angular SPA shows every interface as a card (available / owned / occupied), lets you reserve, configure, and monitor networks from the browser. The auth token is entered at runtime via a login dialog.
-5. **Web API** — every operation is also available programmatically (`/api/v1/…`), with full Swagger UI at `http://<host>:8080/docs`. Useful for scripting, SDKs, or CI integration.
+1. **Multiple WiFi interfaces** — every AP-capable adapter is discovered automatically (`config.yaml` can give it a display name) and managed independently.
+2. **Reservation system** — before touching an interface you acquire a time-limited (or unlimited) reservation token via the API. The reservation ID is an 8-char hex string. `GET /api/v2/antennas` shows it to every API client with the token. When the reservation expires, Wi-Lab stops the access point. A device is not reassigned until cleanup succeeds. If cleanup fails, the device stays held for retry; other free devices remain available.
+3. **One AP per interface** — while reserved, you can create a WiFi network (hostapd), configure DHCP (dnsmasq), and enable or disable Internet (iptables NAT) — all via REST calls. The TX power level is set only in the create, and it is not stable.
+4. **Web frontend** — an Angular SPA shows every antenna as a card with its interface, total reserved time and state. You can reserve, configure and monitor access points from the browser. The card of an antenna that a different user reserved shows its access point in grey, without the password and without buttons. The auth token is entered at runtime via a login dialog.
+5. **Web API** — every operation is also available programmatically (`/api/v2/…`), with full Swagger UI at `http://<host>:8080/docs`. Useful for scripting, SDKs, or CI integration.
 
 ---
 
@@ -20,12 +20,20 @@ Typical use-cases: automated wireless testing, RF/antenna benchmarking, classroo
 
 | Category | Requirement |
 |----------|-------------|
-| **OS** | Ubuntu 25+ (tested on 25.04) |
+| **OS** | **Ubuntu Server 25.04 or newer is required**; the installer stops on any other system. Tested on Ubuntu Server 26.04.1 LTS (kernel 7.0.0-44-generic). The host network must be managed by systemd-networkd (netplan). |
+| **NetworkManager** | Must not be installed, or must be disabled and masked. The installer detects it and offers to disable it; it never does so if NetworkManager manages the host's network. |
+| **wpa_supplicant** | Not used by Wi-Lab. The installer offers to disable and mask it when the host does not use it as a Wi-Fi client. |
 | **Hardware** | One or more USB WiFi adapters with AP-mode support (`iw list \| grep AP`) |
 | **Network** | Ethernet interface with Internet access (for NAT uplink) |
 | **RAM** | 2 GB+ |
 
 All system packages (hostapd, dnsmasq, iptables, iw, python3 …) are installed automatically by the installer.
+
+**Why Ubuntu only.** Wi-Lab relies on what Ubuntu Server provides: `apt` packages, systemd-networkd
+with netplan, and its unattended security upgrades with needrestart, from which the installer
+excludes Wi-Lab so that an upgrade never restarts it and drops every network (`GET /status`
+reports `service.restart_required` instead). Other distributions may work but are neither tested nor
+supported.
 
 ---
 
@@ -38,7 +46,7 @@ cd wi-lab
 
 # 2. Copy and edit configuration
 cp config.example.yaml config.yaml
-nano config.yaml          # set auth_token, networks[].interface, dhcp_base_network, dns_server
+nano config.yaml          # set auth_token, antennas[] (interface, display_name, show_dfs_channels), dhcp_base_network, dns_server
 
 # 3. Install (creates venv, installs deps, builds frontend, enables systemd service)
 sudo bash install.sh
@@ -46,6 +54,9 @@ sudo bash install.sh
 
 After installation Wi-Lab is running on port **8080** and will autostart on reboot.
 Open `http://<host>:8080` for the web UI or `http://<host>:8080/docs` for the Swagger API.
+
+For retry behavior and automatic USB reset, see
+[AP creation procedure](docs/ap-creation-procedure.md) and [Architecture](docs/architecture.md).
 
 To **uninstall** and remove the systemd service:
 
@@ -59,33 +70,66 @@ sudo bash uninstall.sh
 
 File: `config.yaml` (copy from `config.example.yaml`).
 
-Key sections:
+Run `python main.py --validate-config --config config.yaml` to check configuration
+without starting the service or probing antennas. It applies the same rules as the
+service startup, so a file it accepts also lets the service start. Errors return exit code 1;
+warnings identify ignored settings and the example token without printing secrets.
+
+To share the current API documentation offline, run
+`python scripts/export_api_docs.py --out api-docs`. The resulting ZIP contains
+OpenAPI JSON, Swagger UI and ReDoc. Pinned renderer assets are downloaded when
+building the bundle; the pages themselves do not require a running service.
+The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci-cd/ci.md](TODOs/infrastructure/ci-cd/ci.md)).
+Run `make test-local-quick`, `make lint` and `make type-check` before each commit.
+
+Every setting is required: the service does not start if one is missing, so each value is a
+deliberate choice. Only `hostapd_debug_dir` (diagnostics) and the `antennas` section may be left
+out; `protected_commands_password` and `cors_origins` may be `null` to turn their feature off.
+`config.example.yaml` documents each one.
+
+`log_level` sets what the journal keeps. `INFO` (recommended) keeps the history: networks,
+reservations and every request that changes something or fails; successful reads such as the
+clients' polling of `GET /status` are written only at `DEBUG`. `WARNING` keeps errors and the
+failures Wi-Lab repaired by itself, `ERROR` only what needs someone to act. Whatever the level,
+`journalctl -u wi-lab -p err` (or `-p warning`) shows only the most important lines.
 
 ```yaml
+log_level: "INFO"                       # DEBUG, INFO (recommended), WARNING or ERROR: see below
 auth_token: "change-me"                 # Bearer token for API authentication
+protected_commands_password: "change-me" # Maintenance endpoints; null disables them
 api_port: 8080
+captive_portal_port: 8081               # portal page on each AP gateway (not 80, not api_port)
+cors_origins: null                      # or a list of trusted frontend origins
 
 # Reservation timeouts
 max_timeout: 86400                      # 24 h
 min_timeout: 60                         # 1 min (hard floor: 10 s)
 allow_unlimited_reservation: false      # allow duration_seconds=0
+antenna_selection: least_reserved      # sequential | round_robin | least_reserved | random
 
 # Networking
-dhcp_base_network: "192.168.120.0/24"   # MUST NOT overlap with host network!
+dhcp_base_network: "192.168.120.0/24"   # Starting subnet for AP allocation
 upstream_interface: "auto"
-dns_server: "208.67.222.222"
+dns_server: "208.67.222.222"            # DNS handed to Wi-Fi clients
 internet_enabled_by_default: true
 country_code: "IT"                      # WiFi regulatory domain
+# hostapd_debug_dir: "/var/log/wilab/hostapd"   # optional: reports of failed hostapd starts
 
-# Managed interfaces
-networks:
+# Optional names and DFS choice; every AP-capable Wi-Fi interface is discovered automatically
+antennas:
   - interface: "wlxbc071dc527d6"
     display_name: "bench-antenna-1"
+    show_dfs_channels: false            # required in each entry: offer the DFS channels (5 GHz 52-144)?
   - interface: "wlx7820512451b4"
     display_name: "bench-antenna-2"
+    show_dfs_channels: false
 ```
 
-> **Warning:** `dhcp_base_network` must use a subnet different from your host LAN. A conflict will break host networking and may require a physical reboot.
+Wi-Lab discovers Wi-Fi interfaces automatically (USB or built-in) and manages every radio that supports AP mode, except the upstream interface and any interface carrying a default route. `antennas` assigns display names and, with the required `show_dfs_channels`, whether the antenna offers DFS channels (5 GHz 52–144, which need about a minute of radar listening before the AP starts); unlisted interfaces are shown by interface name and offer DFS channels, and a listed interface that is missing does not stop the service. Set `disable: true` on an entry (`display_name` is then optional) to keep that radio out of Wi-Lab. USB adapters are detected automatically and are eligible for automatic port reset after repeated radio faults (see [Architecture](docs/architecture.md#8-quarantine-and-automatic-usb-recovery)).
+
+Wi-Lab starts without antennas and a discovery service adds them: the first scan runs as soon as the API starts, then it repeats every 5 seconds while no antenna is available and every 30 seconds afterwards, for the whole life of the service. Antennas plugged in later are therefore added automatically within about 30 seconds, without a restart. Each scan re-reads `antennas` from `config.yaml` (display names, `disable` and `show_dfs_channels`) and only adds new AP-capable radios; antennas already in the pool are never renamed and their reservations are not affected. An antenna whose interface has been gone for about 2 minutes (4 scans) is removed from the pool, unless it is reserved, being recovered or still has a network or a cleanup pending; it is added again when it comes back. Disabling or renaming an antenna that is already in use requires a service restart.
+
+Wi-Lab skips `/24` subnets that overlap the host network when starting an AP.
 
 ---
 
@@ -101,9 +145,14 @@ Virtual Environment:
   make clean-venv        Remove virtual environment
 
 Testing (Local - uses venv):
-  make test-local        Run all tests with verbose output
-  make test-local-quick  Run tests with minimal output
-  make test-local-cov    Run tests with coverage report (HTML)
+  make test-local        Run unit tests with verbose output
+  make test-local-quick  Run unit tests with minimal output
+  make test-local-cov    Run unit tests with coverage report (HTML)
+
+Testing (E2E - on the Wi-Lab machine, against the running service):
+  make test-e2e          API + server checks, no USB unplug
+  make test-e2e-usb      Also simulate USB unplugs (WD-4/WD-5)
+  Add WILAB_E2E_SLOW=1 for long tests; see docs/e2e-testing.md
 
 Code Quality:
   make lint              Run ruff linter
@@ -127,7 +176,7 @@ All requests require the header `Authorization: Bearer <auth_token>`.
 
 ```bash
 # 1. Reserve a device for 15 minutes (900 seconds)
-curl -X POST http://localhost:8080/api/v1/device-reservation \
+curl -X POST http://localhost:8080/api/v2/reservations \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
   -d '{"duration_seconds": 900}'
@@ -141,11 +190,20 @@ curl -X POST http://localhost:8080/api/v1/device-reservation \
 #   "expires_in": 900
 # }
 
-# 2. Create a WiFi network on the reserved device
-curl -X POST http://localhost:8080/api/v1/network/a1b2c3d4 \
+# 2. Create a WiFi network on the reserved device (asynchronous: answers 202, "state": "starting")
+curl -X POST http://localhost:8080/api/v2/access-point/a1b2c3d4 \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
-  -d '{"ssid": "TestNetwork", "channel": 6, "band": "2.4ghz", "encryption": "wpa2", "password": "mypassword"}'
+  -d '{"radio": {"band": "2.4ghz", "channel": 6, "tx_power_level": 4},
+       "wifi": {"ssid": "TestNetwork", "security": {"encryption": "wpa2", "password": "mypassword"}}}'
+
+# 3. Poll every 1-2 s until "state" is no longer "starting" ("state": "active": the AP is up)
+curl http://localhost:8080/api/v2/access-point/a1b2c3d4 \
+  -H "Authorization: Bearer change-me"
+
+# 4. Release the reservation when done (also stops the network)
+curl -X DELETE http://localhost:8080/api/v2/reservations/a1b2c3d4 \
+  -H "Authorization: Bearer change-me"
 ```
 
 For the full endpoint reference, open **Swagger UI** at `http://<host>:8080/docs` or **ReDoc** at `http://<host>:8080/redoc`.
@@ -158,9 +216,15 @@ Detailed guides live in the `docs/` folder:
 
 | Document | Topic |
 |----------|-------|
-| [swagger.md](docs/swagger.md) | API exploration via Swagger UI |
+| [api-getting-started-4.0.0.md](docs/api-getting-started-4.0.0.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
+| [ap-creation-procedure.md](docs/ap-creation-procedure.md) | API client guide: reservation, access point creation, retry rules, Swagger UI |
+| [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
+| Swagger UI (`/docs`) | API reference, generated from the code. See [section 6 of the procedure](docs/ap-creation-procedure.md#6-swagger-ui-and-the-openapi-schema) |
+| [error-codes.md](docs/error-codes.md) | Every API error code (`detail.code`), its HTTP status and the client action |
 | [networking.md](docs/networking.md) | Subnet layout, iptables, NAT internals |
+| [qos.md](docs/qos.md) | QoS profiles (experimental): catalogue, playback modes, API |
 | [unit-testing.md](docs/unit-testing.md) | Test suite structure and pytest usage |
+| [e2e-testing.md](docs/e2e-testing.md) | End-to-end tests against the running service on real adapters |
 | [troubleshooting.md](docs/troubleshooting.md) | Common issues, diagnostics scripts, debugging |
 | [readme-dev.md](docs/readme-dev.md) | Developer setup and contribution workflow |
 
