@@ -97,9 +97,10 @@ def wait_reserve(client: WiLab, interface: str, rec: Recorder, duration: int = 4
     """Reserve *interface*, waiting while it is held or recovering (after a quarantine)."""
     deadline = time.monotonic() + RECOVERY_WAIT
     while True:
-        response = client.http.post("/reservations", json={
-            "duration_seconds": duration, "interface": interface, "idempotency_key": str(uuid.uuid4()),
-        })
+        response = client.http.post(
+            "/reservations", json={"duration_seconds": duration, "interface": interface},
+            headers={"Idempotency-Key": str(uuid.uuid4())},
+        )
         if response.status_code == 200:
             data = response.json()
             client.reserved.append(data["reservation_id"])

@@ -504,9 +504,8 @@ stateDiagram-v2
 ```
 
 - A reservation holds `reservation_id` (8 hexadecimal characters), `device_id`, its expiry
-  (`None` when unlimited), the `idempotency_key` of its request, a count of releases in
-  progress, and the counts of the watchdog repairs. The server counts radio failures for each
-  create request, not for each reservation.
+  (`None` when unlimited), a count of releases in progress, and the counts of the watchdog
+  repairs. The server counts radio failures for each create request, not for each reservation.
 - **Expiry uses the monotonic clock** (Fable STAB-5). The `expires_at` that the API shows is a
   wall-clock time, calculated one time. A change of the wall clock does not move the expiry.
 - **Allocation** takes the first antenna, in the order of the registry, that is not reserved
@@ -528,9 +527,10 @@ stateDiagram-v2
   (`reservation_released`, `reservation_expired`, `reservation_invalidated`). Each call with
   that ID answers `404` with that `detail.reason`. An ID that is not known, or that ended
   earlier, answers `reservation_not_found`.
-- **Idempotency key.** `POST /reservations` requires `idempotency_key`. The API client makes a
-  new key for each new reservation. After a lost answer, it sends the same body with the same
-  key. The store keeps a map from each key to its reservation ID and its body
+- **Idempotency key.** `POST /reservations` requires the header `Idempotency-Key`. The route
+  reads it with a FastAPI `Header` parameter: it is not a field of the body, and the answer does
+  not contain it. The API client makes a new key for each new reservation. After a lost answer,
+  it sends the same request with the same key. The store keeps a map from each key to its reservation ID and its body
   (`duration_seconds`, `interface`):
 
   | Request with a key | Answer |

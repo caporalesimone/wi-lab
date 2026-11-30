@@ -7,7 +7,13 @@ import logging
 from unittest.mock import Mock
 
 import pytest
-from conftest import configured_devices, create_network, network_body, reservation_body
+from conftest import (
+    configured_devices,
+    create_network,
+    network_body,
+    reservation_body,
+    with_key,
+)
 from fastapi.testclient import TestClient
 
 from wilab.config import load_config
@@ -101,7 +107,7 @@ def test_api_reports_start_failed_and_keeps_the_reservation(monkeypatch, context
     body = {"ssid": "fw", "channel": 6, "band": "2.4ghz", "encryption": "open",
             "tx_power_level": 4, "internet_enabled": True}
     with TestClient(app) as client:
-        rid = client.post("/api/v2/reservations", headers=headers, json=reservation_body(60)).json()[
+        rid = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(60)).json()[
             "reservation_id"
         ]
         _, response = create_network(client, headers, f"/api/v2/access-point/{rid}", network_body(**body))

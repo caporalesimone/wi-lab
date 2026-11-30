@@ -354,7 +354,13 @@
   },
   "POST /api/v2/reservations": {
    "operationId": "create_reservation",
-   "parameters": [],
+   "parameters": [
+    [
+     "header",
+     "Idempotency-Key",
+     true
+    ]
+   ],
    "requestBody": {
     "$ref": "#/components/schemas/ReservationCreateRequest"
    },
@@ -1735,12 +1741,6 @@
     "duration_seconds": {
      "type": "integer"
     },
-    "idempotency_key": {
-     "maxLength": 64,
-     "minLength": 8,
-     "pattern": "^[A-Za-z0-9_-]+$",
-     "type": "string"
-    },
     "interface": {
      "anyOf": [
       {
@@ -1753,8 +1753,7 @@
     }
    },
    "required": [
-    "duration_seconds",
-    "idempotency_key"
+    "duration_seconds"
    ],
    "type": "object"
   },
@@ -1829,16 +1828,6 @@
       }
      ]
     },
-    "idempotency_key": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
     "interface": {
      "type": "string"
     },
@@ -1848,7 +1837,6 @@
    },
    "required": [
     "display_name",
-    "idempotency_key",
     "interface",
     "reservation_id"
    ],

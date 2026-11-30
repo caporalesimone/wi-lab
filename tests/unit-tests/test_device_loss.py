@@ -11,7 +11,13 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from conftest import create_network, network_body, registry_of, reservation_body
+from conftest import (
+    create_network,
+    network_body,
+    registry_of,
+    reservation_body,
+    with_key,
+)
 from fastapi.testclient import TestClient
 
 from wilab.api.routes import network as network_routes
@@ -191,7 +197,7 @@ def test_api_vanished_interface_is_waited_for_not_quarantined(monkeypatch, conte
     monkeypatch.setattr(network_routes, "_pause", lambda _cancel, seconds: pause(seconds) or False)
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
-        rid = client.post(RESERVE, headers=headers, json=reservation_body(300)).json()["reservation_id"]
+        rid = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300)).json()["reservation_id"]
         _, result = create_network(client, headers, f"/api/v2/access-point/{rid}", network_body(**PAYLOAD))
         assert pauses == [5]
         assert result.json()["state"] == "start_failed"
@@ -316,21 +322,21 @@ def test_api_cleanup_failure_quarantine_heals_without_restart(monkeypatch, conte
         reservations = context.reservations
         device = config.antennas[0].device_id
         # Keep the other adapters busy so the quarantined one is the only candidate.
-        rid = client.post(RESERVE, headers=headers, json=reservation_body(60)).json()["reservation_id"]
+        rid = client.post(RESERVE, headers=with_key(headers), json=reservation_body(60)).json()["reservation_id"]
         assert reservations.get(rid).device_id == device
         for _ in config.antennas[1:]:
-            assert client.post(RESERVE, headers=headers, json=reservation_body(60)).status_code == 200
+            assert client.post(RESERVE, headers=with_key(headers), json=reservation_body(60)).status_code == 200
         _, result = create_network(client, headers, f"/api/v2/access-point/{rid}", network_body(**PAYLOAD))
         assert (result.status_code, result.json()["detail"]["reason"]) == (404, "reservation_invalidated")
         schedule.assert_not_called()
         status = client.get("/api/v2/status", headers=headers).json()
         assert status["service"]["health"] == "degraded"
         assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["state"] == "unavailable"
-        assert client.post(RESERVE, headers=headers, json=reservation_body(60)).status_code == 503
+        assert client.post(RESERVE, headers=with_key(headers), json=reservation_body(60)).status_code == 503
 
         mgr.recovery.reprobe_unavailable(reservations, now=0.0)
         mgr.recovery.reprobe_unavailable(reservations, now=recovery.REPROBE_DELAYS[0])
 
         status = client.get("/api/v2/status", headers=headers).json()
         assert client.get("/api/v2/antennas", headers=headers).json()["antennas"][0]["state"] == "free"
-        assert client.post(RESERVE, headers=headers, json=reservation_body(60)).status_code == 200
+        assert client.post(RESERVE, headers=with_key(headers), json=reservation_body(60)).status_code == 200

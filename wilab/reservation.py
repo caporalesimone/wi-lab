@@ -112,8 +112,6 @@ class Reservation:
     last_restart_reason: str | None = None
     # IP address of the API client that made the reservation (None if unknown).
     api_client_ip: str | None = None
-    # The idempotency key of the create that made the reservation (None for internal callers).
-    idempotency_key: str | None = None
     # Monotonic time of the start: the time held counts from here.
     started: float = field(default_factory=lambda: time.monotonic())
 
@@ -244,7 +242,7 @@ class ReservationManager:
             IdempotencyKeyBusy: a create with the same key still runs.
         """
         if idempotency_key is None:
-            return self._create(duration_seconds, device_id, api_client_ip, None)
+            return self._create(duration_seconds, device_id, api_client_ip)
         with self._key_done:
             # A repeat after a lost answer can arrive while the first create runs:
             # it waits for the outcome, so that one key never makes two reservations.
@@ -262,7 +260,7 @@ class ReservationManager:
                 return existing
             self._pending_keys.add(idempotency_key)
         try:
-            reservation = self._create(duration_seconds, device_id, api_client_ip, idempotency_key)
+            reservation = self._create(duration_seconds, device_id, api_client_ip)
             with self._lock:
                 self._keys[idempotency_key] = _KeyEntry(
                     reservation.reservation_id, duration_seconds, device_id,
@@ -298,29 +296,25 @@ class ReservationManager:
         ]:
             del self._keys[key]
 
-    def _create(
-        self, duration_seconds: int, device_id: str | None, api_client_ip: str | None, key: str | None,
-    ) -> Reservation:
+    def _create(self, duration_seconds: int, device_id: str | None, api_client_ip: str | None) -> Reservation:
         if device_id is not None:
-            return self._create_on(device_id, duration_seconds, api_client_ip, key)
+            return self._create_on(device_id, duration_seconds, api_client_ip)
         with self._lock:
             device_id = self._choose_free()
             if device_id is not None:
-                return self._reserve(device_id, duration_seconds, api_client_ip, key)
+                return self._reserve(device_id, duration_seconds, api_client_ip)
 
         # A failed cleanup keeps its device held; the background sweep repeats it.
         self._purge_expired(background=True)
         with self._lock:
             device_id = self._choose_free()
             if device_id is not None:
-                return self._reserve(device_id, duration_seconds, api_client_ip, key)
+                return self._reserve(device_id, duration_seconds, api_client_ip)
             if any(self._blocked.values()) or len(self._blocked) == len(self._devices):
                 raise DeviceRecoveryUnavailable(any(self._blocked.values()))
             raise NoDeviceAvailableError(self._soonest_expiry())
 
-    def _create_on(
-        self, device_id: str, duration_seconds: int, api_client_ip: str | None, key: str | None = None,
-    ) -> Reservation:
+    def _create_on(self, device_id: str, duration_seconds: int, api_client_ip: str | None) -> Reservation:
         """Reserve one given device; an expired owner is cleaned up first."""
         with self._lock:
             if device_id not in self._devices:
@@ -331,7 +325,7 @@ class ReservationManager:
                     raise DeviceRecoveryUnavailable(self._blocked[device_id])
                 owner_id = self._device_to_rid.get(device_id)
                 if owner_id is None:
-                    return self._reserve(device_id, duration_seconds, api_client_ip, key)
+                    return self._reserve(device_id, duration_seconds, api_client_ip)
                 owner = self._reservations[owner_id]
                 if not owner.is_expired:
                     raise NoDeviceAvailableError(owner.expires_at)
@@ -393,9 +387,7 @@ class ReservationManager:
             return not recovering and all(r.is_expired for r in reservations)
         return False
 
-    def _reserve(
-        self, device_id: str, duration_seconds: int, api_client_ip: str | None = None, key: str | None = None,
-    ) -> Reservation:
+    def _reserve(self, device_id: str, duration_seconds: int, api_client_ip: str | None = None) -> Reservation:
         reservation_id = secrets.token_hex(RESERVATION_TOKEN_BYTES)
         while reservation_id in self._reservations:
             reservation_id = secrets.token_hex(RESERVATION_TOKEN_BYTES)
@@ -407,7 +399,6 @@ class ReservationManager:
             created_at=now,
             deadline=None if duration_seconds == 0 else time.monotonic() + duration_seconds,
             api_client_ip=api_client_ip,
-            idempotency_key=key,
         )
         self._reservations[reservation_id] = reservation
         self._device_to_rid[device_id] = reservation_id

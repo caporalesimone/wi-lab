@@ -21,7 +21,6 @@ import {
   RecoveryState,
   RuntimeState,
   ReservationPolicy,
-  ReservationChoice,
   ReservationRequest,
   ReservationResponse,
   AntennaListResponse, NoDeviceAvailableError, RestartRequired, StatusResponse } from './models/network.models';
@@ -117,6 +116,8 @@ export class AppComponent implements OnInit, OnDestroy {
   reservationPending = false;
   releaseAllPending = false;
   recoveryRequest: ReservationRequest | null = null;
+  /** The Idempotency-Key of recoveryRequest: the retry repeats the same request. */
+  private recoveryKey: string | null = null;
   recoveryCountdown = 0;
   private recoveryTimer: ReturnType<typeof setInterval> | null = null;
   private capacityTimer: ReturnType<typeof setInterval> | null = null;
@@ -328,11 +329,11 @@ export class AppComponent implements OnInit, OnDestroy {
       }
     });
 
-    dialogRef.afterClosed().subscribe((result: ReservationChoice | undefined) => {
+    dialogRef.afterClosed().subscribe((result: ReservationRequest | undefined) => {
       if (result) {
         // One key for each choice in the dialog: the retry after a recovery
         // sends the same request, thus the same key, and never a second reservation.
-        this.createReservation({ ...result, idempotency_key: newIdempotencyKey() });
+        this.createReservation(result, newIdempotencyKey());
       }
     });
   }
@@ -346,13 +347,13 @@ export class AppComponent implements OnInit, OnDestroy {
     });
   }
 
-  private createReservation(req: ReservationRequest): void {
+  private createReservation(req: ReservationRequest, key: string): void {
     if (this.reservationPending) return;
     this.cancelRecoveryRetry();
     this.reservationPending = true;
     this.capacityError = null;
     this.clearCapacityTimer();
-    this.apiService.createReservation(req).subscribe({
+    this.apiService.createReservation(req, key).subscribe({
       next: (res: ReservationResponse) => {
         this.myReservations.set(res.interface, res);
         this.persistReservations();
@@ -373,7 +374,7 @@ export class AppComponent implements OnInit, OnDestroy {
             this.startCapacityTimer(detail.next_available_in);
           }
         } else if (recoveryDelay) {
-          this.waitForRecovery(req, recoveryDelay);
+          this.waitForRecovery(req, key, recoveryDelay);
           this.refreshStatus();
         } else {
           const unavailable = raw?.status === 503 && detail?.code === RecoveryCode.DeviceUnavailable;
@@ -403,8 +404,9 @@ export class AppComponent implements OnInit, OnDestroy {
     this.refreshStatus();
   }
 
-  private waitForRecovery(req: ReservationRequest, seconds: number): void {
+  private waitForRecovery(req: ReservationRequest, key: string, seconds: number): void {
     this.recoveryRequest = req;
+    this.recoveryKey = key;
     this.recoveryCountdown = seconds;
     const deadline = performance.now() + seconds * 1000;
     this.recoveryTimer = setInterval(() => {
@@ -417,8 +419,8 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   public retryReservation(): void {
-    if (this.recoveryRequest && this.recoveryCountdown === 0) {
-      this.createReservation(this.recoveryRequest);
+    if (this.recoveryRequest && this.recoveryKey && this.recoveryCountdown === 0) {
+      this.createReservation(this.recoveryRequest, this.recoveryKey);
     }
   }
 
@@ -428,6 +430,7 @@ export class AppComponent implements OnInit, OnDestroy {
       this.recoveryTimer = null;
     }
     this.recoveryRequest = null;
+    this.recoveryKey = null;
     this.recoveryCountdown = 0;
   }
 

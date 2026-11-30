@@ -7,6 +7,7 @@ from conftest import (
     create_network,
     network_body,
     reservation_body,
+    with_key,
 )
 from fastapi.testclient import TestClient
 
@@ -50,7 +51,7 @@ def reservation_id(client, valid_token, monkeypatch):
 
     resp = client.post(
         '/api/v2/reservations',
-        headers={'Authorization': valid_token},
+        headers=with_key({'Authorization': valid_token}),
         json=reservation_body(3600),
     )
     assert resp.status_code == 200
@@ -96,7 +97,7 @@ class TestStatusEndpoint:
         headers = {'Authorization': valid_token}
         total = len(client.get('/api/v2/antennas', headers=headers).json()['antennas'])
         assert total >= 2
-        rid = client.post('/api/v2/reservations', headers=headers, json=reservation_body(600)).json()['reservation_id']
+        rid = client.post('/api/v2/reservations', headers=with_key(headers), json=reservation_body(600)).json()['reservation_id']
         data = client.get('/api/v2/status', headers=headers).json()
         assert data['service'] == {'health': 'good', 'free_antennas': total - 1, 'degraded_reasons': [], 'restart_required': None}
         listing = client.get('/api/v2/antennas', headers=headers).json()
@@ -279,7 +280,7 @@ class TestAuthentication:
     def test_protected_reservation_rejects_non_bearer_scheme(self, client):
         resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': 'Basic invalid'},
+            headers=with_key({'Authorization': 'Basic invalid'}),
             json=reservation_body(120),
         )
         assert resp.status_code == 401
@@ -889,7 +890,7 @@ class TestReservationRequiredForOperations:
         # Create and immediately release
         resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': valid_token},
+            headers=with_key({'Authorization': valid_token}),
             json=reservation_body(3600),
         )
         rid = resp.json()['reservation_id']
@@ -1033,7 +1034,7 @@ class TestUnlimitedReservationAPI:
 
         resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': valid_token},
+            headers=with_key({'Authorization': valid_token}),
             json=reservation_body(0),
         )
         assert resp.status_code == 200
@@ -1050,7 +1051,7 @@ class TestUnlimitedReservationAPI:
 
         resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': valid_token},
+            headers=with_key({'Authorization': valid_token}),
             json=reservation_body(0),
         )
         assert resp.status_code == 422
@@ -1065,7 +1066,7 @@ class TestUnlimitedReservationAPI:
 
         create_resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': valid_token},
+            headers=with_key({'Authorization': valid_token}),
             json=reservation_body(0),
         )
         assert create_resp.status_code == 200
@@ -1092,7 +1093,7 @@ class TestUnlimitedReservationAPI:
 
         create_resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': valid_token},
+            headers=with_key({'Authorization': valid_token}),
             json=reservation_body(0),
         )
         assert create_resp.status_code == 200
@@ -1116,7 +1117,7 @@ class TestUnlimitedReservationAPI:
 
         resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': valid_token},
+            headers=with_key({'Authorization': valid_token}),
             json=reservation_body(cfg.min_timeout - 1),
         )
         assert resp.status_code == 422
@@ -1129,7 +1130,7 @@ class TestUnlimitedReservationAPI:
 
         resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': valid_token},
+            headers=with_key({'Authorization': valid_token}),
             json=reservation_body(cfg.max_timeout + 1),
         )
         assert resp.status_code == 422
@@ -1160,7 +1161,7 @@ class TestUnlimitedReservationAPI:
         # Create unlimited reservation
         resp = client.post(
             '/api/v2/reservations',
-            headers={'Authorization': valid_token},
+            headers=with_key({'Authorization': valid_token}),
             json=reservation_body(0),
         )
         assert resp.status_code == 200
@@ -1241,7 +1242,7 @@ def stop_clock(monkeypatch, app, context):
     monkeypatch.setattr(network_routes, "sleep", sleep)
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
-        rid = client.post("/api/v2/reservations", headers=headers, json=reservation_body(300)).json()[
+        rid = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(300)).json()[
             "reservation_id"]
         url = f"/api/v2/access-point/{rid}"
         body = network_body(ssid="stop-budget", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)

@@ -2,7 +2,7 @@
 
 import logging
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ...api.auth import maintenance_router as protected_router
@@ -59,17 +59,6 @@ class ReservationCreateRequest(BaseModel):
         "quarantined: `503 / 1002` or `1003`; not a managed antenna: `422`.",
         json_schema_extra={"example": "wlx7419f8176286"},
     )
-    idempotency_key: str = Field(
-        ..., min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$",
-        description=(
-            "Required. A unique value that the API client makes for each new reservation, "
-            "for example a UUID (8 to 64 characters: letters, digits, `-`, `_`). If the answer is "
-            "lost, send the same body again with the same key: the server answers with the same "
-            "reservation and does not reserve a second antenna. The same key with a different body, "
-            "or with a reservation that ended, answers `409 / 1014`."
-        ),
-        json_schema_extra={"example": "3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c"},
-    )
 
     @field_validator("duration_seconds")
     @classmethod
@@ -90,17 +79,15 @@ class ReservationResponse(BaseModel):
         json_schema_extra={"format": "date-time", "examples": ["2026-11-19T23:00:00Z"]},
     )
     expires_in: int | None = Field(None, description="Seconds remaining until expiry, null if unlimited")
-    idempotency_key: str | None = Field(
-        description="The `idempotency_key` of the request that made the reservation",
-        json_schema_extra={"examples": ["3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c"]},
-    )
 
 
 _KEY_CONFLICT_MESSAGES: dict[str | None, str] = {
-    None: "This idempotency_key was used with a different body; make a new key for a new reservation",
-    "ended": "The reservation of this idempotency_key ended; make a new key for a new reservation",
+    None: "This Idempotency-Key was used with a different body; make a new key for a new reservation",
+    "ended": "The reservation of this Idempotency-Key ended; make a new key for a new reservation",
 }
-_KEY_BUSY_MESSAGE = "A request with the same idempotency_key still runs; repeat after Retry-After"
+_KEY_BUSY_MESSAGE = "A request with the same Idempotency-Key still runs; repeat after Retry-After"
+# The value of the header: a UUID fits. Checked before the body (422).
+IDEMPOTENCY_KEY_PATTERN = r"^[A-Za-z0-9_-]{8,64}$"
 
 
 def _display_name_for(device_id: str, devices: DeviceRegistry) -> str:
@@ -118,7 +105,7 @@ def _display_name_for(device_id: str, devices: DeviceRegistry) -> str:
     response_model=ReservationResponse,
     responses={
         200: {"description": (
-            "Antenna reserved, or the same reservation again for an `idempotency_key` already used "
+            "Antenna reserved, or the same reservation again for an `Idempotency-Key` already used "
             "with the same body. Keep `reservation_id`."
         )},
         401: {"description": "Unauthorized"},
@@ -131,7 +118,7 @@ def _display_name_for(device_id: str, devices: DeviceRegistry) -> str:
                 "1005: no antenna available, or the requested `interface` is reserved. An antenna "
                 "whose cleanup failed after a release or expiry also counts as reserved until "
                 "the server's next cleanup attempt. next_available_at is UTC, or null when no "
-                "release is scheduled. 1014: the `idempotency_key` was used with a different body, "
+                "release is scheduled. 1014: the `Idempotency-Key` was used with a different body, "
                 "or its reservation ended (`ended_reason`)."
             ),
             "content": {"application/json": {"examples": {
@@ -154,7 +141,7 @@ def _display_name_for(device_id: str, devices: DeviceRegistry) -> str:
         503: {
             "description": (
                 "No antenna can be given: recovery (1002), quarantine or no antenna detected (1003). "
-                "1006: a request with the same `idempotency_key` still runs after 10 s."
+                "1006: a request with the same `Idempotency-Key` still runs after 10 s."
             ),
             "headers": RETRY_AFTER_HEADER,
             "content": {"application/json": {"examples": {
@@ -173,17 +160,25 @@ def create_reservation(
     req: ReservationCreateRequest = Body(..., openapi_examples={
         "timed": {"summary": "Reserve for two minutes", "value": {
             "duration_seconds": 120, "interface": None,
-            "idempotency_key": "3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c",
         }},
         "unlimited": {"summary": "Reserve until release (if allowed)", "value": {
             "duration_seconds": 0, "interface": None,
-            "idempotency_key": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
         }},
         "given_antenna": {"summary": "Reserve a given antenna for one hour", "value": {
             "duration_seconds": 3600, "interface": "wlx7419f8176286",
-            "idempotency_key": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
         }},
     }),
+    idempotency_key: str = Header(
+        ..., alias="Idempotency-Key", pattern=IDEMPOTENCY_KEY_PATTERN,
+        description=(
+            "Required. A unique value that the API client makes for each new reservation, "
+            "for example a UUID (8 to 64 characters: letters, digits, `-`, `_`). If the answer is "
+            "lost, send the same request again with the same key: the server answers with the same "
+            "reservation and does not reserve a second antenna. The same key with a different body, "
+            "or with a reservation that ended, answers `409 / 1014`."
+        ),
+        examples=["3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c"],
+    ),
     config: AppConfig = Depends(get_config),
     mgr: ReservationManager = Depends(get_reservation_manager),
     _auth: bool = Depends(require_token),
@@ -204,13 +199,13 @@ def create_reservation(
     | `503 / 1002` | No antenna is free and one is in recovery (USB reset). | Repeat this request after `Retry-After` (10 s). Use the same key. |
     | `503 / 1003` | No antenna is usable and none is in recovery. With `interface`: that antenna is quarantined. | Do not retry automatically. Read `GET /status`. |
     | `503 / 1006` | A request with the same key still runs after 10 s. | Repeat this request after `Retry-After` (2 s). Use the same key. |
-    | `422` | The body is invalid, or `interface` is not in `antennas[]` of `GET /antennas`. | Correct the request. |
+    | `422` | The body is invalid, `interface` is not in `antennas[]` of `GET /antennas`, or the header `Idempotency-Key` is missing or not valid. | Correct the request. |
 
-    **Idempotency key (`idempotency_key`, required).** Make a new key for each new
+    **Idempotency key (header `Idempotency-Key`, required).** Make a new key for each new
     reservation, for example a UUID. Use the same key only to repeat the same request.
 
     1. If the answer is lost (timeout, connection closed), send the same body again,
-       with the same key.
+       with the same header.
     2. If the first request reserved an antenna, the answer is `200` with the same
        `reservation_id`. The server does not reserve a second antenna.
     3. If the first request did not arrive, or failed, the server does the request now.
@@ -240,7 +235,7 @@ def create_reservation(
 
     try:
         r = mgr.create(
-            duration, req.interface, request.client.host if request.client else None, req.idempotency_key,
+            duration, req.interface, request.client.host if request.client else None, idempotency_key,
         )
     except IdempotencyKeyConflict as exc:
         raise HTTPException(status_code=409, detail=domain_error(
@@ -282,7 +277,6 @@ def _build_response(r, devices: DeviceRegistry) -> ReservationResponse:
         interface=r.device_id,
         expires_at=format_utc_timestamp(r.expires_at),
         expires_in=r.expires_in,
-        idempotency_key=r.idempotency_key,
     )
 
 

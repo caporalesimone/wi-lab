@@ -8,6 +8,7 @@ from conftest import (
     network_body,
     registry_of,
     reservation_body,
+    with_key,
 )
 from fastapi.testclient import TestClient
 
@@ -45,7 +46,7 @@ def test_one_create_retries_radio_failures_then_quarantines(monkeypatch, caplog,
     headers = {"Authorization": f"Bearer {config.auth_token}"}
 
     with TestClient(app) as client:
-        reservation = client.post(RESERVE, headers=headers, json=reservation_body(300))
+        reservation = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300))
         assert reservation.status_code == 200
         rid = reservation.json()["reservation_id"]
         create = f"/api/v2/access-point/{rid}"
@@ -58,7 +59,7 @@ def test_one_create_retries_radio_failures_then_quarantines(monkeypatch, caplog,
         assert client.post(create, headers=headers, json=network_body(**PAYLOAD)).status_code == 404
         assert [c.kwargs["allow_internal_retry"] for c in start.call_args_list] == [True, False, False]
 
-        blocked = client.post(RESERVE, headers=headers, json=reservation_body(300))
+        blocked = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300))
         assert blocked.status_code == 503
         assert blocked.json()["detail"]["code"] == (1002 if authorized_port else 1003)
         assert blocked.json()["detail"]["message"]
@@ -81,7 +82,7 @@ def test_one_create_retries_radio_failures_then_quarantines(monkeypatch, caplog,
             reservations = context.reservations
             schedule.assert_called_once_with(reservations, radio.device_id, authorized_port, "2.4ghz", 1)
             reservations.finish_recovery(radio.device_id, recovered=True)
-            assert client.post(RESERVE, headers=headers, json=reservation_body(300)).status_code == 200
+            assert client.post(RESERVE, headers=with_key(headers), json=reservation_body(300)).status_code == 200
 
 
 def test_radio_failure_recovered_by_a_later_start_answers_200(monkeypatch, context, app):
@@ -100,7 +101,7 @@ def test_radio_failure_recovered_by_a_later_start_answers_200(monkeypatch, conte
     monkeypatch.setattr(network, "_pause", lambda _cancel, seconds: pauses.append(seconds) or False)
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
-        rid = client.post(RESERVE, headers=headers, json=reservation_body(300)).json()["reservation_id"]
+        rid = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300)).json()["reservation_id"]
         _, result = create_network(client, headers, f"/api/v2/access-point/{rid}", network_body(**PAYLOAD))
     assert result.status_code == 200 and result.json()["active"] is True
     assert (calls, pauses) == ([True, False], [5])
@@ -117,7 +118,7 @@ def test_reservation_too_short_for_another_start_is_released_without_quarantine(
     monkeypatch.setattr(network, "_pause", lambda _cancel, seconds: pauses.append(seconds) or False)
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
-        reserved = client.post(RESERVE, headers=headers, json=reservation_body(300)).json()
+        reserved = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300)).json()
         monkeypatch.setattr(network, "START_MARGIN", 400)   # the next start would not fit
         _, result = create_network(
             client, headers, f"/api/v2/access-point/{reserved['reservation_id']}", network_body(**PAYLOAD),

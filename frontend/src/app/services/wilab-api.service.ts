@@ -72,11 +72,12 @@ export class WilabApiService {
 
   // ---- Reservation ----
 
-  public createReservation(req: ReservationRequest): Observable<ReservationResponse> {
+  /** *idempotencyKey*: a new value for each new reservation; the same value only to repeat it. */
+  public createReservation(req: ReservationRequest, idempotencyKey: string): Observable<ReservationResponse> {
     return this.http.post<ReservationResponse>(
       `${this.apiUrl}/reservations`,
       req,
-      { headers: this.getHeaders() }
+      { headers: this.getHeaders().set('Idempotency-Key', idempotencyKey) }
     ).pipe(
       catchError(this.handleError)
     );

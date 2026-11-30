@@ -71,8 +71,8 @@ sequenceDiagram
     participant W as Wi-Lab API
 
     Note over C,W: Task 1 - reserve an antenna
-    Note over C: Make a new idempotency_key (a UUID)
-    C->>W: POST /reservations {"duration_seconds": 600, "interface": null, "idempotency_key": key}
+    Note over C: Make a new Idempotency-Key (a UUID)
+    C->>W: POST /reservations, header Idempotency-Key {"duration_seconds": 600, "interface": null}
     W-->>C: 200 reservation_id, interface, expires_at
     Note over C: Keep id and interface
 
@@ -118,9 +118,9 @@ sequenceDiagram
     participant W as Wi-Lab API
 
     Note over C,W: Step 1 - reserve
-    Note over C: Make a new idempotency_key one time. Each repeat uses the same key
+    Note over C: Make a new Idempotency-Key one time. Each repeat uses the same key
     loop Until 200, or until the API client stops
-        C->>W: POST /reservations {"duration_seconds": 600, "interface": null, "idempotency_key": key}
+        C->>W: POST /reservations, header Idempotency-Key {"duration_seconds": 600, "interface": null}
         alt 200
             W-->>C: reservation_id, interface
             Note over C: DONE. Go to step 2
@@ -283,20 +283,25 @@ recommendations. After the maximum, change to **STOP**.
 ### 3.1 Procedure
 
 1. Make a new key for this reservation, for example a UUID. Keep it until you have the answer.
-2. Send `POST /reservations` with all three fields:
+2. Send `POST /reservations` with the key in the header `Idempotency-Key`, and a body with the
+   two fields:
 
-   ```json
-   {"duration_seconds": 600, "interface": null, "idempotency_key": "3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c"}
+   ```http
+   POST /api/v2/reservations
+   Content-Type: application/json
+   Idempotency-Key: 3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c
+
+   {"duration_seconds": 600, "interface": null}
    ```
 
 3. Send `interface: null`. Then the server selects a free antenna, and you wait less.
 4. If the answer is `200`, keep `reservation_id` and `interface`.
 
-| Field | Required | Value |
-|---|---|---|
-| `duration_seconds` | Yes | The duration in seconds. The limits are in `reservation_policy` of `GET /antennas`. |
-| `interface` | No (default `null`) | `null`: the server selects the antenna. An interface name: that antenna only. |
-| `idempotency_key` | Yes | A new value for each new reservation: 8 to 64 characters, letters, digits, `-` and `_`. A UUID is correct. Use the same value only to repeat the same request after a lost answer. |
+| Input | Location | Required | Value |
+|---|---|---|---|
+| `duration_seconds` | Body | Yes | The duration in seconds. The limits are in `reservation_policy` of `GET /antennas`. |
+| `interface` | Body | No (default `null`) | `null`: the server selects the antenna. An interface name: that antenna only. |
+| `Idempotency-Key` | Header | Yes | A new value for each new reservation: 8 to 64 characters, letters, digits, `-` and `_`. A UUID is correct. Use the same value only to repeat the same request after a lost answer. |
 
 Select a limited duration that is sufficient for the full test. A create or a restart of the
 access point never extends the reservation. At `expires_at`, the server stops the access point
@@ -313,12 +318,12 @@ the API client stops before the release, the antenna stays reserved until an ope
 | `503 / 1002` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). It can come back. Use the same key. |
 | `503 / 1006` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | A request with the same key still runs. Use the same key. |
 | `503 / 1003` | STOP | — | — | No antenna is usable. One exception: immediately after a start of the service, wait 30 s for the discovery of the antennas, then reserve one more time. |
-| `422` | FIX | — | — | `duration_seconds` is outside the limits (the limits are in `reservation_policy` of `GET /antennas`), or `idempotency_key` is missing or not valid. |
+| `422` | FIX | — | — | `duration_seconds` is outside the limits (the limits are in `reservation_policy` of `GET /antennas`), or the header `Idempotency-Key` is missing or not valid. |
 | `401` | FIX | — | — | Correct the token. |
 
 ### 3.3 If the answer is lost
 
-**Send the same body again, with the same `idempotency_key`.** Do not make a new key.
+**Send the same body again, with the same header `Idempotency-Key`.** Do not make a new key.
 
 1. Wait 2 s.
 2. Send the same request again. Repeat a maximum of 3 times.

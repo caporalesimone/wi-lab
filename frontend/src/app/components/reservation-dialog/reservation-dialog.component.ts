@@ -8,7 +8,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatSelectModule } from '@angular/material/select';
-import { ReservationChoice } from '../../models/network.models';
+import { ReservationRequest } from '../../models/network.models';
 
 /** One antenna in the dialog's list: the server still decides, the list only helps. */
 export interface AntennaChoice {
@@ -130,7 +130,7 @@ export class ReservationDialogComponent {
   public onSubmit(): void {
     const chosen = this.chosenInterface;
     // null: the server gives a free antenna.
-    const withInterface = (request: { duration_seconds: number }): ReservationChoice =>
+    const withInterface = (request: { duration_seconds: number }): ReservationRequest =>
       ({ ...request, interface: chosen || null });
     if (this.isUnlimited) {
       this.dialogRef.close(withInterface({ duration_seconds: 0 }));

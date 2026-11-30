@@ -5,7 +5,13 @@ import time
 from unittest.mock import Mock
 
 import pytest
-from conftest import active_network, create_network, network_body, reservation_body
+from conftest import (
+    active_network,
+    create_network,
+    network_body,
+    reservation_body,
+    with_key,
+)
 from fastapi.testclient import TestClient
 
 from wilab import heartbeat
@@ -330,7 +336,7 @@ def test_get_network_has_the_restarts_section(monkeypatch, context, app):
     config = context.config
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
-        rid = client.post("/api/v2/reservations", headers=headers, json=reservation_body(300)).json()[
+        rid = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(300)).json()[
             "reservation_id"]
         reservation = context.reservations.get(rid)
         reservation.record_restart("ap", "hostapd_not_running")
@@ -481,7 +487,7 @@ def test_restart_counters_live_as_long_as_the_reservation(scripted_creates, cont
     """unit-test-14 (b): restarts in the 202 body and every state; kept across creates, zero when new."""
     client, headers, manager, script = scripted_creates
     reservations = context.reservations
-    rid = client.post("/api/v2/reservations", headers=headers, json=reservation_body(300)).json()[
+    rid = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(300)).json()[
         "reservation_id"]
     url = f"/api/v2/access-point/{rid}"
     reservation = reservations.get(rid)
@@ -515,7 +521,7 @@ def test_restart_counters_live_as_long_as_the_reservation(scripted_creates, cont
         assert repaired["state"] == repair and repaired["restarts"] == counted
     manager.watchdog.states.pop(reservation.device_id)
     assert client.delete(f"/api/v2/reservations/{rid}", headers=headers).status_code == 200
-    fresh = client.post("/api/v2/reservations", headers=headers, json=reservation_body(300)).json()
+    fresh = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(300)).json()
     zero = client.get(f"/api/v2/access-point/{fresh['reservation_id']}", headers=headers).json()
     assert zero["restarts"] == {"ap": 0, "dhcp": 0, "last_at": None, "last_reason": None}
 

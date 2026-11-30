@@ -179,10 +179,11 @@ All requests require the header `Authorization: Bearer <auth_token>`.
 curl -X POST http://localhost:8080/api/v2/reservations \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
-  -d "{\"duration_seconds\": 900, \"interface\": null, \"idempotency_key\": \"$(uuidgen)\"}"
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"duration_seconds": 900, "interface": null}'
 
-# idempotency_key is required: a new value for each new reservation.
-# If the answer is lost, send the same body again with the same key.
+# The header Idempotency-Key is required: a new value for each new reservation.
+# If the answer is lost, send the same request again with the same key.
 
 # Response:
 # {
@@ -190,8 +191,7 @@ curl -X POST http://localhost:8080/api/v2/reservations \
 #   "display_name": "bench-antenna-1",
 #   "interface": "wlxbc071dc527d6",
 #   "expires_at": "2026-04-16T15:15:00Z",
-#   "expires_in": 900,
-#   "idempotency_key": "3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c"
+#   "expires_in": 900
 # }
 
 # 2. Create a WiFi network on the reserved device (asynchronous: answers 202, "state": "starting")

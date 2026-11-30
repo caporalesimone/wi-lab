@@ -484,6 +484,10 @@ def create_network(client, headers, url, body, timeout: float = 5.0):
 
 
 def reservation_body(duration_seconds: int, **fields: object) -> dict:
-    """A complete `POST /reservations` body with a new `idempotency_key` for each call."""
-    return {"duration_seconds": duration_seconds, "interface": None,
-            "idempotency_key": uuid.uuid4().hex, **fields}
+    """A complete `POST /reservations` body."""
+    return {"duration_seconds": duration_seconds, "interface": None, **fields}
+
+
+def with_key(headers: dict) -> dict:
+    """*headers* plus a new `Idempotency-Key`, required by `POST /reservations`."""
+    return {**headers, "Idempotency-Key": uuid.uuid4().hex}

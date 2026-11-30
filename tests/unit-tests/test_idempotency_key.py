@@ -35,7 +35,7 @@ def test_the_same_key_returns_the_same_reservation():
     again = mgr.create(600, idempotency_key=KEY)
     assert again is first
     assert len(mgr.snapshot()) == 1, "a repeat must not reserve a second antenna"
-    assert first.idempotency_key == KEY
+    assert mgr._keys[KEY].reservation_id == first.reservation_id
 
 
 def test_the_same_key_with_another_body_is_a_conflict():
@@ -75,7 +75,7 @@ def test_a_failed_create_does_not_keep_the_key():
         mgr.create(600, idempotency_key=KEY)
     mgr.delete(other.reservation_id)
     reservation = mgr.create(600, idempotency_key=KEY)
-    assert reservation.idempotency_key == KEY
+    assert mgr._keys[KEY].reservation_id == reservation.reservation_id
 
 
 def test_the_server_forgets_the_key_one_hour_after_the_end(monkeypatch):
@@ -94,7 +94,6 @@ def test_without_a_key_each_create_is_a_new_reservation():
     first = mgr.create(600)
     second = mgr.create(600)
     assert first.reservation_id != second.reservation_id
-    assert first.idempotency_key is None
     assert mgr._keys == {}
 
 
@@ -160,45 +159,46 @@ def api(app):
         yield client, {"Authorization": f"Bearer {load_config().auth_token}"}
 
 
-def test_the_key_is_required(api):
+def _post(client, headers, body, key):
+    return client.post(RESERVE, headers={**headers, "Idempotency-Key": key}, json=body)
+
+
+def test_the_header_is_required(api):
     client, headers = api
-    response = client.post(RESERVE, headers=headers, json={"duration_seconds": 600, "interface": None})
+    response = client.post(RESERVE, headers=headers, json=reservation_body(600))
     assert response.status_code == 422
-    assert "idempotency_key" in response.json()["detail"]["message"]
+    assert response.json()["detail"]["message"].startswith("Idempotency-Key: ")
 
 
-@pytest.mark.parametrize("key", ["short", "x" * 65, "with space-12345", "ünicode-key-123", 12345678])
+def test_the_key_is_not_a_body_field(api):
+    client, headers = api
+    response = _post(client, headers, reservation_body(600, idempotency_key=KEY), KEY)
+    assert response.status_code == 422, "extra=forbid: the key goes in the header only"
+
+
+@pytest.mark.parametrize("key", ["short", "x" * 65, "with space-12345", "semi;colon-12345"])
 def test_a_key_that_is_not_valid_is_422(api, key):
     client, headers = api
-    response = client.post(RESERVE, headers=headers, json=reservation_body(600, idempotency_key=key))
+    response = _post(client, headers, reservation_body(600), key)
     assert response.status_code == 422
+    assert response.json()["detail"]["message"].startswith("Idempotency-Key: ")
 
 
 def test_a_repeat_with_the_same_key_answers_the_same_reservation(api):
     client, headers = api
-    body = reservation_body(600)
-    first = client.post(RESERVE, headers=headers, json=body)
-    again = client.post(RESERVE, headers=headers, json=body)
+    first = _post(client, headers, reservation_body(600), KEY)
+    again = _post(client, headers, reservation_body(600), KEY)
     assert first.status_code == again.status_code == 200
     assert again.json()["reservation_id"] == first.json()["reservation_id"]
-    assert again.json()["idempotency_key"] == body["idempotency_key"]
+    assert "idempotency_key" not in again.json()
     antennas = client.get("/api/v2/antennas", headers=headers).json()["antennas"]
     assert sum(entry["reservation"] is not None for entry in antennas) == 1
 
 
-def test_the_key_is_in_the_reservation(api):
-    client, headers = api
-    body = reservation_body(600)
-    rid = client.post(RESERVE, headers=headers, json=body).json()["reservation_id"]
-    read = client.get(f"{RESERVE}/{rid}", headers=headers).json()
-    assert read["idempotency_key"] == body["idempotency_key"]
-
-
 def test_another_body_with_the_same_key_is_1014(api):
     client, headers = api
-    body = reservation_body(600)
-    client.post(RESERVE, headers=headers, json=body)
-    response = client.post(RESERVE, headers=headers, json={**body, "duration_seconds": 900})
+    _post(client, headers, reservation_body(600), KEY)
+    response = _post(client, headers, reservation_body(900), KEY)
     assert response.status_code == 409
     detail = response.json()["detail"]
     assert detail["code"] == ApiErrorCode.IDEMPOTENCY_KEY_CONFLICT == 1014
@@ -208,10 +208,9 @@ def test_another_body_with_the_same_key_is_1014(api):
 
 def test_the_key_of_a_released_reservation_is_1014_with_the_reason(api):
     client, headers = api
-    body = reservation_body(600)
-    rid = client.post(RESERVE, headers=headers, json=body).json()["reservation_id"]
+    rid = _post(client, headers, reservation_body(600), KEY).json()["reservation_id"]
     assert client.delete(f"{RESERVE}/{rid}", headers=headers).status_code == 200
-    response = client.post(RESERVE, headers=headers, json=body)
+    response = _post(client, headers, reservation_body(600), KEY)
     assert response.status_code == 409
     assert response.json()["detail"]["ended_reason"] == "reservation_released"
 
@@ -222,7 +221,17 @@ def test_a_repeat_that_waits_too_long_is_503_1006(api, monkeypatch):
     mgr = client.app.state.context.reservations
     with mgr._lock:
         mgr._pending_keys.add(KEY)
-    response = client.post(RESERVE, headers=headers, json=reservation_body(600, idempotency_key=KEY))
+    response = _post(client, headers, reservation_body(600), KEY)
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == 1006
     assert response.headers["Retry-After"] == "2"
+
+
+def test_swagger_shows_the_required_header():
+    from wilab.api import create_app
+
+    operation = create_app(load_config()).openapi()["paths"][RESERVE]["post"]
+    header = next(p for p in operation["parameters"] if p["name"] == "Idempotency-Key")
+    assert header["in"] == "header" and header["required"] is True
+    body = operation["requestBody"]["content"]["application/json"]["examples"]
+    assert all("idempotency_key" not in example["value"] for example in body.values())
