@@ -9,7 +9,7 @@ import threading
 from unittest.mock import Mock
 
 import pytest
-from conftest import ap, create_network, network_body
+from conftest import ap, create_network, network_body, reservation_body, with_key
 from fastapi.testclient import TestClient
 
 RESERVE = "/api/v2/reservations"
@@ -37,7 +37,7 @@ def lab(monkeypatch, context, app):
     monkeypatch.setattr(manager.dhcp_server, "list_active", Mock(return_value=[]))
     headers = {"Authorization": f"Bearer {context.config.auth_token}"}
     with TestClient(app) as client:
-        rid = client.post(RESERVE, headers=headers, json={"duration_seconds": 3600}).json()["reservation_id"]
+        rid = client.post(RESERVE, headers=with_key(headers), json=reservation_body(3600)).json()["reservation_id"]
         yield client, headers, f"{RESERVE}/{rid}", manager, context
         manager.active.clear()
 

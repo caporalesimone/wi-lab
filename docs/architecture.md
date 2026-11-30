@@ -106,7 +106,7 @@ commands. Only `wilab/network/commands.py` starts a process.
 | `wilab/config.py` | YAML configuration. Its `antennas` are only the labels of `config.yaml` and never change at runtime. Selection of the new antennas for each scan (names, `disable`, order). |
 | `wilab/config_validation.py` | Read-only check of a configuration file (`--validate-config`). |
 | `wilab/devices.py` | `Device` (interface, display name, USB port, kernel driver, `show_dfs_channels`, its lock) and `DeviceRegistry`: the one list of managed antennas, in the order of their addition, shared by every manager (Fable ARCH-4). |
-| `wilab/reservation.py` | Reservations in memory, expiry, quarantine state, reasons of ended reservation IDs. |
+| `wilab/reservation.py` | Reservations in memory, expiry, quarantine state, reasons of ended reservation IDs, idempotency keys. |
 | `wilab/precheck.py` | Startup prechecks (root, commands, NetworkManager, `wpa_supplicant`, rules of a previous run). |
 | `wilab/runtime_cleanup.py` | Cleanup at the start of the service: processes, runtime files and `wilab-ifbN` devices of a previous run. |
 | `wilab/health.py` | Health checks that run host commands (hostapd and dnsmasq alive, NAT rules, security updates; the upstream link only for display). The `health-checks` thread does them again every 10 s. `GET /status` reads the latest result and runs no command. The reader calculates the result again only if it is older than 20 s. |
@@ -447,7 +447,7 @@ server thread.
 | Lock | Owner | What it protects |
 |---|---|---|
 | Antenna lock (one `RLock` for each antenna) | `Device.lock`, through `DeviceRegistry.lock()` | Start, stop, status, cleanup, watchdog restore and USB recovery of one antenna. Two different antennas never wait for each other. |
-| Store lock | `ReservationManager._lock` | The reservation maps and the quarantine state. Held for a short time only. |
+| Store lock | `ReservationManager._lock` | The reservation maps, the idempotency keys and the quarantine state. Held for a short time only. A request that repeats an idempotency key that runs waits on `_key_done`, which releases the lock during the wait. |
 | Firewall lock | `NetworkManager._firewall_lock` | The iptables changes (NAT, isolation, captive portal, host guard) that all antennas share, and the firewall reads of the health checks (`firewall_status()`). Thus a read never collides with a change. |
 | Scan lock | `DeviceDiscovery._scan_lock` | One antenna scan at a time. |
 | Job lock | `NetworkManager.start_jobs_lock` | The map of create jobs. Held for a short time only. |
@@ -527,6 +527,25 @@ stateDiagram-v2
   (`reservation_released`, `reservation_expired`, `reservation_invalidated`). Each call with
   that ID answers `404` with that `detail.reason`. An ID that is not known, or that ended
   earlier, answers `reservation_not_found`.
+- **Idempotency key.** `POST /reservations` requires the header `Idempotency-Key`. The route
+  reads it with a FastAPI `Header` parameter: it is not a field of the body, and the answer does
+  not contain it. The API client makes a new key for each new reservation. After a lost answer,
+  it sends the same request with the same key. The store keeps a map from each key to its reservation ID and its body
+  (`duration_seconds`, `interface`):
+
+  | Request with a key | Answer |
+  |---|---|
+  | The key is not known | A normal reservation. The store keeps the key only if the reservation is made. |
+  | Same key, same body, the reservation is valid | `200` with the same reservation. No second antenna. |
+  | Same key, different body | `409 / 1014`, `ended_reason: null`. |
+  | Same key, the reservation ended | `409 / 1014`, `ended_reason` is the reason of the ended ID. |
+  | Same key while the first request with that key runs | It waits for the first request (a maximum of 10 s, `KEY_WAIT_TIMEOUT`), then answers as above. After 10 s: `503 / 1006` with `Retry-After: 2`. |
+
+  The wait uses a condition of the store lock (`_key_done`) and a set of the keys that run
+  (`_pending_keys`). Thus two requests with the same key never reserve two antennas. The store
+  forgets a key when its ended ID leaves the ended IDs (`ENDED_TTL`, one hour). Like the
+  reservations, the keys are in memory only. The client procedure is in
+  [ap-creation-procedure.md, 3.3](ap-creation-procedure.md#33-what-to-do-after-a-lost-answer).
 - **Backoff of a failed cleanup (WD-6).** When the cleanup of an antenna fails, the expiry loop
   tries again after 5, 15, 60 s, then every 300 s (`CLEANUP_BACKOFF`), not every 5 s. An
   explicit release by the API client always does a real cleanup attempt. The server writes the

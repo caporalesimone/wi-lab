@@ -53,6 +53,19 @@ def test_the_reservation_dialog_can_choose_an_antenna():
     dialog = (APP / "components/reservation-dialog/reservation-dialog.component.ts").read_text()
     html = (APP / "components/reservation-dialog/reservation-dialog.component.html").read_text()
     assert 'formControlName="interface"' in html and "Any free antenna" in html
-    assert "chosen ? { ...request, interface: chosen } : request" in dialog
+    assert "({ ...request, interface: chosen || null })" in dialog
     app = (APP / "app.component.ts").read_text()
     assert "antennas: this.antennaChoices()" in app
+
+
+def test_each_reservation_choice_gets_a_new_idempotency_key():
+    """A new key for each choice in the dialog, in the header; the retry after a recovery repeats it."""
+    app = (APP / "app.component.ts").read_text()
+    assert "this.createReservation(result, newIdempotencyKey())" in app
+    assert "this.createReservation(this.recoveryRequest, this.recoveryKey)" in app
+    # crypto.randomUUID() is missing on plain HTTP; getRandomValues() is not.
+    assert "crypto.getRandomValues" in app and "randomUUID()" not in app.replace("crypto.randomUUID() exists", "")
+    service = (APP / "services/wilab-api.service.ts").read_text()
+    assert "this.getHeaders().set('Idempotency-Key', idempotencyKey)" in service
+    models = (APP / "models/network.models.ts").read_text()
+    assert "idempotency_key" not in models

@@ -90,7 +90,7 @@ control flow. `detail.message` is for display only.
 | 503 | 1002 | `device_recovering` | 10 s | Reserve | Repeat the same request after `Retry-After`. |
 | 503 | 1003 | `device_unavailable` | no | Reserve | No antenna is usable. Do not retry automatically; read `GET /status`. |
 | 409 | 1005 | `no_device_available` | no | Reserve | All antennas are reserved. Repeat after `detail.next_available_in` (an estimate) or after a backoff. |
-| 503 | 1006 | `device_busy` | 2 s | Access point (read, stop, Internet), QoS profile; create only in its `200` case | Nothing was changed. Repeat the same request after `Retry-After`. |
+| 503 | 1006 | `device_busy` | 2 s | Access point (read, stop, Internet), QoS profile; create only in its `200` case; reserve only while a request with the same `Idempotency-Key` runs | Nothing was changed. Repeat the same request after `Retry-After`. |
 | 409 | 1007 | `access_point_not_active` | no | Stop, Internet, QoS profile | The reservation is valid but no access point runs. Create one first. For a stop: nothing to do. |
 | 409 | 1008 | `access_point_already_active` | no | Create | An access point with other settings runs or starts. Read it, or stop it first. |
 | 409 | 1009 | `restoration_in_progress` | no | Create | The watchdog repairs the access point. Poll the access point until `state` is `active`. |
@@ -99,6 +99,7 @@ control flow. `detail.message` is for display only.
 | 503 | 1012 | `stop_incomplete` | 5 s | Stop | The stop did not complete. Repeat the stop after `Retry-After`, until `200`. |
 | 409 | 1012 | `stop_incomplete` | no | Create, Internet, QoS profile | The last stop did not complete. Repeat the stop until `200`, then send the request again. |
 | (200) | 1013 | `startup_failed` | no | Read the access point: in `error`, with `state: start_failed` | The start failed and was rolled back; `error.stage` says where. The reservation is valid. Do not retry automatically. |
+| 409 | 1014 | `idempotency_key_conflict` | no | Reserve | The `Idempotency-Key` was used with a different body, or its reservation ended (`detail.ended_reason`). Do not retry with this key; make a new key for a new reservation. |
 
 **Generic codes** (`code` is the HTTP status)
 
@@ -131,7 +132,7 @@ reasons. These four values are stable.
 | Operation | After a lost answer |
 |---|---|
 | Any `GET` | Repeat it. |
-| Reserve | Do not repeat it blindly: the server can have reserved an antenna. Read `free_antennas` of `GET /antennas` first. |
+| Reserve | Send the same body again, with the same `Idempotency-Key`. The same key never reserves a second antenna: the answer is the same reservation. |
 | Create the access point | Send the same body again (`202` or `200`), or poll the access point. The same body never starts a second access point. |
 | Stop the access point | Repeat it. `409 / 1007` means that the first request stopped it. |
 | Release | Repeat it. `404` with `reservation_released` means that the first request released it. |
@@ -202,7 +203,7 @@ async def lifespan(app: FastAPI):
 
 
 def _keep_example_nulls(paths: dict, routes: list) -> None:
-    """Put back the null values of the routes' own response examples.
+    """Put back the null values of the routes' own request and response examples.
 
     FastAPI builds the schema with exclude_none, which also drops every null
     from the examples: `service.restart_required: null` or `reservation: null` vanished
@@ -221,6 +222,11 @@ def _keep_example_nulls(paths: dict, routes: list) -> None:
             operation = paths.get(route.path_format, {}).get(method.lower())
             if operation is None:
                 continue
+            body = operation.get("requestBody", {}).get("content", {}).get("application/json")
+            for param in route.dependant.body_params:
+                for name, entry in (getattr(param.field_info, "openapi_examples", None) or {}).items():
+                    if body is not None and "value" in entry and name in body.get("examples", {}):
+                        body["examples"][name]["value"] = entry["value"]
             for code, response in (route.responses or {}).items():
                 media = response.get("content", {}).get("application/json", {})
                 target = operation.get("responses", {}).get(str(code), {}).get("content", {}).get("application/json")
@@ -323,7 +329,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         errors = exc.errors()
         if errors:
             first = errors[0]
-            loc_parts = [str(part) for part in first.get("loc", []) if part not in ("body", "query", "path")]
+            loc_parts = [str(part) for part in first.get("loc", []) if part not in ("body", "query", "path", "header")]
             # pydantic prefixes errors raised by validators with "Value error, ".
             msg = first.get("msg", "Request validation failed").removeprefix("Value error, ")
             # One format for every path: `radio.channel_width: ...`, like the

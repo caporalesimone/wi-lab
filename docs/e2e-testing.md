@@ -136,6 +136,10 @@ The checks of `test_e2e_api.py`:
 - Reserve with `interface`: the answer has that antenna. A second reserve answers `409 / 1005`
   with the expiry of the first one. The other antenna is free. An unknown interface answers `422`
   (e2e-test-4).
+- Idempotency key: the same body with the same key answers the same `reservation_id`, and
+  `free_antennas` does not change. A different body with that key answers `409 / 1014` with
+  `ended_reason: null`. After the release, the same key answers `409 / 1014` with
+  `ended_reason: reservation_released`.
 - `404` reasons on every call with an ID, for a released ID, an expired ID (60 s wait) and an
   unknown ID (e2e-test-5). The quarantine tests of `test_e2e_device_loss.py` examine
   `reservation_invalidated`.

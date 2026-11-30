@@ -3,7 +3,7 @@ import time
 from unittest.mock import Mock
 
 import pytest
-from conftest import REQUIRED_YAML, make_config
+from conftest import REQUIRED_YAML, make_config, reservation_body, with_key
 from fastapi.testclient import TestClient
 
 from wilab import config as config_module
@@ -320,7 +320,7 @@ def test_discovery_adds_antennas_found_after_startup(monkeypatch, tmp_path):
                 for n in client.get("/api/v2/antennas", headers=headers).json()["antennas"]]
 
     with TestClient(create_app()) as client:
-        empty = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 60})
+        empty = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(60))
         radios[:] = [DiscoveredRadio("wlx-a", "phy0", "2-1"), DiscoveredRadio("wlx-off", "phy1", "2-2")]
         _wait_for(lambda: managed() == [("wlx-a", "Antenna A")])
         # A label added after startup must be read by the next scan.
@@ -328,8 +328,8 @@ def test_discovery_adds_antennas_found_after_startup(monkeypatch, tmp_path):
         radios.append(DiscoveredRadio("wlx-new", "phy2", "2-3"))
         _wait_for(lambda: len(managed()) == 2)
         final = managed()
-        first = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 60})
-        second = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 60})
+        first = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(60))
+        second = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(60))
 
     assert (empty.status_code, empty.json()["detail"]["code"]) == (503, 1003)
     assert final == [("wlx-a", "Antenna A"), ("wlx-new", "Antenna New")]

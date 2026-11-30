@@ -354,7 +354,13 @@
   },
   "POST /api/v2/reservations": {
    "operationId": "create_reservation",
-   "parameters": [],
+   "parameters": [
+    [
+     "header",
+     "Idempotency-Key",
+     true
+    ]
+   ],
    "requestBody": {
     "$ref": "#/components/schemas/ReservationCreateRequest"
    },

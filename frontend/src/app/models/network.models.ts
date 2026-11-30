@@ -118,10 +118,11 @@ export interface RestartRequired {
   message: string;
 }
 
+/** Body of POST /reservations. The header Idempotency-Key goes with it (createReservation). */
 export interface ReservationRequest {
   duration_seconds: number;
-  /** Reserve this antenna only (from antennas[] of GET /antennas); omitted: the first free one. */
-  interface?: string | null;
+  /** Reserve this antenna only (from antennas[] of GET /antennas); null: the server selects one. */
+  interface: string | null;
 }
 
 /** Body and answer of PUT /access-point/{reservation_id}/internet; also `internet` of the network. */

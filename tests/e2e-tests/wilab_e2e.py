@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 import time
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -19,7 +20,13 @@ import pytest
 SERVICE = "wi-lab"
 
 
+def new_key() -> dict[str, str]:
+    """The header `Idempotency-Key` with a new value, required by `POST /reservations`."""
+    return {"Idempotency-Key": str(uuid.uuid4())}
+
+
 # --------------------------------------------------------------------------- server
+
 
 @dataclass
 class Server:
@@ -402,10 +409,8 @@ class WiLab:
 
     def reserve(self, interface: str | None = None, duration: int = 3600) -> Antenna:
         """Reserve an antenna: the given one, or the first free one."""
-        body: dict[str, Any] = {"duration_seconds": duration}
-        if interface is not None:
-            body["interface"] = interface
-        response = self.http.post("/reservations", json=body)
+        body: dict[str, Any] = {"duration_seconds": duration, "interface": interface}
+        response = self.http.post("/reservations", json=body, headers=new_key())
         response.raise_for_status()
         data = response.json()
         self.reserved.append(data["reservation_id"])

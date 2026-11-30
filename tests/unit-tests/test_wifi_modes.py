@@ -11,6 +11,8 @@ from conftest import (
     configured_devices,
     create_network,
     network_body,
+    reservation_body,
+    with_key,
 )
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -308,7 +310,7 @@ def reservation_id(client, token, monkeypatch):
     monkeypatch.setattr(
         client.app.state.context, "reservations", ReservationManager(configured_devices(cfg)),
     )
-    resp = client.post("/api/v2/reservations", headers={"Authorization": token}, json={"duration_seconds": 3600})
+    resp = client.post("/api/v2/reservations", headers=with_key({"Authorization": token}), json=reservation_body(3600))
     assert resp.status_code == 200
     return resp.json()["reservation_id"]
 

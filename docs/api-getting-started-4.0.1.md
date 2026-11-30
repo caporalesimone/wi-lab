@@ -1,4 +1,4 @@
-# API getting started (4.0.0)
+# API getting started (4.0.1)
 
 This guide is for developers who write a simple Wi-Lab API client. It tells you which operations
 to call, in which sequence, and what to do with each answer. Use it together with the Swagger UI
@@ -52,7 +52,7 @@ cases of this table.
 | Operation | Use it when | Do not use it to |
 |---|---|---|
 | `GET /antennas/{interface}/capabilities` | You want an access point that is not the safe default of [4.1](#41-select-the-type-of-access-point). It tells you what the antenna of your reservation can do. | Select an antenna. The server selects it. |
-| `GET /antennas` | The answer of `POST /reservations` is lost ([3.3](#33-if-the-answer-is-lost)). Also when you want the limits of `duration_seconds` (`reservation_policy`). | Find a free antenna before you reserve. A different API client can take it first. Reserve, and handle the answer. |
+| `GET /antennas` | You want the limits of `duration_seconds` (`reservation_policy`). For a lost answer of `POST /reservations`, use the key ([3.3](#33-if-the-answer-is-lost)), not this operation. | Find a free antenna before you reserve. A different API client can take it first. Reserve, and handle the answer. |
 | `GET /status` | You must tell an operator about a problem (action **STOP**). Read it one time and show `service.health` and `service.degraded_reasons` with your message. | Poll it in a simple API client. A dashboard polls it every 10 s to 30 s. See the [procedure, 2.8](ap-creation-procedure.md#28-service-health-degraded-and-quarantined-antennas). |
 
 **Do not use `reservation_id` values that you read in `GET /antennas`.** Every API client can see
@@ -71,7 +71,8 @@ sequenceDiagram
     participant W as Wi-Lab API
 
     Note over C,W: Task 1 - reserve an antenna
-    C->>W: POST /reservations {"duration_seconds": 600}
+    Note over C: Make a new Idempotency-Key (a UUID)
+    C->>W: POST /reservations, header Idempotency-Key {"duration_seconds": 600, "interface": null}
     W-->>C: 200 reservation_id, interface, expires_at
     Note over C: Keep id and interface
 
@@ -117,8 +118,9 @@ sequenceDiagram
     participant W as Wi-Lab API
 
     Note over C,W: Step 1 - reserve
+    Note over C: Make a new Idempotency-Key one time. Each repeat uses the same key
     loop Until 200, or until the API client stops
-        C->>W: POST /reservations {"duration_seconds": 600}
+        C->>W: POST /reservations, header Idempotency-Key {"duration_seconds": 600, "interface": null}
         alt 200
             W-->>C: reservation_id, interface
             Note over C: DONE. Go to step 2
@@ -128,6 +130,12 @@ sequenceDiagram
         else 503 / 1002 + Retry-After 10
             W-->>C: an antenna is in recovery
             Note over C: REPEAT after Retry-After (maximum 10 minutes)
+        else 503 / 1006 + Retry-After 2
+            W-->>C: a request with the same key still runs
+            Note over C: REPEAT after Retry-After, with the same key
+        else 409 / 1014
+            W-->>C: the key has a different body, or its reservation ended
+            Note over C: FIX. A new reservation needs a new key
         else 503 / 1003
             W-->>C: no antenna is usable
             Note over C: STOP. After a service start: wait 30 s and reserve one more time
@@ -135,7 +143,7 @@ sequenceDiagram
             W-->>C: duration_seconds outside the limits
             Note over C: FIX the body
         else lost answer
-            Note over C: Do not repeat immediately. Read GET /antennas first (section 3.3)
+            Note over C: REPEAT the same body with the same key (section 3.3)
         end
     end
 
@@ -274,44 +282,70 @@ recommendations. After the maximum, change to **STOP**.
 
 ### 3.1 Procedure
 
-1. Send `POST /reservations` with a body that has only the duration:
+1. Make a new key for this reservation: a random UUID. Do not use a counter or a fixed value.
+   Keep the key until the end of the repeats of this reservation.
+2. Send `POST /reservations` with the key in the header `Idempotency-Key`, and a body with the
+   two fields:
 
-   ```json
-   {"duration_seconds": 600}
+   ```http
+   POST /api/v2/reservations
+   Content-Type: application/json
+   Idempotency-Key: 3f2b8c1e-7d4a-4e9b-a1c2-5d6e7f8a9b0c
+
+   {"duration_seconds": 600, "interface": null}
    ```
 
-2. Do not send `interface`. Then the server selects a free antenna, and you wait less.
-3. If the answer is `200`, keep `reservation_id` and `interface`. No other operation returns
-   `reservation_id` to you again.
+3. Send `interface: null`. Then the server selects a free antenna, and you wait less.
+4. If the answer is `200`, keep `reservation_id` and `interface`.
+
+| Input | Location | Required | Value |
+|---|---|---|---|
+| `duration_seconds` | Body | Yes | The duration in seconds. The limits are in `reservation_policy` of `GET /antennas`. |
+| `interface` | Body | No (default `null`) | `null`: the server selects the antenna. An interface name: that antenna only. |
+| `Idempotency-Key` | Header | Yes | A new random UUID for each new reservation (8 to 64 characters: letters, digits, `-` and `_`). Use the same value for each repeat of this reservation, with the same body. |
+
+The key prevents a second reservation when you repeat a request. The full rules, and an example,
+are in the [procedure, 1.1](ap-creation-procedure.md#11-the-idempotency-key).
 
 Select a limited duration that is sufficient for the full test. A create or a restart of the
 access point never extends the reservation. At `expires_at`, the server stops the access point
-and frees the antenna. Do not use `duration_seconds: 0` (unlimited) in a simple API client: if the
-answer is lost, the antenna stays reserved until an operator releases it.
+and frees the antenna. Do not use `duration_seconds: 0` (unlimited) in a simple API client: if
+the API client stops before the release, the antenna stays reserved until an operator releases it.
 
 ### 3.2 Answers
 
 | Answer | Action | Wait before the repeat | Maximum | What to do |
 |---|---|---|---|---|
 | `200` | DONE | — | — | Keep `reservation_id` and `interface`. Go to task 2. |
-| `409 / 1005` | REPEAT | `detail.next_available_in` seconds. If `null`: 10 s to 60 s. | The time that your test can wait | All antennas are reserved. This is usual contention. The wait is an estimate. |
-| `503 / 1002` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). It can come back. |
+| `409 / 1005` | REPEAT | `detail.next_available_in` seconds. If `null`: 10 s to 60 s. | The time that your test can wait | All antennas are reserved. This is usual contention. The wait is an estimate. Use the same key. |
+| `409 / 1014` | FIX | — | — | The key was used with a different body, or its reservation ended (`detail.ended_reason`). Make a new key for a new reservation. |
+| `503 / 1002` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). It can come back. Use the same key. |
+| `503 / 1006` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | A request with the same key still runs. Use the same key. |
 | `503 / 1003` | STOP | — | — | No antenna is usable. One exception: immediately after a start of the service, wait 30 s for the discovery of the antennas, then reserve one more time. |
-| `422` | FIX | — | — | `duration_seconds` is outside the limits. The limits are in `reservation_policy` of `GET /antennas`. |
+| `422` | FIX | — | — | `duration_seconds` is outside the limits (the limits are in `reservation_policy` of `GET /antennas`), or the header `Idempotency-Key` is missing or not valid. |
 | `401` | FIX | — | — | Correct the token. |
 
 ### 3.3 If the answer is lost
 
-**Do not send the reservation again immediately.** It is possible that the server reserved an
-antenna, and you do not have its ID.
+**Send the same body again, with the same header `Idempotency-Key`.** Do not make a new key.
 
-1. Read `GET /antennas`.
-2. If `free_antennas` did not decrease, the request did not arrive. Send it again.
-3. If `free_antennas` decreased, an antenna is possibly reserved with an ID that you do not know.
-   That antenna becomes free at the end of the reservation. Reserve again.
+1. Wait 2 s.
+2. Send the same request again. Repeat a maximum of 3 times.
+3. If the first request reserved an antenna, the answer is `200` with the same
+   `reservation_id`. The server does not reserve a second antenna.
+4. If the first request did not arrive, the server does the request now. The answer is in
+   [3.2](#32-answers), as for a first request.
+5. If the answer is `409 / 1014` with an `ended_reason`, the first request reserved an antenna,
+   and that reservation ended. Make a new key and reserve again.
+6. If you get no answer after 3 repeats, stop and tell an operator. Keep the key: when the
+   server answers again, repeat with the same key.
 
-A different API client can also change `free_antennas`. Thus this check is not exact. A short
-`duration_seconds` keeps the cost of an error small.
+If your API client can stop and start again during a test, write the key to a file before you
+send the reservation. After the start, repeat the request with that key. If the key is lost, you
+cannot get the reservation back: the antenna stays reserved until the reservation expires.
+
+The server keeps a key while its reservation is valid, and for one hour after the reservation
+ends.
 
 ## 4. Task 2: create an access point
 
@@ -588,6 +622,7 @@ client sees and what it must do.
 | 22 | The stop does not complete (hostapd stuck in the kernel). | `503 / 1012` with `Retry-After: 5` on the stop. Then `409 / 1012` on a create or an Internet request. | Repeat the stop after `Retry-After`. After 12 times, release the reservation. |
 | 23 | The connection to the server is lost during a request. | A timeout or a closed connection. | It depends on the operation. Reserve: [3.3](#33-if-the-answer-is-lost). Create: [4.5](#45-if-the-answer-is-lost). Internet: [5.3](#53-if-the-answer-is-lost). Stop and release: repeat. `GET`: repeat. |
 | 24 | The server has an unexpected error. | `500`. | STOP. Show `detail.message` and tell an operator. |
+| 25 | You use a key again for a different reservation, or after the reservation of the key ended. | `409 / 1014` on the reserve. | Make a new key for each new reservation. |
 
 ## 9. Summary of the times
 

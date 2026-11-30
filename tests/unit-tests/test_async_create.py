@@ -13,7 +13,14 @@ import time
 from unittest.mock import Mock
 
 import pytest
-from conftest import active_network, ap, configured_devices, network_body
+from conftest import (
+    active_network,
+    ap,
+    configured_devices,
+    network_body,
+    reservation_body,
+    with_key,
+)
 from fastapi.testclient import TestClient
 
 from wilab.api.routes import network
@@ -68,7 +75,7 @@ def api(monkeypatch, context, app):
     monkeypatch.setattr(manager.recovery, "schedule", Mock())
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
-        rid = client.post(RESERVE, headers=headers, json={"duration_seconds": 300}).json()["reservation_id"]
+        rid = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300)).json()["reservation_id"]
         yield client, headers, f"{RESERVE}/{rid}", script, manager
         script["release"].set()
         with manager.start_jobs_lock:
@@ -240,7 +247,7 @@ def real_start(monkeypatch, context, app):
     monkeypatch.setattr(manager.dhcp_server, "list_active", Mock(return_value=[]))
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
-        rid = client.post(RESERVE, headers=headers, json={"duration_seconds": 300}).json()["reservation_id"]
+        rid = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300)).json()["reservation_id"]
         yield client, headers, f"{RESERVE}/{rid}", manager, stop
         with manager.start_jobs_lock:
             threads = [job.thread for job in manager.start_jobs.values() if job.thread is not None]
@@ -396,7 +403,7 @@ def test_release_during_each_phase_of_the_real_start_leaves_nothing(tracked_star
     assert manager.captive_portals == {}
     assert manager.start_jobs == {}
     assert _state(client, headers, url).json()["detail"]["reason"] == "reservation_released"
-    again = client.post(RESERVE, headers=headers, json={"duration_seconds": 300, "interface": device})
+    again = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300, interface=device))
     assert again.status_code == 200 and again.json()["interface"] == device
 
 
@@ -450,7 +457,7 @@ def test_start_failed_does_not_pass_to_the_next_reservation_after_an_expiry(api,
     reservations.expire()   # the background sweep
     assert reservations.ended_reason(rid) == "reservation_expired"
     assert manager.start_jobs == {}   # gone at the expiry, not at the next call (REV-11 point 3)
-    new = client.post(RESERVE, headers=headers, json={"duration_seconds": 300})
+    new = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300))
     assert new.status_code == 200 and new.json()["interface"] == old.device_id
     entry = next(a for a in client.get("/api/v2/antennas", headers=headers).json()["antennas"] if a["interface"] == old.device_id)
     assert entry["state"] == "reserved"   # not start_failed of the old reservation
@@ -482,7 +489,7 @@ def test_reservation_expiring_during_the_start(real_start, monkeypatch, context)
     job.reservation.expires_at = time.time() - 1
     gone = _state(client, headers, url)
     assert (gone.status_code, gone.json()["detail"]["reason"]) == (404, "reservation_expired")
-    taken = client.post(RESERVE, headers=headers, json={"duration_seconds": 300})
+    taken = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300))
     assert (taken.status_code, taken.json()["detail"]["code"]) == (409, 1005)
     finish.set()
     job.thread.join(5)
@@ -492,7 +499,7 @@ def test_reservation_expiring_during_the_start(real_start, monkeypatch, context)
     assert device not in instances
     assert not manager.has_leftovers(device)
     assert manager.start_jobs == {}
-    free = client.post(RESERVE, headers=headers, json={"duration_seconds": 300})
+    free = client.post(RESERVE, headers=with_key(headers), json=reservation_body(300))
     assert free.status_code == 200 and free.json()["interface"] == device
 
 

@@ -74,7 +74,7 @@ The rules that matter most:
 
 - The open version of `CHANGELOG.md` shows the differences from the last released version
   only. Each fix of a defect that the released version has adds one short line, in the same
-  commit, with its Fable ID in parentheses. A defect made and corrected during development
+  commit. A defect made and corrected during development
   gets no line. Keep each line short and clear. Do not write the details of
   an API change there: they go in Swagger and in `docs/ap-creation-procedure.md`.
 - Use `scripts/update_version.sh` to change the version.

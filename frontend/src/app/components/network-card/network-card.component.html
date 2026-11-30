@@ -34,7 +34,8 @@
         <span class="state-badge" [ngClass]="'tone-' + stateView.tone">{{ stateView.label }}</span>
       </div>
       <!-- Another user's reservation: who holds it, small, under the state -->
-      <div *ngIf="isOccupied" class="info-line reserved-by">
+      <!-- Always present, hidden when nobody else holds it: every card has the same header height -->
+      <div class="info-line reserved-by" [class.line-placeholder]="!isOccupied" [attr.aria-hidden]="!isOccupied || null">
         <mat-icon>person</mat-icon>
         <span *ngIf="slot.otherReservationIp; else reservedByAnotherUser">Reserved by <code>{{ slot.otherReservationIp }}</code></span>
         <ng-template #reservedByAnotherUser><span>Reserved by another user</span></ng-template>
