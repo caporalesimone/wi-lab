@@ -125,8 +125,8 @@ def create_reservation(
     request: Request,
     devices: DevicesDep,
     req: ReservationCreateRequest = Body(..., openapi_examples={
-        "timed": {"summary": "Reserve for two minutes", "value": {"duration_seconds": 120}},
-        "unlimited": {"summary": "Reserve until release (if allowed)", "value": {"duration_seconds": 0}},
+        "timed": {"summary": "Reserve for two minutes", "value": {"duration_seconds": 120, "interface": None}},
+        "unlimited": {"summary": "Reserve until release (if allowed)", "value": {"duration_seconds": 0, "interface": None}},
         "given_antenna": {
             "summary": "Reserve a given antenna for one hour",
             "value": {"duration_seconds": 3600, "interface": "wlx7419f8176286"},

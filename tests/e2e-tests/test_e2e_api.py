@@ -51,7 +51,7 @@ def test_debug_is_removed(wilab: WiLab) -> None:
 
 
 def test_the_running_service_serves_the_frozen_contract(wilab: WiLab) -> None:
-    """The service that runs answers the same operations as the 4.0 contract snapshot, and /docs opens."""
+    """The service that runs answers the same operations as the 4.1 contract snapshot, and /docs opens."""
     import json
     from pathlib import Path
 
@@ -61,7 +61,7 @@ def test_the_running_service_serves_the_frozen_contract(wilab: WiLab) -> None:
     docs = httpx.get(f"{base}/docs", timeout=10)
     assert docs.status_code == 200 and "swagger-ui" in docs.text
     served = httpx.get(f"{base}/openapi.json", timeout=10).json()
-    snapshot = Path(__file__).resolve().parents[1] / "unit-tests" / "data" / "api-contract-4.0.json"
+    snapshot = Path(__file__).resolve().parents[1] / "unit-tests" / "data" / "api-contract-4.1.json"
     frozen = json.loads(snapshot.read_text())["operations"]
     operations = {
         f"{method.upper()} {path}": op["operationId"] for path, item in served["paths"].items() for method, op in item.items()

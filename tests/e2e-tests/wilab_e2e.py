@@ -310,16 +310,23 @@ class Server:
 
 # --------------------------------------------------------------------------- API
 
-_RADIO_FIELDS = ("band", "channel", "channel_width", "wifi_generation", "tx_power_level")
+_RADIO_FIELDS = (
+    "band", "channel", "channel_width", "wifi_generation", "enable_generation_fallback",
+    "enable_ht_vht_capab", "tx_power_level",
+)
 
 
 def network_body(**flat: Any) -> dict[str, Any]:
     """The sectioned create body (radio, wifi, internet, captive_portal) from flat fields.
 
     Tests pass flat overrides; unknown keys stay at the top level so invalid
-    bodies can still be sent.
+    bodies can still be sent. `radio.enable_generation_fallback` is required: it is
+    true when the test does not set it, and `enable_generation_fallback=None` leaves it out.
     """
     body: dict[str, Any] = {}
+    flat.setdefault("enable_generation_fallback", True)
+    if flat["enable_generation_fallback"] is None:
+        del flat["enable_generation_fallback"]
     radio = {key: flat.pop(key) for key in _RADIO_FIELDS if key in flat}
     security = {key: flat.pop(key) for key in ("encryption", "password") if key in flat}
     wifi: dict[str, Any] = {key: flat.pop(key) for key in ("ssid", "hidden") if key in flat}

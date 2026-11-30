@@ -423,8 +423,13 @@ def network_body(**flat):
     """The sectioned create body (radio, wifi, internet, captive_portal) from flat fields.
 
     Unknown keys stay at the top level, so invalid bodies can still be built.
+    `radio.enable_generation_fallback` is required: it is true when the test does not set it,
+    and `enable_generation_fallback=None` leaves it out.
     """
     body: dict = {}
+    flat.setdefault("enable_generation_fallback", True)
+    if flat["enable_generation_fallback"] is None:
+        del flat["enable_generation_fallback"]
     radio = {key: flat.pop(key) for key in _RADIO_FIELDS if key in flat}
     security = {key: flat.pop(key) for key in ("encryption", "password") if key in flat}
     wifi = {key: flat.pop(key) for key in ("ssid", "hidden") if key in flat}

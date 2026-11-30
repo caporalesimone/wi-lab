@@ -61,7 +61,7 @@ limited time.
 POST /api/v2/reservations
 Content-Type: application/json
 
-{"duration_seconds": 600}
+{"duration_seconds": 600, "interface": null}
 ```
 
 - `GET /api/v2/antennas` gives the limits of `duration_seconds` in `reservation_policy`
@@ -193,6 +193,8 @@ Content-Type: application/json
     "channel": 6,
     "channel_width": 20,
     "wifi_generation": 4,
+    "enable_generation_fallback": true,
+    "enable_ht_vht_capab": true,
     "tx_power_level": 4
   },
   "wifi": {
@@ -206,23 +208,11 @@ Content-Type: application/json
 ```
 
 The body has the same sections as the answer of `GET /access-point/{reservation_id}`. Only
-`radio` and `wifi` are required. You can omit `internet` and `captive_portal`.
+`radio` and `wifi` are required. You can omit `internet` and `captive_portal`, but always send
+all the fields: then the body shows all the settings.
 
-| Field | Required | Rules |
-|---|---|---|
-| `radio.band` | yes | `2.4ghz` or `5ghz`. An access point uses one band. |
-| `radio.channel` | yes | Must be valid for `band`, and supported and enabled on the antenna. |
-| `radio.channel_width` | no | `20`, `40` or `80` MHz. Default `20`. See [2.2.1](#221-encryption-channel-width-and-wi-fi-generation). |
-| `radio.wifi_generation` | no | `4` (802.11n), `5` (802.11ac, 5 GHz only) or `6` (802.11ax). Default `4`. |
-| `radio.enable_generation_fallback` | no | Default `true`: clients of an older generation can connect, in their own generation. `false`: the access point refuses, at association, the clients older than `wifi_generation`. Not permitted with `wpa1` (`422`). |
-| `radio.enable_ht_vht_capab` | no | Default `true`: the access point announces the optional 802.11n/ac features that its antenna supports (short guard interval, LDPC, STBC, larger frames, beamformee). Wi-Lab reads them from `iw phy` and writes them as hostapd `ht_capab` and `vht_capab`. `false`: the access point announces none of them (the behavior before 4.1.0). |
-| `radio.tx_power_level` | yes | `1` (low) to `4` (maximum). Not stable, see [Conventions](#conventions). Send `4`. |
-| `wifi.ssid` | yes | 1 to 32 bytes in UTF-8 (a non-ASCII character is more than one byte). No control characters, such as line breaks or tabs. |
-| `wifi.hidden` | no | Default `false`. |
-| `wifi.security.encryption` | yes | `open`, `wpa1`, `wpa2`, `wpa3` or `wpa2-wpa3`. See [2.2.1](#221-encryption-channel-width-and-wi-fi-generation). |
-| `wifi.security.password` | unless `open` | 8 to 63 bytes in UTF-8 for each WPA mode. No control characters. |
-| `internet.enabled` | no | Default from the server configuration. Enables NAT to the upstream network. |
-| `captive_portal.enabled` | no | Default `false`. Puts the clients behind a simulated captive portal. See [2.7](#27-captive-portal). |
+Each field, with its requirement, its default, its values and its rules, is in the
+[API input reference, `create_access_point`](api.md#create_access_point).
 
 If possible, validate the body in the API client. An invalid body gives `422` and the server does
 not touch the antenna. The message starts with the path of the refused field, written with dots:

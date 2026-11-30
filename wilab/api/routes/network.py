@@ -137,11 +137,18 @@ _ACTIVE_EXAMPLE = {
 }
 
 
+# Every example shows every field of the answer. Without a running access point, the
+# sections are null; with one (also during a DHCP repair), they have the access point data.
+_AP_SECTIONS = {key: _ACTIVE_EXAMPLE[key] for key in ("radio", "wifi", "ip", "internet", "captive_portal", "clients")}
+_NO_AP = dict.fromkeys(_AP_SECTIONS)
+
+
 _STARTING_EXAMPLE = {
     "interface": "wlx7419f8176286", "active": False, "state": "starting",
     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3599},
     "restarts": {"ap": 0, "dhcp": 0, "last_at": None, "last_reason": None},
     "error": None,
+    **_NO_AP,
 }
 
 
@@ -154,6 +161,7 @@ _START_FAILED_EXAMPLE = {
         "code": 1013, "reason": "startup_failed",
         "message": "DHCP server failed to start: address already in use", "stage": "dhcp",
     },
+    **_NO_AP,
 }
 
 
@@ -280,15 +288,16 @@ _CREATE_RESPONSES: dict = {
 _CREATE_BODY_EXAMPLES: dict = {
     "wpa2_network": {
         "summary": "2.4 GHz WPA2 access point, every optional field at its default",
-        "description": "Required: radio.band, radio.channel, radio.tx_power_level, "
-        "wifi.ssid, wifi.security.encryption, and wifi.security.password unless the "
-        "encryption is open. Optional, shown with their defaults: radio.channel_width, "
-        "radio.wifi_generation, wifi.hidden, internet.enabled (default from the server "
-        "configuration), captive_portal.enabled.",
+        "description": "Required: radio.band, radio.channel, radio.enable_generation_fallback, "
+        "radio.tx_power_level, wifi.ssid, wifi.security.encryption, and wifi.security.password "
+        "unless the encryption is open. Optional, shown with their defaults: radio.channel_width, "
+        "radio.wifi_generation, radio.enable_ht_vht_capab (keep the default), wifi.hidden, "
+        "internet.enabled (default from the server configuration), captive_portal.enabled.",
         "value": {
         "radio": {
             "band": "2.4ghz", "channel": 5, "channel_width": 20,
-            "wifi_generation": 4, "tx_power_level": 4,
+            "wifi_generation": 4, "enable_generation_fallback": True,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "TestNetwork", "hidden": False,
@@ -305,7 +314,8 @@ _CREATE_BODY_EXAMPLES: dict = {
         "value": {
         "radio": {
             "band": "5ghz", "channel": 36, "channel_width": 80,
-            "wifi_generation": 5, "tx_power_level": 4,
+            "wifi_generation": 5, "enable_generation_fallback": True,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "Wifi5Test", "hidden": False,
@@ -323,7 +333,8 @@ _CREATE_BODY_EXAMPLES: dict = {
         "value": {
         "radio": {
             "band": "5ghz", "channel": 36, "channel_width": 20,
-            "wifi_generation": 6, "enable_generation_fallback": False, "tx_power_level": 4,
+            "wifi_generation": 6, "enable_generation_fallback": False,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "Wifi6Only", "hidden": False,
@@ -340,7 +351,8 @@ _CREATE_BODY_EXAMPLES: dict = {
         "value": {
         "radio": {
             "band": "2.4ghz", "channel": 6, "channel_width": 20,
-            "wifi_generation": 4, "tx_power_level": 4,
+            "wifi_generation": 4, "enable_generation_fallback": True,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "LegacyWpa", "hidden": False,
@@ -358,7 +370,8 @@ _CREATE_BODY_EXAMPLES: dict = {
         "value": {
         "radio": {
             "band": "2.4ghz", "channel": 6, "channel_width": 20,
-            "wifi_generation": 4, "tx_power_level": 4,
+            "wifi_generation": 4, "enable_generation_fallback": True,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "CaptiveTest", "hidden": False,
@@ -450,7 +463,7 @@ def start_network(
     40 MHz on 2.4 GHz may fall back to 20 MHz when neighbouring networks are
     present: `GET /access-point/{reservation_id}` reports the actual `radio.channel_width.reported`.
 
-    **Generation fallback** (`radio.enable_generation_fallback`, default `true`): a client
+    **Generation fallback** (`radio.enable_generation_fallback`, required): with `true`, a client
     connects with the highest generation it shares with the AP, so a Wi-Fi 5 phone on a
     Wi-Fi 6 AP gets a Wi-Fi 5 link. `false` accepts only clients of `wifi_generation` or
     newer; the AP also tells it in its beacons, so other clients do not even try.
@@ -835,6 +848,7 @@ _GET_RESPONSES: dict = {
                     "interface": "wlan0", "active": False, "state": "reserved", "error": None,
                     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3590},
                     "restarts": {"ap": 0, "dhcp": 0, "last_at": None, "last_reason": None},
+                    **_NO_AP,
                 },
             },
             "starting": {"summary": "A create runs: poll", "value": _STARTING_EXAMPLE},
@@ -846,22 +860,27 @@ _GET_RESPONSES: dict = {
                 "interface": "wlan0", "active": False, "state": "restoring_ap", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 54},
                 "restarts": {"ap": 1, "dhcp": 0, "last_at": "2026-11-19T22:59:02Z", "last_reason": "hostapd_not_running"},
+                **_NO_AP,
             }},
             "restoring_dhcp": {"value": {
                 "interface": "wlan0", "active": True, "state": "restoring_dhcp", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 53},
                 "restarts": {"ap": 0, "dhcp": 1, "last_at": "2026-11-19T22:59:02Z", "last_reason": "dnsmasq_not_running"},
+                **_AP_SECTIONS,
             }},
             "dhcp_failed": {"value": {
                 "interface": "wlan0", "active": True, "state": "dhcp_failed", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 51},
                 "restarts": {"ap": 0, "dhcp": 1, "last_at": "2026-11-19T22:59:02Z", "last_reason": "dnsmasq_not_running"},
+                **_AP_SECTIONS,
             }},
             "restore_failed": {
                 "summary": "AP restart failed; the watchdog retries with backoff",
                 "value": {
                 "interface": "wlan0", "active": False, "state": "restore_failed", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3300},
+                "restarts": {"ap": 3, "dhcp": 0, "last_at": "2026-11-19T22:54:10Z", "last_reason": "hostapd_not_running"},
+                **_NO_AP,
             },
             },
             "captive_portal": {
@@ -869,10 +888,11 @@ _GET_RESPONSES: dict = {
                 "value": {
                     "interface": "wlan0", "active": True, "state": "active", "error": None,
                     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3540},
+                    "restarts": {"ap": 0, "dhcp": 0, "last_at": None, "last_reason": None},
                     "radio": {
                         "band": "2.4ghz", "channel": 6,
                         "channel_width": {"requested": 20, "reported": 20},
-                        "wifi_generation": 4,
+                        "wifi_generation": 4, "enable_generation_fallback": True, "enable_ht_vht_capab": True,
                         "tx_power": {"requested_level": 4, "reported_level": 4, "reported_dbm": 20.0},
                     },
                     "wifi": {

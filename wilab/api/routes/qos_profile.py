@@ -2,7 +2,7 @@
 
 import time
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 
 from ...api.auth import require_token
 from ...api.dependencies import (
@@ -120,6 +120,37 @@ def _build_profile_state(interface: str, pm: QosProfileManager) -> QosProfileSta
     )
 
 
+_NO_INLINE = {
+    "download_speed_kbit": None, "upload_speed_kbit": None,
+    "download_quality": None, "upload_quality": None, "advanced": None,
+}
+# Every field in each example, also when it is null: the API client sees all the fields.
+_START_EXAMPLES: dict = {
+    "catalogue": {
+        "summary": "A profile from the catalogue",
+        "value": {"profile_id": "4g_urban_moving", **_NO_INLINE},
+    },
+    "inline_quality": {
+        "summary": "Inline speeds and one quality for both directions",
+        "value": {
+            "profile_id": None, "download_speed_kbit": 1000, "upload_speed_kbit": 500,
+            "download_quality": 40, "upload_quality": 40, "advanced": None,
+        },
+    },
+    "inline_advanced": {
+        "summary": "Inline speeds and the netem parameters",
+        "value": {
+            "profile_id": None, "download_speed_kbit": 1000, "upload_speed_kbit": 500,
+            "download_quality": None, "upload_quality": None,
+            "advanced": {
+                "packet_loss_percent": 1.5, "delay_ms": 80, "jitter_ms": 20,
+                "corruption_percent": 0.1, "delay_distribution": "normal",
+            },
+        },
+    },
+}
+
+
 @reservation_router.post(
     "/{reservation_id}/qos/profile",
     response_model=QosProfileState,
@@ -157,17 +188,17 @@ def _build_profile_state(interface: str, pm: QosProfileManager) -> QosProfileSta
     description=(
         QOS_EXPERIMENTAL_NOTE
         + "Start a QoS profile from the catalogue **or** provide inline QoS parameters.\n\n"
-        "**Option 1 — catalogue profile:**\n"
-        '```json\n{ "profile_id": "4g_urban_moving" }\n```\n\n'
-        "**Option 2 — inline QoS (auto-generates a `once-hold-last` profile):**\n"
-        '```json\n{ "download_speed_kbit": 1000, "download_quality": 40 }\n```\n\n'
-        "Only one format is allowed per request. Providing both or neither returns 422.\n\n"
+        "- **Catalogue profile:** set `profile_id`. Set every other field to null.\n"
+        "- **Inline QoS** (makes a `once-hold-last` profile): set `profile_id` to null, and set "
+        "the speeds with the qualities or with `advanced`. A null field has no effect.\n\n"
+        "The examples show every field. Only one format is allowed per request. "
+        "Providing both or neither returns 422.\n\n"
         "If a profile is already active on the interface, returns 409. Stop it first."
     ),
 )
 def start_profile(
-    body: QosProfileStartRequest,
     reservation_mgr: ReservationManagerDep,
+    body: QosProfileStartRequest = Body(..., openapi_examples=_START_EXAMPLES),
     _auth: bool = Depends(require_token),
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),

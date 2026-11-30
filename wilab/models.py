@@ -76,7 +76,8 @@ class NetworkCreateRequest(BaseModel):
     enable_ht_vht_capab: bool = Field(
         True,
         description=(
-            "Optional, default true: the access point announces the optional 802.11n and 802.11ac "
+            "Optional, default true. Keep the default, unless you test clients without these "
+            "features. true: the access point announces the optional 802.11n and 802.11ac "
             "features the antenna supports, read from `iw phy` (hostapd `ht_capab` and `vht_capab`): "
             "short guard interval (shorter pause between symbols, about +10% throughput), LDPC "
             "(stronger error correction, steadier link with a weak signal), STBC (the same data from "
@@ -88,13 +89,14 @@ class NetworkCreateRequest(BaseModel):
             "No effect with `wpa1`, which runs without 802.11n."
         ),
     )
+    # Required in the create body (RadioSettings); the default serves internal callers only.
     enable_generation_fallback: bool = Field(
         True,
         description=(
-            "Optional, default true: clients of an older generation can still connect (a Wi-Fi 6 AP also "
+            "Required. true: clients of an older generation can also connect (a Wi-Fi 6 access point also "
             "accepts Wi-Fi 5 and Wi-Fi 4 clients). false: only clients of `wifi_generation` or newer are "
             "accepted (hostapd `require_ht`, `require_vht` or `require_he`); the others are refused at "
-            "association. Not with `wpa1`, which runs without 802.11n."
+            "association. `wpa1` accepts only true, because it runs without 802.11n."
         ),
     )
 
@@ -113,7 +115,8 @@ class NetworkCreateRequest(BaseModel):
                     "internet_enabled": True,
                     "captive_portal": False,
                     "channel_width": 20,
-                    "wifi_generation": 4
+                    "wifi_generation": 4,
+                    "enable_generation_fallback": True,
                 }
             ]
         }
@@ -323,7 +326,7 @@ class RadioSettings(BaseModel):
     channel: int = Field(description="Primary channel; must be valid for `band` and enabled on the antenna")
     channel_width: Literal[20, 40, 80] = Field(20, description=_doc("channel_width"))
     wifi_generation: Literal[4, 5, 6] = Field(4, description=_doc("wifi_generation"))
-    enable_generation_fallback: bool = Field(True, description=_doc("enable_generation_fallback"))
+    enable_generation_fallback: bool = Field(description=_doc("enable_generation_fallback"))
     enable_ht_vht_capab: bool = Field(True, description=_doc("enable_ht_vht_capab"))
     tx_power_level: int = Field(..., ge=1, le=4, description=(
         "TX power level, 1 (low) to 4 (maximum), applied one time after the start. **Not stable:** "

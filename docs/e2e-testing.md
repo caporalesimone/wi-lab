@@ -125,7 +125,7 @@ The checks of `test_e2e_api.py`:
 
 - Static files: a path traversal does not leave the frontend directory (SEC-1).
 - `/debug` is removed and `/status` has no reservation ID (SEC-2).
-- The running service answers the operations of the 4.0 contract snapshot (`tests/unit-tests/data/api-contract-4.0.json`), with the same operation IDs, and `/docs` opens.
+- The running service answers the operations of the 4.1 contract snapshot (`tests/unit-tests/data/api-contract-4.1.json`), with the same operation IDs, and `/docs` opens.
 - The server refuses an unknown create field (API-10).
 - The create answers with the state of the access point (API-5).
 - Asynchronous create: `202` immediately with the schema of `GET /access-point/{reservation_id}`,

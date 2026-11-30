@@ -1,4 +1,4 @@
-# API getting started (4.0.0)
+# API getting started (4.1.0)
 
 This guide is for developers who write a simple Wi-Lab API client. It tells you which operations
 to call, in which sequence, and what to do with each answer. Use it together with the Swagger UI
@@ -71,7 +71,7 @@ sequenceDiagram
     participant W as Wi-Lab API
 
     Note over C,W: Task 1 - reserve an antenna
-    C->>W: POST /reservations {"duration_seconds": 600}
+    C->>W: POST /reservations {"duration_seconds": 600, "interface": null}
     W-->>C: 200 reservation_id, interface, expires_at
     Note over C: Keep id and interface
 
@@ -118,7 +118,7 @@ sequenceDiagram
 
     Note over C,W: Step 1 - reserve
     loop Until 200, or until the API client stops
-        C->>W: POST /reservations {"duration_seconds": 600}
+        C->>W: POST /reservations {"duration_seconds": 600, "interface": null}
         alt 200
             W-->>C: reservation_id, interface
             Note over C: DONE. Go to step 2
@@ -274,13 +274,16 @@ recommendations. After the maximum, change to **STOP**.
 
 ### 3.1 Procedure
 
-1. Send `POST /reservations` with a body that has only the duration:
+1. Send `POST /reservations` with the duration, and with `interface` set to `null`:
 
    ```json
-   {"duration_seconds": 600}
+   {"duration_seconds": 600, "interface": null}
    ```
 
-2. Do not send `interface`. Then the server selects a free antenna, and you wait less.
+2. Keep `interface` at `null`. Then the server selects a free antenna, and you wait less.
+
+   All the fields: [API input reference, `create_reservation`](api.md#create_reservation).
+
 3. If the answer is `200`, keep `reservation_id` and `interface`. No other operation returns
    `reservation_id` to you again.
 
@@ -317,11 +320,20 @@ A different API client can also change `free_antennas`. Thus this check is not e
 
 ### 4.1 Select the type of access point
 
-The body of the create has four sections. Only `radio` and `wifi` are necessary.
+The body of the create has four sections. Always send all the fields, also the optional ones.
+Then the body shows all the settings of the access point.
 
 ```json
 {
-  "radio": {"band": "2.4ghz", "channel": 6, "tx_power_level": 4},
+  "radio": {
+    "band": "2.4ghz",
+    "channel": 6,
+    "channel_width": 20,
+    "wifi_generation": 4,
+    "enable_generation_fallback": true,
+    "enable_ht_vht_capab": true,
+    "tx_power_level": 4
+  },
   "wifi": {
     "ssid": "lab-test-01",
     "hidden": false,
@@ -336,20 +348,10 @@ The body of the create has four sections. Only `radio` and `wifi` are necessary.
 antennas of Wi-Lab usually accept these settings with `open` and `wpa2`. For this access point, a
 simple API client does not need to read the capabilities.
 
-**Each type of access point.** Change these fields. The full rules of each field are in Swagger
-and in the [procedure, 2.2](ap-creation-procedure.md#22-build-the-request).
-
-| What you want | Fields | Values |
-|---|---|---|
-| The encryption | `wifi.security.encryption`, `wifi.security.password` | `open` (no password), `wpa2`, `wpa3`, `wpa2-wpa3`, `wpa1` (legacy, not secure). The password has 8 to 63 bytes. |
-| The band and the channel | `radio.band`, `radio.channel` | `2.4ghz` or `5ghz`, and a channel of that band. |
-| The Wi-Fi generation | `radio.wifi_generation` | `4` (802.11n, default), `5` (802.11ac, 5 GHz only), `6` (802.11ax). |
-| The channel width | `radio.channel_width` | `20` (default), `40`, `80` (5 GHz only, with generation 5 or 6). |
-| Only clients of the selected generation | `radio.enable_generation_fallback` | `false`. The default is `true`. Not permitted with `wpa1`. |
-| A hidden SSID | `wifi.hidden` | `true` |
-| A captive portal | `captive_portal.enabled` | `true`. See the [procedure, 2.7](ap-creation-procedure.md#27-captive-portal). |
-| Internet access at the start | `internet.enabled` | `true` or `false`. If you omit it, the server configuration gives the value. |
-| The TX power | `radio.tx_power_level` | Always send `4`. This setting is not stable in 4.0.0. |
+**Each type of access point.** To make each type of access point, change the fields of the body.
+Each field, with its requirement, its default, its values and its rules, is in the
+[API input reference, `create_access_point`](api.md#create_access_point). If a required field is
+missing, the answer is `422`.
 
 **Rules between the fields:**
 

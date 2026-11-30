@@ -202,12 +202,13 @@ async def lifespan(app: FastAPI):
 
 
 def _keep_example_nulls(paths: dict, routes: list) -> None:
-    """Put back the null values of the routes' own response examples.
+    """Put back the null values of the routes' own request and response examples.
 
     FastAPI builds the schema with exclude_none, which also drops every null
     from the examples: `service.restart_required: null` or `reservation: null` vanished
-    from Swagger although the API always sends them. The examples are the
-    route's own, copied as written; nothing is added.
+    from Swagger although the API always sends them, and `interface: null` vanished from
+    the reservation body. The examples are the route's own, copied as written; nothing
+    is added.
     """
     from fastapi import routing
     from fastapi.openapi.utils import _get_api_route_for_openapi
@@ -221,6 +222,11 @@ def _keep_example_nulls(paths: dict, routes: list) -> None:
             operation = paths.get(route.path_format, {}).get(method.lower())
             if operation is None:
                 continue
+            body = operation.get("requestBody", {}).get("content", {}).get("application/json")
+            for param in route.dependant.body_params:
+                for name, entry in (getattr(param.field_info, "openapi_examples", None) or {}).items():
+                    if body is not None and "value" in entry and name in body.get("examples", {}):
+                        body["examples"][name]["value"] = entry["value"]
             for code, response in (route.responses or {}).items():
                 media = response.get("content", {}).get("application/json", {})
                 target = operation.get("responses", {}).get(str(code), {}).get("content", {}).get("application/json")

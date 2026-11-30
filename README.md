@@ -179,7 +179,7 @@ All requests require the header `Authorization: Bearer <auth_token>`.
 curl -X POST http://localhost:8080/api/v2/reservations \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
-  -d '{"duration_seconds": 900}'
+  -d '{"duration_seconds": 900, "interface": null}'
 
 # Response:
 # {
@@ -194,8 +194,12 @@ curl -X POST http://localhost:8080/api/v2/reservations \
 curl -X POST http://localhost:8080/api/v2/access-point/a1b2c3d4 \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
-  -d '{"radio": {"band": "2.4ghz", "channel": 6, "tx_power_level": 4},
-       "wifi": {"ssid": "TestNetwork", "security": {"encryption": "wpa2", "password": "mypassword"}}}'
+  -d '{"radio": {"band": "2.4ghz", "channel": 6, "channel_width": 20, "wifi_generation": 4,
+                 "enable_generation_fallback": true, "enable_ht_vht_capab": true, "tx_power_level": 4},
+       "wifi": {"ssid": "TestNetwork", "hidden": false,
+                "security": {"encryption": "wpa2", "password": "mypassword"}},
+       "internet": {"enabled": true},
+       "captive_portal": {"enabled": false}}'
 
 # 3. Poll every 1-2 s until "state" is no longer "starting" ("state": "active": the AP is up)
 curl http://localhost:8080/api/v2/access-point/a1b2c3d4 \
@@ -216,7 +220,8 @@ Detailed guides live in the `docs/` folder:
 
 | Document | Topic |
 |----------|-------|
-| [api-getting-started-4.0.0.md](docs/api-getting-started-4.0.0.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
+| [api.md](docs/api.md) | API input reference: every parameter and body field of each operation, with its requirement, default, values and rules |
+| [api-getting-started-4.1.0.md](docs/api-getting-started-4.1.0.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
 | [ap-creation-procedure.md](docs/ap-creation-procedure.md) | API client guide: reservation, access point creation, retry rules, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
 | Swagger UI (`/docs`) | API reference, generated from the code. See [section 6 of the procedure](docs/ap-creation-procedure.md#6-swagger-ui-and-the-openapi-schema) |

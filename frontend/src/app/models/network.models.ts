@@ -184,8 +184,8 @@ export interface NetworkCreateRequest {
     channel: number;
     channel_width?: ChannelWidth;
     wifi_generation?: WifiGeneration;
-    /** Default true; false: only clients of wifi_generation or newer. */
-    enable_generation_fallback?: boolean;
+    /** Required. true: older clients can also connect; false: only clients of wifi_generation or newer. */
+    enable_generation_fallback: boolean;
     /** Default true; false: the AP announces none of the optional 802.11n/ac features. */
     enable_ht_vht_capab?: boolean;
     tx_power_level: number;

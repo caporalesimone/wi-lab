@@ -9,6 +9,25 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
+## [4.1.0] - Unreleased
+
+### ⚠️ Breaking Changes
+
+**API** (the details are in [API documentation](#-api-documentation-410))
+
+- `radio.enable_generation_fallback` is required in the create body. A body without it answers `422`.
+
+### 🔌 API documentation (4.1.0)
+
+| Document | Content |
+|---|---|
+| [docs/ap-creation-procedure.md](docs/ap-creation-procedure.md) | How to create an access point, and the retry rules. |
+| [docs/api-getting-started-4.1.0.md](docs/api-getting-started-4.1.0.md) | Short guide for a simple API client. |
+| [docs/api.md](docs/api.md) | **New.** Every input of each operation: requirement, default, values and rules. |
+| Swagger (`/docs` on the server) | The reference of every operation. |
+
+---
+
 ## [4.0.0] - 2026-11-29
 
 > **4.0.0 breaks backward compatibility.** An API client and a `config.yaml` written for 3.x do

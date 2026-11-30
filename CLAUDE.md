@@ -43,7 +43,13 @@ The rules that matter most:
   - API client procedure and retry rules: `docs/ap-creation-procedure.md`
   - Error codes: `docs/error-codes.md`
   - API reference: Swagger (`/docs`), generated from the code in `wilab/api/`
+  - Inputs of each operation (field, requirement, default, values, rules): `docs/api.md`.
+    `test_api_md.py` checks it against the schema. Other documents link to it.
 - Everything in the repository is in English, except `Fable-Notes.md`.
+- **Show every field.** Each request body example, in Swagger and in the documents, contains
+  every field, also the optional ones (with `null` or the default). Each response example
+  contains every field that the server sends. `test_swagger_examples_complete.py` checks
+  Swagger. The table of every field of each operation is in `docs/api.md`.
 
 ## Code
 
@@ -59,6 +65,10 @@ The rules that matter most:
   data is, and get an explicit confirmation before you make a change.
 - Every new error code goes in `ApiErrorCode`, in `docs/error-codes.md` and in the error table
   of the Swagger introduction (`API_DESCRIPTION` in `wilab/api/__init__.py`).
+- **Strong rule: keep `docs/api.md` up to date.** Each change to an API input (a new, changed or
+  removed operation, parameter, header or body field, or a change of its requirement, default,
+  values or rules) updates `docs/api.md` in the same commit. Update the Rules column too:
+  `test_api_md.py` checks the structure, not the text of the rules.
 
 ## Checks
 
