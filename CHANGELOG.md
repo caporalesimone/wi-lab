@@ -20,6 +20,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 ### 🐛 Bug Fixes
 
 - The documents said that no call returns `reservation_id` again. `GET /antennas` shows it.
+- Web UI: a free card and a card reserved by another user have the same size.
 
 ### 🔌 API documentation (4.0.1)
 

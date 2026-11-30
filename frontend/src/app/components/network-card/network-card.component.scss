@@ -1,6 +1,9 @@
+:host {
+  display: block;
+}
+
 .network-card {
   min-width: 400px;
-  margin-bottom: 16px;
 
   &.active-online {
     border-left: 4px solid #4caf50;
@@ -24,6 +27,12 @@
   &.card-watched {
     filter: grayscale(1);
   }
+}
+
+// The line "Reserved by" keeps its place on every card (hidden when nobody else
+// holds the antenna): free and occupied cards have the same height.
+.info-line.line-placeholder {
+  visibility: hidden;
 }
 
 // The small lines under the title: interface, total reserved time, state, reserved by.
@@ -230,20 +239,24 @@ mat-card-title {
   50% { opacity: 0.5; }
 }
 
+// The same box as .placeholder-message: a card without an active access point
+// has the same height, free, occupied or not active.
 .inactive-message {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: 32px 16px;
   color: rgba(0, 0, 0, 0.5);
 
   mat-icon {
-    font-size: 48px;
-    width: 48px;
-    height: 48px;
+    font-size: 40px;
+    width: 40px;
+    height: 40px;
     margin-bottom: 8px;
   }
+
+  p { margin: 0; }
 }
 
 .release-row {

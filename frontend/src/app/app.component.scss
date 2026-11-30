@@ -120,6 +120,9 @@
 .networks-container {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  // Each card keeps its own height: a card with an active access point can be
+  // higher, and the cards next to it do not grow.
+  align-items: start;
   gap: 24px;
 }
 
