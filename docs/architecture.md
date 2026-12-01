@@ -224,7 +224,7 @@ result, the journal shows `Startup prechecks passed`.
 | Check | Level | When |
 |---|---|---|
 | `root` | fatal | The service does not run as root |
-| `commands` | fatal | A command that the service runs is missing (`hostapd`, `hostapd_cli`, `dnsmasq`, `iw`, `ip`, `tc`, `iptables`, `ip6tables`, `udevadm`, `usbreset`, `modprobe`, `networkctl`) |
+| `commands` | fatal | A command that the service runs is missing (`hostapd`, `hostapd_cli`, `dnsmasq`, `iw`, `ip`, `tc`, `iptables`, `ip6tables`, `udevadm`, `usbreset`, `modprobe`, `networkctl`, `sysctl`, `kill`) |
 | `network_manager` | warning | NetworkManager is active (not supported, see [section 10](#10-host-state-and-files)) |
 | `wpa_supplicant` | warning | `wpa_supplicant` manages a Wi-Lab antenna (`/run/wpa_supplicant/<interface>` exists). Discovery does this check when it adds the antenna, one time for each antenna |
 | `leftover_rules` | warning | Wi-Lab iptables rules of a previous run exist (the cleanup at the start removes them) |
@@ -338,7 +338,9 @@ discovery, `cleanup_runtime()` (`wilab/runtime_cleanup.py`) does this:
 - It stops the hostapd and dnsmasq processes whose arguments point into `/run/wilab/hostapd` or
   `/run/wilab/dnsmasq`. It also looks in the `/tmp/wilab-*` directories that versions before
   4.0.0 used. Such processes stay only when systemd does not run the service.
-- It empties those directories and removes the old `/tmp` directories.
+- It empties those directories and removes the old `/tmp` directories. If one of these
+  directories is a symbolic link, it removes only the link and writes a warning. Each user can
+  write in `/tmp`, thus root does not delete the files of the target.
 - It deletes the `wilab-ifbN` devices. QoS gives its upload devices the name `wilab-ifbN` for
   this purpose. Other software can own `ifbN` devices, thus Wi-Lab does not touch them.
 

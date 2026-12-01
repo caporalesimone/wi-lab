@@ -20,6 +20,8 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 ### 🐛 Bug Fixes
 
 - `journalctl -p err` shows the full traceback of an error, not only its first line.
+- The precheck and the installer examine `sysctl` and `kill`.
+- The cleanup at the start does not empty the target of a symbolic link `/tmp/wilab-*`.
 
 ### 🔧 Maintenance
 

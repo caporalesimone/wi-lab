@@ -6,7 +6,7 @@
 
 **Confidence:** Hypothesis. Reproduce each case before you change the code.
 
-The parts that need no test on the machine are in [FS-23a](fs-23a-precheck-and-tmp-cleanup.md)
+The parts that need no test on the machine are in [FS-23a](../../../docs/4.x/activities/fs-23a-precheck-and-tmp-cleanup.md)
 (4.1.0).
 
 - **Block rules after a failed cleanup at the start** (`nat.py`: `remove_stale_rules` only writes a

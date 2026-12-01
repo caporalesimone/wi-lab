@@ -31,6 +31,8 @@ declare -a REQUIRED_CMDS=(
     "modprobe"
     "systemctl"
     "networkctl"
+    "sysctl"
+    "kill"
 )
 
 declare -A CMD_TO_PKGS=(
@@ -46,6 +48,8 @@ declare -A CMD_TO_PKGS=(
     [udevadm]="udev"
     [usbreset]="usbutils"
     [modprobe]="kmod"
+    [sysctl]="procps"
+    [kill]="procps"
 )
 
 ################################################################################

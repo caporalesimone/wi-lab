@@ -26,7 +26,7 @@ EXIT_PRECHECK_FAILED = 78
 # install/01-preconditions/04-tools.sh (which also has python3 and systemctl).
 REQUIRED_COMMANDS = (
     "hostapd", "hostapd_cli", "dnsmasq", "iw", "ip", "tc", "iptables", "ip6tables",
-    "udevadm", "usbreset", "modprobe", "networkctl",
+    "udevadm", "usbreset", "modprobe", "networkctl", "sysctl", "kill",
 )
 
 # wpa_supplicant creates a control socket here for each interface it manages.

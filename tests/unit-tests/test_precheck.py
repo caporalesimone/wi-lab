@@ -1,6 +1,7 @@
 """NM-1: startup prechecks (fatal stops the service with 78, warnings only log)."""
 
 import logging
+import re
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,15 @@ def test_commands_match_the_installer():
     block = installer.split("REQUIRED_CMDS=(", 1)[1].split(")", 1)[0]
     listed = {line.strip().strip('"') for line in block.splitlines() if line.strip()}
     assert listed - {"python3", "systemctl"} == set(precheck.REQUIRED_COMMANDS)
+
+
+def test_each_command_that_the_service_runs_is_examined():
+    """A literal command in a call of wilab/ is in REQUIRED_COMMANDS (FS-23a: sysctl and kill were not)."""
+    pattern = re.compile(r'(?:execute_command|start_foreground|_run)\(\s*\[\s*"([\w-]+)"')
+    used = {name for path in Path("wilab").rglob("*.py") for name in pattern.findall(path.read_text())}
+    # systemctl: the installer examines it (REQUIRED_CMDS), the service runs under systemd.
+    assert used - {"systemctl"} <= set(precheck.REQUIRED_COMMANDS), used - set(precheck.REQUIRED_COMMANDS)
+    assert {"sysctl", "kill", "ip", "iw"} <= used
 
 
 def test_active_network_manager_is_a_warning(host):

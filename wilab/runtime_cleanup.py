@@ -88,6 +88,11 @@ def _stop_orphans() -> None:
 def _remove_files() -> None:
     for directory in RUNTIME_DIRS:
         path = Path(directory)
+        if path.is_symlink():
+            # /tmp/wilab-* is writable by any user: a link there must not make root delete the
+            # files of its target (FS-23a). The legacy loop below removes only the link.
+            logger.warning("Runtime directory %s is a symbolic link: its target is not emptied", directory)
+            continue
         if not path.is_dir():
             continue
         removed = 0
@@ -103,7 +108,10 @@ def _remove_files() -> None:
         if removed:
             logger.warning("Removed %d stale entries from %s", removed, directory)
     for legacy in LEGACY_RUNTIME_DIRS:
-        shutil.rmtree(legacy, ignore_errors=True)   # emptied above; the directory goes too
+        if Path(legacy).is_symlink():
+            Path(legacy).unlink(missing_ok=True)
+        else:
+            shutil.rmtree(legacy, ignore_errors=True)   # emptied above; the directory goes too
 
 
 def _remove_ifbs() -> None:
