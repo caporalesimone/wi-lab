@@ -24,6 +24,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 - The cleanup at the start does not empty the target of a symbolic link `/tmp/wilab-*`.
 - Each stop of an access point is approximately 1 s faster: it does not wait for the timeout of the hostapd monitor.
 - A long restore of the watchdog on a DFS channel does not make `GET /status` `degraded` with `loop_stalled`.
+- The watchdog checks an access point also while an API client polls it and the driver is slow.
 
 ### 🔧 Maintenance
 

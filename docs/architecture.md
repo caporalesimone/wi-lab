@@ -135,7 +135,7 @@ commands. Only `wilab/network/commands.py` starts a process.
 | `wilab/wifi/discovery.py` | Finds Wi-Fi interfaces that support AP mode; udev readiness, USB port, driver, default routes. |
 | `wilab/wifi/channels.py` | Regulatory domain and channel cache for each interface. The API and `NetworkManager` share one instance. If the cache refuses a channel, the manager checks it again against a new `iw` reading. The cache of an antenna is discarded after a USB recovery, a re-probe and a failed start (BUG-4). |
 | `wilab/wifi/txpower.py` | `TxPowerControl`: the four TX power levels of a channel. `iw` applies the level one time after each start (`radio.tx_power_level`). The MT7921U ignores the level in AP mode. |
-| `wilab/wifi/clients.py` | `ClientLister`: associated stations that have a DHCP lease, the 1.5 s client cache, the MAC lookup of the captive portal. |
+| `wilab/wifi/clients.py` | `ClientLister`: associated stations that have a DHCP lease, the 1.5 s client cache (also used for the channel width and the TX power of the status), the MAC lookup of the captive portal. |
 | `wilab/wifi/drivers.py` | Reload of the kernel driver of the antennas (`--reload-drivers`, only with the service stopped). |
 | `wilab/network/commands.py` | Host commands with a time limit; ownership of foreground processes. |
 | `wilab/network/dhcp.py` | dnsmasq configuration and process. |
@@ -474,8 +474,14 @@ Rules:
   for the lock.
 - A release (`DELETE /reservations/{reservation_id}`) cancels a start that runs, then waits for
   the antenna lock without a limit. It never answers `1006`.
-- The background loops (expiry, watchdog) try the lock and do not wait. They skip a busy
-  antenna until their next pass.
+- The expiry loop tries the lock and does not wait. It skips a busy antenna until its next
+  pass.
+- The watchdog waits for the lock for a maximum of 1.5 s (`LOCK_WAIT`). If an operation holds
+  the lock for more time, the watchdog skips the antenna until its next pass. Without the wait,
+  API clients that poll `GET /access-point/{reservation_id}` kept the lock almost all the time,
+  and the watchdog did not check the antenna (FS-17).
+- `GET /access-point/{reservation_id}` runs `iw` under the lock for the clients, the channel
+  width and the TX power. Two reads in 1.5 s of the same antenna use the same answer.
 - `GET /api/v2/status` reads snapshots. It never waits for an antenna lock, never runs a
   cleanup and never runs a host command: the health checks come from the `health-checks`
   thread.

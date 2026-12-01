@@ -12,7 +12,7 @@ from .. import heartbeat, log
 from ..config import AppConfig
 from ..devices import Device, DeviceRegistry
 from ..health import HealthChecks
-from ..models import ClientInfo, NetworkCreateRequest, NetworkStatus
+from ..models import ClientInfo, NetworkCreateRequest, NetworkStatus, NetworkTxPower
 from ..network.captive import CaptivePortal, CaptivePortalError
 from ..network.commands import (
     CommandError,
@@ -30,7 +30,7 @@ from ..reservation import Reservation, ReservationManager
 from ..timestamps import format_utc_timestamp
 from .active import ActiveNetwork
 from .channels import BandCapabilities, ChannelManager, is_dfs_channel
-from .clients import ClientLister
+from .clients import CLIENTS_CACHE_SECONDS, ClientLister
 from .failures import FailureKind
 from .hostapd import (
     HostapdError,
@@ -139,6 +139,8 @@ class NetworkManager:
         self._cleanup_failures: dict[str, int] = {}
         self._stop_failed: set[str] = set()  # stops to repeat (NetworkStopError)
         self.clients = ClientLister(devices, self.dhcp_server, self.captive_portals)
+        # The radio reads of the last status of each antenna: (time, key, width, tx_power) (FS-17).
+        self._radio_reads: dict[str, tuple[float, tuple[object, ...], int | None, NetworkTxPower | None]] = {}
         # Asynchronous creates: one job per device, guarded by start_jobs_lock.
         self.start_jobs: dict[str, StartJob] = {}
         self.start_jobs_lock = threading.Lock()
@@ -623,6 +625,7 @@ class NetworkManager:
         # Remove from active dict
         self.active.pop(device_id, None)
         self.clients.forget(device_id)
+        self._radio_reads.pop(device_id, None)
         self._stop_failed.discard(device_id)
 
         logger.info("Network %s stopped", device_id)
@@ -683,10 +686,9 @@ class NetworkManager:
             st.dhcp = dhcp_info if dhcp_info else {}
             st.clients = clients
             st.clients_connected = len(clients)
-            st.reported_channel_width = self._read_channel_width(st.interface)
-
-            if st.tx_power_level is not None:
-                st.tx_power = self.tx_power.status(device_id, st.interface, st.channel, st.tx_power_level)
+            st.reported_channel_width, tx_power = self._radio_status(device_id, st)
+            if tx_power is not None:
+                st.tx_power = tx_power
 
         return st
 
@@ -761,6 +763,25 @@ class NetworkManager:
         logger.info("Internet disabled for %s", device_id)
 
         return st.status()
+
+    def _radio_status(self, device_id: str, st: NetworkStatus) -> tuple[int | None, NetworkTxPower | None]:
+        """The channel width and the `tx_power` section, reused for CLIENTS_CACHE_SECONDS (FS-17).
+
+        Each one runs `iw` under the lock of the antenna. An API client that polls each second
+        with a slow driver kept the lock almost all the time; as for the list of the clients
+        (PERF-2), two reads close together use the same answer.
+        """
+        key = (st.interface, st.channel, st.tx_power_level)
+        cached = self._radio_reads.get(device_id)
+        now = time.monotonic()
+        if cached is not None and cached[1] == key and now - cached[0] < CLIENTS_CACHE_SECONDS:
+            return cached[2], None if cached[3] is None else cached[3].model_copy()
+        width = self._read_channel_width(st.interface)
+        tx_power = None
+        if st.tx_power_level is not None:
+            tx_power = self.tx_power.status(device_id, st.interface, st.channel, st.tx_power_level)
+        self._radio_reads[device_id] = (time.monotonic(), key, width, tx_power)
+        return width, None if tx_power is None else tx_power.model_copy()
 
     def list_clients(self, device_id: str) -> list[ClientInfo]:
         """Connected clients (associated and with a DHCP lease), reused briefly (PERF-2)."""

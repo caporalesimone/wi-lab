@@ -359,14 +359,14 @@ While the access point does not run or the watchdog repairs it, only `interface`
 | `radio.channel` | integer | The primary channel. After a radar event on a DFS channel, the channel that the access point moved to. |
 | `radio.channel_width` | object | The channel width. |
 | `radio.channel_width.requested` | integer | The channel width in MHz from the create. |
-| `radio.channel_width.reported` | integer or `null` | The channel width in MHz that the radio uses now. It is lower than `requested` when `hostapd` went back to 20 MHz on 2.4 GHz. `null`: not known. |
+| `radio.channel_width.reported` | integer or `null` | The channel width in MHz that the radio uses. The read is a maximum of 1.5 s old. It is lower than `requested` when `hostapd` went back to 20 MHz on 2.4 GHz. `null`: not known. |
 | `radio.wifi_generation` | integer | `4`: Wi-Fi 4 (802.11n). `5`: Wi-Fi 5 (802.11ac). `6`: Wi-Fi 6 (802.11ax). |
 | `radio.enable_generation_fallback` | boolean | `false`: the access point refuses the clients of an older generation than `wifi_generation`. |
 | `radio.enable_ht_vht_capab` | boolean | `true`: the access point announces the optional 802.11n/ac features of the antenna. |
 | `radio.tx_power` | object or `null` | The transmit power. `null`: not known. |
 | `radio.tx_power.requested_level` | integer, `1` to `4` | The level from the create. |
 | `radio.tx_power.reported_level` | integer, `1` to `4` or `null` | The level that agrees with `reported_dbm`. `null`: not known. |
-| `radio.tx_power.reported_dbm` | number or `null` | The transmit power in dBm that the antenna reports now. `null`: not known. |
+| `radio.tx_power.reported_dbm` | number or `null` | The transmit power in dBm that the antenna reports. The read is a maximum of 1.5 s old. `null`: not known. |
 | `wifi` | object or `null` | The Wi-Fi settings. |
 | `wifi.ssid` | string | The SSID. |
 | `wifi.hidden` | boolean | `true`: the beacons do not show the SSID. |

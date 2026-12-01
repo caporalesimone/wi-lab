@@ -783,3 +783,71 @@ def test_a_failed_cleanup_is_retried_with_backoff_not_at_every_tick(monkeypatch,
     start.assert_not_called()
     schedule.assert_not_called()
     assert reservations.get(reservation.reservation_id) is reservation
+
+
+# --------------------------------------------------------------------------- FS-17
+
+
+def test_polling_requests_do_not_keep_the_watchdog_out_of_the_lock(monkeypatch, context):
+    """FS-17: GET requests that hold the lock (slow `iw`) back to back; the watchdog still checks.
+
+    Before, the watchdog tried the lock without a wait: between two requests the lock is free
+    only for a moment, and the check of the antenna did not run.
+    """
+    import threading
+    import time as real_time
+
+    manager = context.manager
+    reservations = context.reservations
+    device = reservations.create(0).device_id
+    lock = manager.devices.lock(device)
+    checks: list[str] = []
+    monkeypatch.setattr(manager.watchdog, "_tick", lambda _r, watch, _res: checks.append(watch.device))
+    stop = threading.Event()
+
+    def poll() -> None:
+        # One GET each ~0.2 s, as an API client that polls with a slow driver.
+        while not stop.is_set():
+            with lock:
+                real_time.sleep(0.2)
+            real_time.sleep(0.005)
+
+    poller = threading.Thread(target=poll, daemon=True)
+    poller.start()
+    real_time.sleep(0.05)
+    try:
+        watch = watchdog_module.DeviceWatch(device)
+        for _ in range(5):
+            manager.watchdog.tick(reservations, watch)
+    finally:
+        stop.set()
+        poller.join(2)
+    assert checks == [device] * 5
+
+
+def test_status_reads_close_together_use_the_same_radio_reads(monkeypatch, context):
+    """FS-17: each GET ran `iw` two times under the lock; reads within 1.5 s reuse the answer."""
+    from wilab.models import NetworkTxPower
+
+    manager = context.manager
+    device = context.reservations.create(0).device_id
+    monkeypatch.setitem(manager.active, device, active_network(interface=device, channel=6, tx_power_level=4))
+    monkeypatch.setattr(manager.dhcp_server, "get_subnet_info", lambda _d: {})
+    monkeypatch.setattr(manager.clients, "connected", lambda _d: [])
+    width = Mock(return_value=20)
+    tx_power = Mock(return_value=NetworkTxPower(requested_level=4, reported_level=4, reported_dbm=20.0))
+    monkeypatch.setattr(manager, "_read_channel_width", width)
+    monkeypatch.setattr(manager.tx_power, "status", tx_power)
+    now = [100.0]
+    monkeypatch.setattr("wilab.wifi.manager.time.monotonic", lambda: now[0])
+
+    first = manager.get_status(device)
+    now[0] += 1.0
+    second = manager.get_status(device)
+    assert (width.call_count, tx_power.call_count) == (1, 1)
+    assert first.tx_power == second.tx_power and first.tx_power is not second.tx_power
+    assert second.reported_channel_width == 20
+
+    now[0] += 1.0                                       # 2 s after the first read
+    manager.get_status(device)
+    assert (width.call_count, tx_power.call_count) == (2, 2)

@@ -36,6 +36,10 @@ VERIFY_EVERY = 6
 # ticks when the hostapd control monitor wakes the watchdog early (PERF-4).
 TICK = 5.0
 WAKE_GAP = 0.5
+# The wait of a check for the lock of the antenna (FS-17). The API clients poll
+# GET /access-point each 1 s to 2 s and each GET holds the lock while `iw` answers: without a
+# wait the lock is free only for a moment between two GETs, and the check never runs.
+LOCK_WAIT = 1.5
 # Probe misses that restart the AP, counted in half misses: hostapd answering
 # "not ENABLED" (or not running) counts 2, a probe that timed out counts 1. So
 # 3 real answers restart the AP, while only 6 slow probes in a row do (WD-10).
@@ -194,12 +198,12 @@ class NetworkWatchdog:
     def tick(self, reservations: ReservationManager, watch: "DeviceWatch") -> None:
         """One check of one antenna: everything the watchdog remembers is in *watch*.
 
-        Skipped when another operation holds the antenna. Never raises: the loop
-        must survive anything (WD-9); a repeated failure logs its traceback once.
+        Skipped when another operation holds the antenna for more than LOCK_WAIT. Never raises:
+        the loop must survive anything (WD-9); a repeated failure logs its traceback once.
         """
         device = watch.device
         lock = self.manager.devices.lock(device)
-        if not lock.acquire(blocking=False):
+        if not lock.acquire(timeout=LOCK_WAIT):
             return
         try:
             reservation = reservations.snapshot().get(device)
