@@ -44,8 +44,8 @@ make test-local-cov
 
 No CI runs these tests ([readme-dev.md](readme-dev.md#make-targets)).
 
-On 2026-11-28 the folder had 1155 tests in 67 test files, and one run took approximately
-80 seconds. To get the current numbers, run `make test-local-quick`.
+One run takes approximately 100 seconds. To get the number of tests, run
+`make test-local-quick`.
 
 ### Run Specific Tests
 

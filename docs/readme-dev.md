@@ -14,7 +14,7 @@ An API client developer does not need this guide. The API client procedure is in
 
 - **OS:** Ubuntu 25 or newer for the installer and the service (`install.sh` checks it). The unit
   tests run on any Linux.
-- **Python:** 3.10 or newer. The service and the checks of the project use Python 3.14.
+- **Python:** 3.11 or newer. The service and the checks of the project use Python 3.14.
 - **RAM:** 2 GB minimum (4 GB recommended).
 - **Disk:** 2 GB of free space.
 
@@ -393,8 +393,9 @@ Do these checks. All must be clean. No CI does them for you ([Make Targets](#mak
 
 To change the version, use `scripts/update_version.sh`. The file `VERSION` is the only source of
 the version. The script updates `VERSION`, `frontend/package.json`, the root package of
-`frontend/package-lock.json`, and the versioned API documents. If a file does not have the new
-version after the update, the script stops with an error.
+`frontend/package-lock.json`, and the versioned API documents. Before it writes, the
+script examines that the two frontend files have the current version. If they do not, it stops
+with an error and changes nothing.
 
 ### Commit Messages
 

@@ -76,6 +76,10 @@ def test_bump_stops_if_a_file_does_not_have_the_new_version(repo: Path) -> None:
     assert result.returncode == 1
     assert "package.json has '1.2.2'" in result.stderr
     assert "Aligned versions" not in result.stdout
+    # Nothing was changed: the check runs before each write, so a second run is possible.
+    assert (repo / "VERSION").read_text().strip() == OLD
+    assert (repo / "docs" / f"api-{OLD}.md").is_file()
+    assert f'"version": "{OLD}"' in (repo / "frontend" / "package-lock.json").read_text()
 
 
 def test_lint_fix_examines_the_same_paths_as_lint() -> None:

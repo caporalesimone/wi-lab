@@ -842,8 +842,8 @@ _GET_RESPONSES: dict = {
     200: {
         "description": (
             "Access point state in sections: `reservation`, `radio`, `wifi`, `ip`, `internet`, "
-            "`captive_portal` and `clients`. While the access point is not up, or while the "
-            "watchdog restores it, only `interface`, `active`, `state`, "
+            "`captive_portal` and `clients`. While the access point is not up, and during "
+            "`restoring_dhcp`, only `interface`, `active`, `state`, "
             "`reservation`, `restarts` and `error` are set and the sections are null. "
             "`error` is an object only with `state: start_failed`."
         ),

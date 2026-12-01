@@ -77,6 +77,18 @@ if ! $is_greater; then
     exit 1
 fi
 
+# Before any write: each file must hold the current version. A check after the writes left a
+# bump half done (VERSION written, documents renamed), and a second run was refused.
+lock_before=$(python3 -c 'import json, sys; lock = json.load(open(sys.argv[1])); print(lock.get("version"), lock["packages"][""].get("version"))' "$PACKAGE_LOCK")
+json_before=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$PACKAGE_JSON" | head -n 1)
+ready=true
+[[ "$json_before" == "$current" ]] || { echo "Error: $PACKAGE_JSON has '$json_before', not '$current'" >&2; ready=false; }
+[[ "$lock_before" == "$current $current" ]] || { echo "Error: $PACKAGE_LOCK has '$lock_before', not '$current $current'" >&2; ready=false; }
+if ! $ready; then
+    echo "Nothing was changed. Align the files with VERSION ($current), then run the script again." >&2
+    exit 1
+fi
+
 # Update VERSION
 echo "$next" > "$VERSION_FILE"
 
@@ -111,7 +123,8 @@ for doc in api api-client-guide; do
     fi
 done
 current_re="${current//./\\.}"
-git -C "$REPO_DIR" grep -lE "(api|api-client-guide)-${current_re}\.md" -- ':!CHANGELOG.md' \
+# `|| true`: with pipefail, a grep that finds no reference must not end the script.
+{ git -C "$REPO_DIR" grep -lE "(api|api-client-guide)-${current_re}\.md" -- ':!CHANGELOG.md' || true; } \
     | while read -r file; do
         sed -i -E "s/(^|[^[:alnum:]_-])(api|api-client-guide)-${current_re}\.md/\1\2-${next}.md/g" "$REPO_DIR/$file"
     done

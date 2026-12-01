@@ -9,7 +9,7 @@
 |---|---|---|
 | 1 | `make lint-fix` examined only `wilab/` and `tests/`. | `make lint-fix` examines the same paths as `make lint`: also `main.py` and `scripts/`. |
 | 2 | `scripts/update_version.sh` did not update `frontend/package-lock.json`. | The script updates the root package of `frontend/package-lock.json`. The versions of the dependencies do not change. |
-| 3 | The script wrote "Aligned versions" also when `sed` found nothing. | If a file does not have the new version, the script stops with an error. |
+| 3 | The script wrote "Aligned versions" also when `sed` found nothing. | Before it writes, the script examines that `frontend/package.json` and `frontend/package-lock.json` have the current version. If not, it stops with an error and changes nothing. After the update it examines the new version. |
 | 4 | `pyproject.toml` declared the markers `unit`, `integration` and `api`. No test used them. | The three markers are removed. |
 | 5 | `Server.iw_txpower_dbm` in `tests/e2e-tests/wilab_e2e.py` was not used. | It is removed. |
 | 6 | The docstring of `tests/e2e-tests/conftest.py` did not show `WILAB_E2E_RESTART`. | The docstring shows it. |

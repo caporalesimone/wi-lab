@@ -26,14 +26,16 @@ else
 fi
 
 log_info "Configuration:"
-TOKENS=$(grep "auth_token:" "$WILAB_DIR/config.yaml" | head -1)
-if [ -n "$TOKENS" ]; then
+# Never print the token: only tell if the setting is there.
+if grep -q "^auth_token:" "$WILAB_DIR/config.yaml"; then
     state_set INSTALL_VERIFY_CONFIG_PRESENT "1"
+    TOKEN_STATE="set"
 else
     state_set INSTALL_VERIFY_CONFIG_PRESENT "0"
+    TOKEN_STATE="missing"
 fi
 echo "  config.yaml: found"
-echo "    $TOKENS"
+echo "    auth_token: $TOKEN_STATE"
 
 state_set INSTALL_STAGE_04_DONE "1"
 
