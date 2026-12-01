@@ -632,6 +632,16 @@ sequenceDiagram
     NM-->>R: status (the job ends, GET /access-point/{reservation_id} shows the access point)
 ```
 
+Before the stages, `_start_network` selects the subnet and examines the interface. If they fail,
+`error.stage` is `subnet` or `interface`.
+
+- **`subnet`.** The selection reads the host routes (`ip -j -4 route show table all`, 5 s). A
+  driver that waits for its firmware can hold the kernel network lock (RTNL), and `ip route`
+  waits for the same lock. Thus a read that fails or times out is repeated: a maximum of 3
+  reads, 2 s apart (`SUBNET_ATTEMPTS`, `SUBNET_RETRY_DELAY`). A cancel or the end of the
+  reservation stops the repetition. After the last read, or if no `/24` is free, the start ends
+  with `stage: subnet`. This is not a radio failure: the antenna is not quarantined (FS-25).
+
 The stage order is the order in `StartAttempt.run()` (`wilab/wifi/startup.py`). The names in
 `STARTUP_STAGES` are the values of `error.stage`:
 
@@ -859,6 +869,8 @@ Notes:
   approximately 2 to 3 s, two add approximately 5 to 6 s. With every round of layer 2, the
   worst case is approximately 80 s on a channel that is not DFS. On a DFS channel each start
   can wait 75 s for the radar check, thus the worst case is some minutes.
+- **The read of the host routes.** It is repeated inside one start (a maximum of 3 reads, see
+  the `subnet` step above), not with the rounds of layer 2.
 - **What is not retried.** Failures of the gateway, DHCP, captive portal, NAT, isolation and
   host guard stages, and a hostapd exit without a radio symptom, are not retried. If the
   rollback is successful, the job stays as `state: start_failed` with `error` (`1013`

@@ -961,9 +961,9 @@ def get_network(
     answer of the create: this read gives it. `error` is an object only with
     `state: start_failed`, else `null`. It has the fields of the error envelope:
     `code` (always `1013`), `reason` (always `startup_failed`), `message` (for
-    display) and `stage` (the step that failed: `hostapd`, `interface`,
-    `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`, `isolation` or
-    `host_guard`; `null` after an unexpected error). The start was rolled back
+    display) and `stage` (the step that failed: `subnet`, `interface`,
+    `hostapd`, `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`,
+    `isolation` or `host_guard`; `null` after an unexpected error). The start was rolled back
     and the reservation is valid. Show the error and do not retry automatically:
     a new create starts again, `DELETE /access-point/{reservation_id}` clears it.
     A radio failure never gives `error`: the server repeats the start, then

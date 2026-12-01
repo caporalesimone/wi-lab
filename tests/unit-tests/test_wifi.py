@@ -11,7 +11,9 @@ from wilab.models import NetworkCreateRequest
 from wilab.network.commands import CommandError, CommandTimeout
 from wilab.network.dhcp import DhcpServerError
 from wilab.wifi import hostapd
+from wilab.wifi.failures import FailureKind
 from wilab.wifi.manager import NetworkManager, NetworkNotActive
+from wilab.wifi.startup import StartupFailure
 
 
 class TestNetworkManagerInit:
@@ -87,9 +89,69 @@ class TestSubnetResolution:
         start = Mock()
         monkeypatch.setattr(mgr.hostapd_manager, "start", start)
         req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
-        with pytest.raises(ValueError, match="No available /24 AP subnet"):
+        with pytest.raises(StartupFailure, match="No available /24 AP subnet") as failed:
             mgr.start_network("wls16", req)
         start.assert_not_called()
+        assert (failed.value.stage, failed.value.kind) == ("subnet", FailureKind.CONFIGURATION)
+
+    @staticmethod
+    def _routes_that_time_out(monkeypatch, failures: int):
+        """host_ipv4_networks times out `failures` times, then answers (FS-25)."""
+        from ipaddress import IPv4Network
+
+        from wilab.network.subnet import HostRoutesUnavailable
+
+        reads = []
+
+        def routes():
+            reads.append(1)
+            if len(reads) <= failures:
+                raise HostRoutesUnavailable(
+                    "Cannot read the IPv4 routes of the host: Command timed out: ip -j -4 route show table all",
+                )
+            return {IPv4Network("10.0.0.0/8")}
+
+        monkeypatch.setattr("wilab.network.subnet_allocator.host_ipv4_networks", routes)
+        monkeypatch.setattr("wilab.wifi.manager.SUBNET_RETRY_DELAY", 0.0)
+        return reads
+
+    def test_a_route_read_that_times_out_is_repeated(self, monkeypatch):
+        """FS-25: a driver can hold the kernel network lock; a new read some seconds later works."""
+        from unittest.mock import Mock
+
+        mgr = NetworkManager(load_config(), configured_devices())
+        reads = self._routes_that_time_out(monkeypatch, failures=2)
+        monkeypatch.setattr(mgr.hostapd_manager, "start", Mock())
+        monkeypatch.setattr("wilab.wifi.startup.execute_ip", Mock(return_value=""))
+        monkeypatch.setattr(mgr.dhcp_server, "start", Mock(return_value={}))
+        monkeypatch.setattr(mgr.nat_manager, "enable_nat", Mock())
+        req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+        status = mgr.start_network("wls16", req)
+        assert status.active is True and len(reads) == 3
+
+    def test_routes_that_stay_unreadable_end_the_start_with_the_stage_subnet(self, monkeypatch):
+        """FS-25: after SUBNET_ATTEMPTS reads, start_failed (not a radio failure) with `stage: subnet`."""
+        from unittest.mock import Mock
+
+        mgr = NetworkManager(load_config(), configured_devices())
+        reads = self._routes_that_time_out(monkeypatch, failures=99)
+        start = Mock()
+        monkeypatch.setattr(mgr.hostapd_manager, "start", start)
+        req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+        with pytest.raises(StartupFailure) as failed:
+            mgr.start_network("wls16", req)
+        assert len(reads) == 3
+        start.assert_not_called()
+        assert (failed.value.stage, failed.value.kind) == ("subnet", FailureKind.CONFIGURATION)
+        assert str(failed.value).startswith("Failed to select the subnet: Cannot read the IPv4 routes")
+
+    def test_a_cancel_stops_the_repetition_of_the_route_read(self, monkeypatch):
+        mgr = NetworkManager(load_config(), configured_devices())
+        reads = self._routes_that_time_out(monkeypatch, failures=99)
+        req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+        with pytest.raises(StartupFailure):
+            mgr.start_network("wls16", req, cancelled=lambda: True)
+        assert len(reads) == 1
 
 
 class TestNetworkLifecycle:

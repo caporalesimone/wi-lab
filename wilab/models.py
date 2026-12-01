@@ -509,7 +509,7 @@ class StartError(BaseModel):
     reason: str = Field(description="Stable reason: always `startup_failed`")
     message: str = Field(description="What failed, for display. Do not parse it")
     stage: str | None = Field(None, description=(
-        "What failed: hostapd, interface, gateway, dhcp, captive_portal, nat, "
+        "What failed: subnet, interface, hostapd, gateway, dhcp, captive_portal, nat, "
         "internet_block, isolation or host_guard; null after an unexpected error"
     ))
 

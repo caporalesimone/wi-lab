@@ -353,7 +353,7 @@ While the access point does not run or the watchdog repairs it, only `interface`
 | `error.code` | integer | Always `1013`. |
 | `error.reason` | string | Always `startup_failed`. |
 | `error.message` | string | What failed, for display. |
-| `error.stage` | string or `null` | The step that failed: `hostapd`, `interface`, `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`, `isolation` or `host_guard`. `null`: an unexpected error. |
+| `error.stage` | string or `null` | The step that failed: `subnet`, `interface`, `hostapd`, `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`, `isolation` or `host_guard`. `subnet`: no subnet for the access point; the host routes could not be read after 3 attempts, or no free `/24`. `null`: an unexpected error. |
 | `radio` | object or `null` | The radio settings. |
 | `radio.band` | `2.4ghz`, `5ghz` | The band. |
 | `radio.channel` | integer | The primary channel. After a radar event on a DFS channel, the channel that the access point moved to. |

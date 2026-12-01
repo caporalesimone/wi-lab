@@ -593,6 +593,10 @@ between them, then one start after a pause of 5 s, then the last start after a p
 | 2.4 GHz, and 5 GHz that is not DFS | 0.5 s to 6 s | about 80 s |
 | 5 GHz DFS (52 to 144) | about 60 s (radar check) | about 7 minutes |
 
+If the host routes cannot be read, a start can take approximately 20 s more (FS-25,
+[16](#16-what-happens-on-the-server)). The recommended limits of [14](#14-times-and-timeouts)
+include this time.
+
 For one start, the server waits a maximum of 10 s for the access point (75 s on a DFS channel).
 
 It is possible that you do not see each intermediate state: a state is what the server does at
@@ -1202,7 +1206,7 @@ client sees and what it must do.
 | 8 | The antenna cannot do the requested setting (encryption, channel, width, generation). | `422` on the create. | Read the capabilities ([3.1](#31-select-the-type-of-access-point)), and select a setting that the antenna supports. Or release, reserve again, and try a different antenna. |
 | 9 | The radio fails one time during the start (for example, hostapd crashes). | `state: starting` for a longer time, then `state: active`. | Nothing. The server starts the radio again. |
 | 10 | The radio fails during all the starts. | `404` with `reason: reservation_invalidated` during the poll. | RESERVE AGAIN. Do not release the ID. The new reservation gets a different antenna. |
-| 11 | The start fails for a cause that is not the radio (DHCP, gateway, NAT, captive portal, hostapd configuration). | `200` with `state: start_failed` and `error`. | STOP. Show `error.message` and `error.stage`. The reservation is still valid: release it, or send a create with a different body. |
+| 11 | The start fails for a cause that is not the radio (subnet, DHCP, gateway, NAT, captive portal, hostapd configuration). | `200` with `state: start_failed` and `error`. | STOP. Show `error.message` and `error.stage`. The reservation is still valid: release it, or send a create with a different body. |
 | 12 | The reservation has too little time for the start. | `404` with `reason: reservation_expired` during the poll. | Reserve again with a longer `duration_seconds`. |
 | 13 | The poll does not end in the recommended time. | `state: starting` after 120 s (8 minutes on DFS). | Release the reservation, read `GET /status`, and tell an operator. |
 | 14 | You send a different create while an access point runs or starts. | `409 / 1008`. | Stop the access point first ([3.3](#33-change-the-settings-of-the-access-point)). |
@@ -1340,6 +1344,11 @@ the diagrams are in [Architecture](architecture.md).
   of DHCP or of the captive portal. The server rolls back the start and shows
   `state: start_failed` with `error` (`code` 1013, `stage`). They are not radio failures
   and do not invalidate the reservation.
+- **The host does not answer for some seconds.** A driver that waits for its firmware can stop
+  the network commands of the host. The server repeats the read of the host routes during the
+  start (a maximum of 3 reads). Thus the start can take approximately 20 s more. If the host
+  does not answer, the result is `state: start_failed` with `stage: subnet`. `error.stage` can
+  also be `null`: do not stop with an error when it is `null`.
 - **Rollback that fails.** If Wi-Lab cannot roll back a failed start, it quarantines the antenna
   and invalidates the reservation immediately (polling: `404`, `reservation_invalidated`). There
   are no more starts.

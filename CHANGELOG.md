@@ -25,6 +25,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 - Each stop of an access point is approximately 1 s faster: it does not wait for the timeout of the hostapd monitor.
 - A long restore of the watchdog on a DFS channel does not make `GET /status` `degraded` with `loop_stalled`.
 - The watchdog checks an access point also while an API client polls it and the driver is slow.
+- A create does not fail at once when the host routes cannot be read for some seconds; if it fails, `error.stage` is `subnet`.
 
 ### 🔧 Maintenance
 

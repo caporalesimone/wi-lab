@@ -25,6 +25,7 @@ from ..network.isolation import IsolationManager
 from ..network.nat import NatManager
 from ..network.qos import QosManager
 from ..network.qos_profile import QosProfileManager
+from ..network.subnet import HostRoutesUnavailable
 from ..network.subnet_allocator import SubnetAllocator
 from ..reservation import Reservation, ReservationManager
 from ..timestamps import format_utc_timestamp
@@ -42,7 +43,15 @@ from .interface import (
     validate_interface_exists,
 )
 from .recovery import RadioRecovery
-from .startup import RetryPolicy, StartPlan, StartupFailure, run_startup
+from .startup import (
+    SUBNET_ATTEMPTS,
+    SUBNET_RETRY_DELAY,
+    SUBNET_STAGE,
+    RetryPolicy,
+    StartPlan,
+    StartupFailure,
+    run_startup,
+)
 from .txpower import TxPowerControl
 from .watchdog import NetworkWatchdog
 
@@ -183,6 +192,35 @@ class NetworkManager:
         if device_id not in self.devices:
             raise ValueError(UNKNOWN_ANTENNA)
         return self.subnets.allocate(device_id)
+
+    def _select_subnet(
+        self, device_id: str, cancelled: Callable[[], bool] | None, deadline: float | None,
+    ) -> str:
+        """The subnet of a start; StartupFailure with stage `subnet` if none can be selected (FS-25).
+
+        Reading the host routes can fail or time out while a driver holds the kernel
+        network lock: the read is repeated SUBNET_ATTEMPTS times before the start fails.
+        Not a radio failure: the antenna is not suspect.
+        """
+        for attempt in range(1, SUBNET_ATTEMPTS + 1):
+            try:
+                return self._get_subnet(device_id)
+            except HostRoutesUnavailable as exc:
+                last = exc
+                logger.warning(
+                    "Could not select the subnet for %s (attempt %d/%d): %s",
+                    device_id, attempt, SUBNET_ATTEMPTS, exc,
+                )
+                if attempt == SUBNET_ATTEMPTS or (cancelled is not None and cancelled()):
+                    break
+                if deadline is not None and time.monotonic() + SUBNET_RETRY_DELAY >= deadline:
+                    break
+                time.sleep(SUBNET_RETRY_DELAY)
+            except ValueError as exc:
+                if str(exc) == UNKNOWN_ANTENNA:
+                    raise
+                raise StartupFailure(f"Failed to select the subnet: {exc}", stage=SUBNET_STAGE) from exc
+        raise StartupFailure(f"Failed to select the subnet: {last}", stage=SUBNET_STAGE) from last
 
     def has_leftovers(self, device_id: str) -> bool:
         """True if a device that is not active still has tracked resources.
@@ -441,7 +479,7 @@ class NetworkManager:
             deadline = _monotonic_deadline(expires_at_timestamp)
 
         # Select a safe subnet before configuring the AP or gateway.
-        subnet = self._get_subnet(device_id)
+        subnet = self._select_subnet(device_id, cancelled, deadline)
 
         # Validate interface
         logger.info("Validating interface %s", cfg_net.interface)
