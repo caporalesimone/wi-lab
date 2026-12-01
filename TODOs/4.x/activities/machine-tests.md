@@ -33,7 +33,6 @@ approximately 60 s and disconnect the USB device from the VM (2026-11-23).
 | ID | Action | Expected result | Release |
 |---|---|---|---|
 | FS-1, FS-2 | With an active access point, hold the xtables lock (`flock /run/xtables.lock sleep 20`), then send Internet off, then Internet on. | `500`, no single `wilab-block-` rule in `iptables -S FORWARD`, and the state does not change. The repeat after the lock works. | 4.1.0 |
-| STAB-8 | Two active access points; `time systemctl stop wi-lab`. | The stop takes less than 60 s. No "stop-sigterm timed out" in the journal. | 4.1.0 |
 | STAB-5 | Move the clock of the VM +2 h with an active reservation, then create an access point. | The reservation does not expire early, and the new access point stays active (FS-3). | 4.1.0 |
 | NET-14 | A real client: download and `ssh` open, then Internet off; `kill -9` of the service and the rules after the restart. | See [NET-14](net-14-firewall-client-test.md). | 4.2.0 |
 | Phone | SSIDs `Caffè ☕` and `my"net\` are visible; a hidden SSID that is not ASCII; passwords of 8 and 63 characters; `wpa2-wpa3` with a WPA3 client, a WPA2 client and `wpa1`; speed at 20, 40 and 80 MHz on 5 GHz with a Wi-Fi 5 client and a Wi-Fi 6 client; `nslookup`; `/docs` and `ssh` to the gateway refused; isolation between access points; captive portal on `http://<gateway>:8081/`. | The connection and DHCP work. The test network cannot reach the host. | 4.2.0 |
