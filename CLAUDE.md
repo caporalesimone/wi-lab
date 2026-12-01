@@ -60,16 +60,17 @@ The rules that matter most:
   (a subfolder if an activity has more files). The roadmap links each file of `activities/`. A TODO
   that no release plans stays in its folder.
 - **A completed activity is not deleted: it moves to `docs/`.** `docs/` has the same structure for
-  each series (`docs/4.x/`, later `docs/5.x/`): a roadmap with a table of the releases and one
-  chapter for each release, and `activities/` with one file for each activity. It contains only the
-  activities that really entered a release, thus it is a structured and documented changelog. In
+  each series (`docs/4.x/`, later `docs/5.x/`): `<series>-implemented.md` (for example
+  `docs/4.x/4.x-implemented.md`) with a table of the releases and one chapter for each release,
+  and `activities/` with one file for each activity. It contains only the activities that really
+  entered a release, thus it is a structured and documented changelog. In
   the same commit as the code:
   1. Move the file from `TODOs/<series>/activities/` to `docs/<series>/activities/`.
   2. Rewrite it for what entered: what changed and why. Remove the proposals, the open decisions and
      the alternatives that were not selected. Link the home document of each fact (for example
      `docs/api-<version>.md`, `docs/error-codes.md`); do not repeat its content.
   3. Remove its row from the roadmap in `TODOs/`, and add a row to the chapter of its release in
-     the roadmap in `docs/`.
+     `docs/<series>/<series>-implemented.md`.
 - **Show every field.** Each request body example, in Swagger and in the documents, contains
   every field, also the optional ones (with `null` or the default). Each response example
   contains every field that the server sends. `test_swagger_examples_complete.py` checks

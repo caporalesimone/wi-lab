@@ -224,7 +224,7 @@ Detailed guides live in the `docs/` folder:
 
 | Document | Topic |
 |----------|-------|
-| [4.x/4.x-roadmap.md](docs/4.x/4.x-roadmap.md) | What entered each 4.x release, one document for each activity |
+| [4.x/4.x-implemented.md](docs/4.x/4.x-implemented.md) | What entered each 4.x release, one document for each activity |
 | [api-4.1.0.md](docs/api-4.1.0.md) | API reference: every parameter and body field of each operation, with its requirement, default, values and rules, and every field of its answer |
 | [api-client-guide-4.1.0.md](docs/api-client-guide-4.1.0.md) | API client guide: the simple path (reserve, create an access point, Internet on and off), then all the rules: retry rules, error scenarios, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |

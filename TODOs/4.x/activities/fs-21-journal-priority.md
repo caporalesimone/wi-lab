@@ -1,6 +1,6 @@
 # Diagnostics: Tracebacks Lose the Journal Priority (FS-21)
 
-**Priority:** 4.3.0  
+**Priority:** 4.1.0  
 **Status:** NOT STARTED  
 **Estimated Effort:** ~2 hours  
 
