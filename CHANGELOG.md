@@ -26,6 +26,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 - A long restore of the watchdog on a DFS channel does not make `GET /status` `degraded` with `loop_stalled`.
 - The watchdog checks an access point also while an API client polls it and the driver is slow.
 - A create does not fail at once when the host routes cannot be read for some seconds; if it fails, `error.stage` is `subnet`.
+- An API client that polls each 5 s does not get network errors: the server keeps an idle connection for 60 s.
 
 ### 🔧 Maintenance
 

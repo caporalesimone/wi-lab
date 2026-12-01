@@ -1251,6 +1251,13 @@ Always read the `Retry-After` header: do not write these numbers in the code of 
 **HTTP timeout of the API client.** Use 30 s for each request, and 60 s for the stop and the
 release.
 
+**Idle connections.** The server closes an HTTP connection that is idle for 60 s: more than the
+longest polling interval of this section (30 s). If the API client sends a request on a connection
+at the moment the server closes it, the request fails with a network error. Thus:
+
+1. Keep an idle connection for less than 60 s in the API client (for example 2 s).
+2. If a `GET` fails with a network error, send it again.
+
 | Operation | The longest time before the server answers |
 |---|---|
 | `GET /status`, `GET /antennas...`, `GET /reservations/{reservation_id}` | Immediate: these calls do not wait for an antenna. |

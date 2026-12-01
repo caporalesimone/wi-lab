@@ -54,12 +54,18 @@ def main():
     uvicorn.run(
         app, host="0.0.0.0", port=config.api_port, server_header=False,
         headers=[("x-app-version", __version__)], timeout_graceful_shutdown=10,
+        timeout_keep_alive=KEEP_ALIVE_SECONDS,
         log_config=None,   # uvicorn's loggers go through log.setup() (ARCH-10)
     )
 
 
 # --reload-drivers refused because the service is running (ARCH-11 D1).
 EXIT_SERVICE_RUNNING = 3
+
+# Seconds an idle HTTP connection stays open. The default of uvicorn (5 s) was the
+# polling interval of API clients: a request that reused a connection at the moment
+# the server closed it failed with a network error (KEEPALIVE).
+KEEP_ALIVE_SECONDS = 60
 
 
 def reload_drivers_only(path: str | None) -> int:
