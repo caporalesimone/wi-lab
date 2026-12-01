@@ -1,6 +1,6 @@
 # Discovery: Ask a Client to Move to a Different Access Point (802.11v)
 
-**Priority:** 4.1.0 (discovery only; the implementation is not planned)  
+**Priority:** 4.2.0 (discovery only; the implementation is not planned)  
 **Status:** RESEARCH (study the behaviour before a decision)  
 **Estimated Effort:** ~4 hours of study, plus the tests on the machine  
 

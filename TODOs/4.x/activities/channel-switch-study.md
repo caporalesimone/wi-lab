@@ -1,6 +1,6 @@
 # Feature: Change the Settings of an Active Access Point (Channel Switch First)
 
-**Priority:** 4.1.0 (study only; the implementation is not planned)  
+**Priority:** 4.2.0 (study only; the implementation is not planned)  
 **Status:** RESEARCH (study the behaviour before a decision)  
 **Estimated Effort:** ~4 hours  
 
