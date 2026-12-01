@@ -130,6 +130,36 @@ def test_failed_restore_is_reported_and_scheduled(monkeypatch, context):
     assert (pending.failures, pending.next_try) == (1, 1000.0 + watchdog_module.RETRY_BACKOFF[0])
 
 
+
+def test_a_long_restore_keeps_the_loop_of_the_antenna_alive(monkeypatch, context):
+    """FS-20: a restore on DFS can take 3 x 75 s; each poll of the start beats the heartbeat."""
+    manager = context.manager
+    reservations = context.reservations
+    reservation = reservations.create(0)
+    device = reservation.device_id
+    beats: list[str] = []
+    monkeypatch.setattr(heartbeat, "beat", beats.append)
+    monkeypatch.setattr(manager, "release_device", Mock())
+
+    def start(*_args, cancelled, **_kwargs):
+        # The start polls `cancelled` while it waits for hostapd (the radar check).
+        for _ in range(3):
+            assert cancelled() is False
+        raise StartupFailure("gateway setup failed")
+
+    monkeypatch.setattr(manager, "start_network", start)
+    monkeypatch.setattr(manager, "quarantine_radio", Mock())
+    monkeypatch.setattr(watchdog_module.time, "monotonic", lambda: 1000.0)
+    manager.watchdog._restore_ap(reservations, reservation, _restorable(device), False)
+    assert beats == [f"watchdog:{device}"] * 3
+
+    # The retry of the owed restore beats too.
+    beats.clear()
+    pending = manager.watchdog._pending[device]
+    manager.watchdog._retry_pending(reservations, pending)
+    assert beats == [f"watchdog:{device}"] * 3
+
+
 def _run_ticks(monkeypatch, manager, reservations, device, times):
     """One watch-loop tick at each time in `times`; the clock stays put within a tick."""
     pending_times = list(times)

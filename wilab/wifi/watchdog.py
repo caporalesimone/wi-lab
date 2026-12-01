@@ -406,6 +406,16 @@ class NetworkWatchdog:
     def _cancelled(self, reservation: Reservation) -> bool:
         return self.stopping.is_set() or reservation.is_expired or reservation.release_requests > 0
 
+    def _restore_cancelled(self, device: str, reservation: Reservation) -> bool:
+        """`cancelled` of a restore: the start polls it, so the loop of the antenna is alive (FS-20).
+
+        A restore with internal retries on a DFS channel can take up to 3 x 75 s, more than
+        `heartbeat.STALE_AFTER`. Without a beat here, `/status` showed `loop_stalled` for a
+        correct restore.
+        """
+        heartbeat.beat(f"watchdog:{device}")
+        return self._cancelled(reservation)
+
     def forget(self, device: str) -> bool:
         """Stop retrying a failed restore; True if one was pending.
 
@@ -460,7 +470,7 @@ class NetworkWatchdog:
             self.manager.start_network(
                 device, pending.request, reservation.expires_at, allow_internal_retry=True,
                 deadline=reservation.deadline,
-                cancelled=lambda: self._cancelled(reservation),
+                cancelled=lambda: self._restore_cancelled(device, reservation),
             )
         except StartupFailure as exc:
             if _ON_RESTORE_FAILURE[exc.kind] != "retry_later":
@@ -538,7 +548,7 @@ class NetworkWatchdog:
             self.manager.start_network(
                 device, request, reservation.expires_at, allow_internal_retry=True,
                 deadline=reservation.deadline,
-                cancelled=lambda: self._cancelled(reservation),
+                cancelled=lambda: self._restore_cancelled(device, reservation),
             )
         except StartupFailure as exc:
             logger.warning("AP restart failed on %s: %s", device, exc)
