@@ -615,7 +615,8 @@ the reservation. The fields of `error`:
 
 **No result of a create permits an automatic retry.** The server retries the radio failures
 during the start ([8.4](#84-the-start-in-the-background)). The API client never repeats a create
-because a start failed.
+because a start failed. The only exception is one move to a different antenna after
+`start_failed` ([8.10](#810-move-to-a-different-antenna-after-start_failed)).
 
 - **Send only one create at a time for each reservation.** The same body again is safe. A
   different body during a start answers `409 / 1008`.
@@ -839,6 +840,51 @@ The codes of `degraded_reasons`, with their meaning and the client action, are i
 - A new reservation skips the quarantined antennas while a different antenna is free. When no
   antenna can be given because of a quarantine, the reserve answers `503 / 1002` (a recovery
   runs) or `503 / 1003` (no recovery runs).
+
+### 8.10 Move to a different antenna after `start_failed`
+
+An API client that must make the create successful, if possible, can move one time to a different
+antenna after `state: start_failed`. This is not a repeat of the same create: the cause changes.
+
+**Why hold the first reservation.** A reservation without `interface` can give the antenna that
+failed. For example, the selection `least_reserved` takes the antenna with the least reserved
+time, and the failed antenna was reserved only for some seconds. Thus reserve the second antenna
+**before** you release the first: while you hold the first, the server cannot give it again.
+
+**When to move.** `error.stage` tells if a different antenna can help:
+
+| `error.stage` | Move to a different antenna |
+|---|---|
+| `hostapd`, `interface`, `gateway`, `dhcp`, `null` | Yes, one time. The cause can be the antenna. |
+| `subnet`, `internet_block`, `host_guard`, `isolation`, `nat`, `captive_portal` | No. The cause is the host: a different antenna fails in the same way. Release the reservation and stop. |
+
+**Procedure:**
+
+1. If the API client already moved one time for this create, release the reservation and stop.
+2. Keep the first reservation. Reserve again without `interface`, with a **new**
+   `Idempotency-Key` ([7.2](#72-the-idempotency-key)).
+3. Release the first reservation: `DELETE /reservations/{reservation_id}`. Do this step also if
+   step 2 failed.
+4. If step 2 failed (for example `409 / 1005`, `503 / 1002` or `503 / 1003`), stop and show the
+   error.
+5. The new antenna can have different capabilities. If the body is not the safe default of
+   [3.1](#31-select-the-type-of-access-point), read
+   `GET /antennas/{interface}/capabilities` first ([8.1](#81-read-what-the-antenna-can-use)).
+6. Send the create on the new reservation, then poll ([3.2](#32-send-the-create-then-poll)).
+7. If this create also ends in `start_failed`, release the reservation and stop. Do not move a
+   second time.
+
+**Other results:**
+
+- `404` with `reservation_invalidated`: the antenna is in quarantine, and the reservation ended.
+  There is nothing to release. Reserve again ([8.9](#89-service-health-degraded-and-quarantined-antennas)).
+  The server does not give a quarantined antenna while a different antenna is free.
+- `404` with `reservation_expired`: reserve again.
+
+**Warnings:**
+
+- For some seconds the API client holds two antennas. Other users cannot reserve them.
+- Each move uses a new `Idempotency-Key`. The old key gives the old reservation, or `409 / 1014`.
 
 ## 9. Sequence diagram
 
@@ -1103,7 +1149,7 @@ client: after it, change to **STOP**. The meaning of each code is in
 | `200`, `state: active` | DONE | The access point is up and DHCP runs. The clients can connect. |
 | `200`, `state: reserved` | DONE | No access point on this reservation. Send a create if you need one. After a lost answer of the create: the create did not arrive, send it again. |
 | `200`, `state: starting` | WAIT | Read again in 1 s to 2 s. For the limit, see [3.2](#32-send-the-create-then-poll). |
-| `200`, `state: start_failed` | STOP | The failure is not a radio failure. Show `error.message`, and record `error.stage`. The reservation is still valid. Do not retry automatically. Send a new create only after you change the cause, or release the reservation. `DELETE /access-point/{reservation_id}` clears the state. |
+| `200`, `state: start_failed` | STOP | The failure is not a radio failure. Show `error.message`, and record `error.stage`. The reservation is still valid. Do not retry automatically. Send a new create only after you change the cause, or release the reservation. `DELETE /access-point/{reservation_id}` clears the state. To try one different antenna: [8.10](#810-move-to-a-different-antenna-after-start_failed). |
 | `200`, `restoring_ap`, `restoring_dhcp`, `dhcp_failed` | WAIT | The watchdog repairs the access point. Do not send a create. Read again in 1 s to 2 s until `state` is `active`. After `restoring_ap`, the clients connect again and you must apply the QoS profile again. |
 | `200`, `restore_failed` | WAIT | The access point is down and the watchdog retries. Alternatives: `DELETE /access-point/{reservation_id}` to stop the retries (the reservation stays valid), or a new create. |
 | `200`, `stop_failed` | FIX | Repeat the `DELETE /access-point/{reservation_id}` that answered `503 / 1012`, after `Retry-After` (5 s). |
@@ -1206,7 +1252,7 @@ client sees and what it must do.
 | 8 | The antenna cannot do the requested setting (encryption, channel, width, generation). | `422` on the create. | Read the capabilities ([3.1](#31-select-the-type-of-access-point)), and select a setting that the antenna supports. Or release, reserve again, and try a different antenna. |
 | 9 | The radio fails one time during the start (for example, hostapd crashes). | `state: starting` for a longer time, then `state: active`. | Nothing. The server starts the radio again. |
 | 10 | The radio fails during all the starts. | `404` with `reason: reservation_invalidated` during the poll. | RESERVE AGAIN. Do not release the ID. The new reservation gets a different antenna. |
-| 11 | The start fails for a cause that is not the radio (subnet, DHCP, gateway, NAT, captive portal, hostapd configuration). | `200` with `state: start_failed` and `error`. | STOP. Show `error.message` and `error.stage`. The reservation is still valid: release it, or send a create with a different body. |
+| 11 | The start fails for a cause that is not the radio (subnet, DHCP, gateway, NAT, captive portal, hostapd configuration). | `200` with `state: start_failed` and `error`. | STOP. Show `error.message` and `error.stage`. The reservation is still valid: release it, or send a create with a different body. To try one different antenna: [8.10](#810-move-to-a-different-antenna-after-start_failed). |
 | 12 | The reservation has too little time for the start. | `404` with `reason: reservation_expired` during the poll. | Reserve again with a longer `duration_seconds`. |
 | 13 | The poll does not end in the recommended time. | `state: starting` after 120 s (8 minutes on DFS). | Release the reservation, read `GET /status`, and tell an operator. |
 | 14 | You send a different create while an access point runs or starts. | `409 / 1008`. | Stop the access point first ([3.3](#33-change-the-settings-of-the-access-point)). |

@@ -14,6 +14,9 @@
   `scripts/update_version.sh` renames the two files and updates each reference to them.
   `test_docs_version.py` makes sure that the files exist for the current version only, and that
   each reference names the current version.
+- Section 8.10 of the guide tells how an API client moves one time to a different antenna after
+  `start_failed`: it reserves the second antenna before it releases the first, and only for the
+  `error.stage` values that can depend on the antenna.
 
 ## Why
 
