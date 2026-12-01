@@ -33,7 +33,7 @@ what the unit tests model.
 - The tests reserve antennas, create access points and release all reservations at the end.
 - The test session always connects a disconnected antenna again at its end, also when a test
   fails.
-- No CI runs these tests. (The CI is disabled until 5.0.0.)
+- No CI runs these tests ([readme-dev.md](readme-dev.md#make-targets)).
 
 ## How to enable the suite
 
@@ -148,7 +148,8 @@ The checks of `test_e2e_api.py`:
 - Each encryption is examined with `hostapd_cli get_config`, and `wpa` is refused with `422`
   (HAP-10).
 - The channel width and the Wi-Fi generation are read back from `iw` and from
-  `GET /access-point/{reservation_id}` (HAP-11).
+  `GET /access-point/{reservation_id}` (HAP-11). A width of 40 MHz on 2.4 GHz is accepted, and the
+  answer shows the width that hostapd got (20 or 40).
 - `/status` with an access point that has no Internet is not `degraded` (BUG-2).
 - `/status` is read in a tight loop during create/delete and never changes to `degraded`
   (RACE-2).
@@ -185,8 +186,9 @@ skip themselves. To run them, wait one hour or restart the service.
 
 ### Antenna selection
 
-The tests use the first antenna of `GET /antennas` and find its USB port from sysfs. No port is
-fixed in the code.
+The USB tests (`test_e2e_device_loss.py`) use the first antenna of `GET /antennas` and find its
+USB port from sysfs. The other tests reserve without `interface`, thus the server selects the
+antenna. No port is fixed in the code.
 
 ## Warning: USB disconnection with an active access point
 

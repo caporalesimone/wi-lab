@@ -21,14 +21,14 @@
 
 ## Why
 
-Before 4.0.1, a lost answer could reserve an antenna with an ID that nobody knew. The antenna stayed
+Before 4.0.1, a lost answer sometimes reserved an antenna with an ID that nobody knew. The antenna stayed
 reserved until the reservation expired, and an unlimited reservation stayed until an operator
 released it. The key is in a header, not in the body, because the header `Idempotency-Key` is the
 usual place for this value.
 
 ## Where the details are
 
-- The rules for the API client and an example: [api-client-guide-4.1.0.md, 1.1](../../api-client-guide-4.1.0.md#72-the-idempotency-key).
+- The rules for the API client and an example: [api-client-guide-4.1.0.md, 7.2](../../api-client-guide-4.1.0.md#72-the-idempotency-key).
 - The input: [api-4.1.0.md, `create_reservation`](../../api-4.1.0.md#create_reservation).
 - The code `1014`: [error-codes.md](../../error-codes.md).
 - The server side (map of the keys, wait, lock): [architecture.md, section 4](../../architecture.md#4-reservation-lifecycle).

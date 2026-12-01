@@ -42,7 +42,7 @@ make test-local
 make test-local-cov
 ```
 
-The repository has no CI until 5.0.0: it needs a refactoring.
+No CI runs these tests ([readme-dev.md](readme-dev.md#make-targets)).
 
 On 2026-11-28 the folder had 1155 tests in 67 test files, and one run took approximately
 80 seconds. To get the current numbers, run `make test-local-quick`.
@@ -132,6 +132,10 @@ the work items.
 | `test_device_busy.py` | A request does not wait without limit for a busy antenna: `503 / 1006` (RACE-1) |
 | `test_strict_types.py` | A request body accepts only the documented JSON types (API-6) |
 | `test_error_codes.py` | Each error code that the API can answer is in `docs/error-codes.md` (API-3) |
+| `test_antenna_selection.py` | `antenna_selection`: how a reservation without `interface` selects a free antenna |
+| `test_antenna_state.py` | `state` of an antenna in `GET /antennas`: one value, the first that applies |
+| `test_keep_alive.py` | The server keeps an idle HTTP connection longer than the polling interval of an API client |
+| `test_qos_experimental.py` | Swagger shows that each QoS operation is experimental |
 | `test_openapi_examples.py` | Each `200` example in the OpenAPI schema agrees with its response model (API-9) |
 | `test_network_creation_recovery.py` | Retries of radio failures in a create, USB recovery, watchdog restore, and the API rules of [readme-dev.md](readme-dev.md#api-rules) |
 | `test_docs_page.py` | `/docs` hides the token in the request that Swagger UI shows |
@@ -145,7 +149,8 @@ the work items.
 |---|---|
 | `test_status_checks.py` | The health checks of `/status` look only at the processes and rules of Wi-Lab (BUG-2) |
 | `test_status_snapshot.py` | `/status` comes from one snapshot (RACE-2) |
-| `test_status_cost.py` | The check that an access point runs does not query the radio (PERF-2) |
+| `test_status_cost.py` | The check that an access point runs does not send a command to the antenna (PERF-2) |
+| `test_usage_stats.py` | The uptime in `GET /status` and the real reserved time of each antenna in `GET /antennas` |
 | `test_heartbeat.py` | Pings to the systemd watchdog (STAB-1) |
 | `test_loop_supervision.py` | A background loop continues after an exception and logs a repeated one once (WD-9) |
 

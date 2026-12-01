@@ -6,8 +6,8 @@
 
 ## What was tested
 
-The full e2e suite on the service of 4.1.0, after the restart on the code of the release (commit
-`1ebb85c`):
+The full e2e suite on the service of 4.1.0, after the restart on the code of commit `1ebb85c`.
+The corrections FS-25 and KEEPALIVE entered after this run. The run does not include them. The command:
 
 ```bash
 WILAB_E2E_SLOW=1 WILAB_E2E_RESTART=1 make test-e2e

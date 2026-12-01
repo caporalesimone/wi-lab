@@ -6,10 +6,10 @@
 ## What changed
 
 - [The API client guide](../../api-client-guide-4.1.0.md) replaces two documents:
-  `docs/ap-creation-procedure.md` and `docs/api-getting-started-4.1.0.md`. Part A is the simple
+  `docs/ap-creation-procedure.md` and `docs/api-getting-started-4.0.1.md`. Part A is the simple
   path for a simple API client. Part B has all the rules. Each answer table, each rule for a lost
   answer and each table of times is in the guide one time only.
-- The API reference is [`docs/api-4.1.0.md`](../../api-4.1.0.md) (before: `docs/api.md`).
+- The API reference is [`docs/api-4.1.0.md`](../../api-4.1.0.md). It is new in 4.1.0.
 - The file names of the two documents contain the version of the file `VERSION`.
   `scripts/update_version.sh` renames the two files and updates each reference to them.
   `test_docs_version.py` makes sure that the files exist for the current version only, and that

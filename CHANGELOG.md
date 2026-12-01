@@ -36,7 +36,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 | Document | Content |
 |---|---|
-| [docs/api-client-guide-4.1.0.md](docs/api-client-guide-4.1.0.md) | **New.** One guide for API clients: a simple path for a simple API client, then all the rules and the retry rules. It replaces `docs/ap-creation-procedure.md`. |
+| [docs/api-client-guide-4.1.0.md](docs/api-client-guide-4.1.0.md) | **New.** One guide for API clients: a simple path for a simple API client, then all the rules and the retry rules. It replaces `docs/ap-creation-procedure.md` and `docs/api-getting-started-4.0.1.md`. |
 | [docs/api-4.1.0.md](docs/api-4.1.0.md) | **New.** Every input of each operation (requirement, default, values and rules), and every field of its answer. |
 | Swagger (`/docs` on the server) | The reference of every operation. |
 

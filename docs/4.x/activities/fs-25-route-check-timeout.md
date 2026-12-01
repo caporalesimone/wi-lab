@@ -16,14 +16,14 @@ Wi-Lab stopped it after 5 s. The create failed at once, without a retry and with
 
 ## What changed
 
-1. **The read is repeated (option A).** `host_ipv4_networks()` (`wilab/network/subnet.py`) gives
+1. **The read is repeated.** `host_ipv4_networks()` (`wilab/network/subnet.py`) gives
    `HostRoutesUnavailable` when `ip route` fails or times out. `NetworkManager._select_subnet`
    repeats the selection of the subnet: a maximum of 3 reads, 2 s apart (`SUBNET_ATTEMPTS`,
    `SUBNET_RETRY_DELAY` in `wilab/wifi/startup.py`). Only the first start of a create repeats the
    read: the later rounds read one time. Thus a create on a channel that is not DFS stays inside
    the 120 s that the API client guide recommends (worst case approximately 100 s). A cancel or the
    end of the reservation stops the repetition. An output that cannot be read is not repeated.
-2. **The failure has a stage (option C).** If no subnet can be selected (the routes after the
+2. **The failure has a stage.** If no subnet can be selected (the routes after the
    last read, or no free `/24`), the start ends in `start_failed` with `stage: subnet` and the
    message `Failed to select the subnet: ...`. It is not a radio failure: no quarantine.
 

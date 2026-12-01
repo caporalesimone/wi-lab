@@ -25,6 +25,7 @@ Typical use-cases: automated wireless testing, RF/antenna benchmarking, classroo
 | **wpa_supplicant** | Not used by Wi-Lab. The installer offers to disable and mask it when the host does not use it as a Wi-Fi client. |
 | **Hardware** | One or more USB WiFi adapters with AP-mode support (`iw list \| grep AP`) |
 | **Network** | Ethernet interface with Internet access (for NAT uplink) |
+| **Docker** | Docker must be installed and its daemon must run. The installer uses it to build the frontend. The installer does not install it. |
 | **RAM** | 2 GB+ |
 
 All system packages (hostapd, dnsmasq, iptables, iw, python3 …) are installed automatically by the installer.
@@ -83,8 +84,8 @@ The repository has no CI until 5.0.0: it needs a refactoring.
 Run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 Every setting is required: the service does not start if one is missing, so each value is a
-deliberate choice. Only `hostapd_debug_dir` (diagnostics) and the `antennas` section may be left
-out; `protected_commands_password` and `cors_origins` may be `null` to turn their feature off.
+deliberate choice. Only `hostapd_debug_dir` (diagnostics), the `antennas` section and
+`watchdog.drivers` may be left out; `protected_commands_password` and `cors_origins` may be `null` to turn their feature off.
 `config.example.yaml` documents each one.
 
 `log_level` sets what the journal keeps. `INFO` (recommended) keeps the history: networks,
@@ -94,7 +95,7 @@ failures Wi-Lab repaired by itself, `ERROR` only what needs someone to act. What
 `journalctl -u wi-lab -p err` (or `-p warning`) shows only the most important lines.
 
 ```yaml
-log_level: "INFO"                       # DEBUG, INFO (recommended), WARNING or ERROR: see below
+log_level: "INFO"                       # DEBUG, INFO (recommended), WARNING or ERROR: see above
 auth_token: "change-me"                 # Bearer token for API authentication
 protected_commands_password: "change-me" # Maintenance endpoints; null disables them
 api_port: 8080
@@ -114,6 +115,11 @@ dns_server: "208.67.222.222"            # DNS handed to Wi-Fi clients
 internet_enabled_by_default: true
 country_code: "IT"                      # WiFi regulatory domain
 # hostapd_debug_dir: "/var/log/wilab/hostapd"   # optional: reports of failed hostapd starts
+
+# Watchdog: how many repairs of an antenna before its quarantine
+watchdog:
+  ap_restores:   {limit: 3, window_minutes: 60}
+  dhcp_restarts: {limit: 3, window_minutes: 60}
 
 # Optional names and DFS choice; every AP-capable Wi-Fi interface is discovered automatically
 antennas:
@@ -135,38 +141,8 @@ Wi-Lab skips `/24` subnets that overlap the host network when starting an AP.
 
 ## Service Management
 
-Everything is managed through the **Makefile**. Run `make` (no arguments) to see all targets:
-
-```
-Wi-Lab Development Targets
-
-Virtual Environment:
-  make venv              Create local Python virtual environment
-  make clean-venv        Remove virtual environment
-
-Testing (Local - uses venv):
-  make test-local        Run unit tests with verbose output
-  make test-local-quick  Run unit tests with minimal output
-  make test-local-cov    Run unit tests with coverage report (HTML)
-
-Testing (E2E - on the Wi-Lab machine, against the running service):
-  make test-e2e          API + server checks, no USB unplug
-  make test-e2e-usb      Also simulate USB unplugs (WD-4/WD-5)
-  Add WILAB_E2E_SLOW=1 for long tests; see docs/e2e-testing.md
-
-Code Quality:
-  make lint              Run ruff linter
-  make lint-fix          Fix code style issues with ruff
-  make type-check        Run mypy type checker
-
-Frontend:
-  make build-frontend    Build minified production frontend (via Docker)
-
-Service Management (requires root):
-  make stop              Stop Wi-Lab systemd service
-  make start             Start Wi-Lab systemd service
-  make restart           Restart Wi-Lab systemd service
-```
+Everything is managed through the **Makefile**. Run `make` (no arguments) to see all targets.
+The table of the targets is in [docs/readme-dev.md](docs/readme-dev.md#make-targets).
 
 ---
 

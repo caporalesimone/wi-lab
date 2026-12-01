@@ -12,7 +12,7 @@
 | 3 | The script wrote "Aligned versions" also when `sed` found nothing. | If a file does not have the new version, the script stops with an error. |
 | 4 | `pyproject.toml` declared the markers `unit`, `integration` and `api`. No test used them. | The three markers are removed. |
 | 5 | `Server.iw_txpower_dbm` in `tests/e2e-tests/wilab_e2e.py` was not used. | It is removed. |
-| 6 | The docstring of `tests/e2e-tests/conftest.py` did not tell `WILAB_E2E_RESTART`. | The docstring tells it. |
+| 6 | The docstring of `tests/e2e-tests/conftest.py` did not show `WILAB_E2E_RESTART`. | The docstring shows it. |
 
 `test_update_version.py` checks the items 1, 2 and 3. The procedure to change the version is in
 [readme-dev.md](../../readme-dev.md).
@@ -20,4 +20,4 @@
 ## Why
 
 The version of `frontend/package-lock.json` was corrected by hand in 4.0.1 and 4.1.0. A script
-that tells "Aligned versions" when a file is not aligned hides the error.
+that writes "Aligned versions" when a file is not aligned hides the error.

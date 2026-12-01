@@ -13,7 +13,7 @@ The web UI already sent the field.
 
 ## Why
 
-Decision of the user: the API client must select this value explicitly. It changes which clients
+The API client must select this value explicitly. It changes which clients
 can connect, thus a default that the API client does not see is not correct.
 
 ## Where the details are

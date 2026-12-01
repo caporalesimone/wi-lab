@@ -11,6 +11,7 @@ This document describes the server only. The other topics have their own home do
 | What an API client does with each answer, and the retry rules | [API client guide](api-client-guide-4.1.0.md) |
 | Error codes | [Error codes](error-codes.md) |
 | API reference | Swagger UI at `/docs` |
+| Inputs and answer fields of each operation | [API reference](api-4.1.0.md) |
 | Changes that Wi-Lab makes on the host network | [Networking](networking.md) |
 
 Terms: an *antenna* is a Wi-Fi interface that Wi-Lab manages. A *client* is a Wi-Fi station.
@@ -202,7 +203,7 @@ The rules for the API client (when to repeat a request) are in the
 | The interface of a free antenna is gone | Discovery does not find it for 4 scans (approximately 2 minutes). | Discovery retires the antenna. If the interface comes back, discovery adds it as a new antenna. | The antenna leaves `GET /antennas`. |
 | A host command does not end | Each command has a time limit (8 s by default, 1 s for a status probe, 15 s for `usbreset`). `iptables` waits a maximum of 5 s for the xtables lock. | `SIGKILL`. The operation fails as a command failure and its caller rolls back or tries again. | The result of the operation that failed (see the tables above). |
 | A host command stays blocked in the kernel | No exit 2 s after `SIGKILL` (`CommandStuck`). | The operation fails and releases the antenna lock. The server keeps a count of these processes. It does not restart itself ([section 12](#12-known-limitations)). | `GET /status` is `degraded` (`command_stuck`, `checks.commands.stuck`). |
-| A slow operation holds an antenna | An API request waits a maximum of 5 s for the antenna lock. Background loops do not wait. | The request ends without a change. The loop skips the antenna until its next pass. `GET /status` never waits. | `503 / 1006` with `Retry-After: 2`. |
+| A slow operation holds an antenna | An API request waits a maximum of 5 s for the antenna lock. The watchdog waits a maximum of 1.5 s. The expiry loop does not wait. | The request ends without a change. The loop skips the antenna until its next pass. `GET /status` never waits. | `503 / 1006` with `Retry-After: 2`. |
 | A background loop stops | Each loop records a heartbeat. No heartbeat for 3 minutes. A restore of the watchdog records the heartbeat while it waits for hostapd: a long restore on a DFS channel is not a stopped loop. | The pings to systemd stop only when no reservation is valid and no USB recovery runs. Then systemd restarts the service. | `GET /status` is `degraded` (`loop_stalled`, `checks.loops.stale`). |
 | An exception occurs in a background loop | Each loop catches every exception. | The loop writes the traceback one time for a repeated error and continues. | Nothing. |
 | The service stops without a shutdown | systemd (`Restart=always`, `RestartSec=10s`). | The new process removes the rules, the processes, the files and the `wilab-ifbN` devices of the previous run ([section 2](#2-start-of-the-service-and-antenna-discovery)). Reservations and quarantine are lost. | `404` with `reservation_not_found` for an old reservation ID. |
@@ -279,7 +280,7 @@ Notes:
 - `start()` does the steps of the diagram in this fixed order. `stop()` stops them at shutdown
   ([section 9](#9-expiry-and-shutdown)).
 - The managed antennas exist in one place, the `DeviceRegistry` (ARCH-4). Reservations
-  allocate in its order. The subnet allocator gives subnets in its order. `GET /status` lists
+  use its order for `antenna_selection`. The subnet allocator gives subnets in its order. `GET /status` lists
   it. Each `Device` has its lock. No other object keeps a list of antennas, and the
   configuration never changes at runtime.
 - The watchdog subscribes to the registry when it starts. The registry starts one watcher
@@ -294,7 +295,7 @@ flowchart TD
     S["device-discovery thread starts with the API"] --> SC["scan now<br/>(only the first scan logs configuration warnings)"]
     SC --> RT["retire antennas whose interface is gone<br/>for 4 scans, if nothing holds them"]
     RT --> A{"new antennas that support AP mode?"}
-    A -->|yes| ADD["add to the DeviceRegistry (the watchdog starts to monitor them),<br/>reset the interface, fill the channel cache"]
+    A -->|yes| ADD["reset the interface, add to the DeviceRegistry<br/>(the watchdog starts to monitor them), fill the channel cache"]
     A -->|no| N
     ADD --> N{"no antenna managed?"}
     N -->|yes| F["wait 5 s"]
@@ -316,11 +317,12 @@ Each scan (`DeviceDiscovery.scan()`) does these steps:
    phy), not disabled and not the upstream interface.
 5. It writes the rule that keeps systemd-networkd away from the antennas
    ([section 10](#10-host-state-and-files)) and does the `wpa_supplicant` check.
-6. It adds the new antennas to the `DeviceRegistry`. The antennas already in the registry keep
-   their position and their subnet. The scan reads the labels from the file for this scan only
-   and does not change the loaded `AppConfig`.
-7. It resets the interface of each new antenna (below) and starts a `channel-cache-scan` thread
-   that fills the channel cache.
+6. It resets the interface of each new antenna (below). A reservation cannot get the antenna
+   before the reset. The scan reads the labels from the file for this scan only and does not
+   change the loaded `AppConfig`.
+7. It adds the new antennas to the `DeviceRegistry`. The antennas already in the registry keep
+   their position and their subnet. Then it starts a `channel-cache-scan` thread that fills the
+   channel cache.
 
 A scan never disables or renames a managed antenna. For that, restart the service. If a scan
 fails (for example because `config.yaml` is not valid), discovery writes the error one time and
@@ -440,9 +442,9 @@ flowchart TB
     Background --> Children
 ```
 
-Other short-lived threads: `child-output-<pid>` reads the output of each hostapd,
-`shutdown-<interface>` releases one antenna at shutdown, and each captive portal has its web
-server thread.
+Other threads: `child-output-<pid>` reads the output of each hostapd, `shutdown-<interface>`
+releases one antenna at shutdown, `captive-portal-<interface>` is the web server of a captive
+portal, and `qos-profile-<interface>` runs a QoS profile.
 
 ### Locks
 
@@ -516,8 +518,9 @@ stateDiagram-v2
   repairs. The server counts radio failures for each create request, not for each reservation.
 - **Expiry uses the monotonic clock** (STAB-5). The `expires_at` that the API shows is a
   wall-clock time, calculated one time. A change of the wall clock does not move the expiry.
-- **Allocation** takes the first antenna, in the order of the registry, that is not reserved
-  and not quarantined. A request can also name one antenna (`interface`). If no antenna is
+- **Allocation** selects one antenna that is not reserved and not quarantined. The setting
+  `antenna_selection` gives the rule: `sequential` (the first in the order of the registry),
+  `round_robin`, `least_reserved` or `random`. A request can also name one antenna (`interface`). If no antenna is
   free, the server first cleans the expired reservations. Then it answers:
 
   | State of the antennas | Answer |
@@ -859,7 +862,7 @@ flowchart TD
 
 | Layer | Where | Cause | Limit |
 |---|---|---|---|
-| 1. Internal retry | In one round (`RetryPolicy` and `run_startup` in `wifi/startup.py`) | Radio failure of the `hostapd` stage, on the two bands: hostapd segfault, failed beacon setup and interface initialization (`HostapdInitFailure`), time limit of the radio preparation or of the readiness. First round of the create only. | A maximum of 3 starts (`STARTUP_ATTEMPTS`), 1 s apart (`STARTUP_RETRY_DELAY`), while the reservation is valid. There is no time budget (REV-5): each start has its full readiness time limit. If the last start fails, the round counts as **one** radio failure. |
+| 1. Internal retry | In one round (`RetryPolicy` and `run_startup` in `wifi/startup.py`) | Radio failure of the `hostapd` stage, on the two bands: hostapd segfault, failed beacon setup and interface initialization (`HostapdInitFailure`), failed scan of the neighbour access points (`HostapdScanFailure`), time limit of the radio preparation or of the readiness. First round of the create only. | A maximum of 3 starts (`STARTUP_ATTEMPTS`), 1 s apart (`STARTUP_RETRY_DELAY`), while the reservation is valid. There is no time budget (REV-5): each start has its full readiness time limit. If the last start fails, the round counts as **one** radio failure. |
 | 2. Paused retry | Same create job (`_start_with_retries` in `api/routes/network.py`, `CREATE_RETRY_DELAYS`) | Radio failure of a round | 3 rounds for each create, with pauses of 5 s and 10 s. Each pause occurs only if the reservation has time for the pause and one start (`AP_READY_TIMEOUT` or `DFS_READY_TIMEOUT`, plus `START_MARGIN` of 5 s). The job holds the antenna lock during the pauses. |
 | 3. Quarantine and USB recovery | Background worker | Third radio failure of a create, a rollback that failed, or a failed watchdog restore | 10 rounds, a minimum of 60 s apart, USB antennas only. After that, and for each other quarantine, a periodic re-probe ([8.1](#81-re-probe-of-unavailable-antennas)). |
 
@@ -869,7 +872,8 @@ Notes:
   on an immediate new start.
 - **Durations.** A start without failures takes approximately 0.5 s. One internal retry adds
   approximately 2 to 3 s, two add approximately 5 to 6 s. With every round of layer 2, the
-  worst case is approximately 80 s on a channel that is not DFS. On a DFS channel each start
+  worst case is approximately 80 s on a channel that is not DFS (approximately 100 s if the read
+  of the host routes is repeated). On a DFS channel each start
   can wait 75 s for the radar check, thus the worst case is some minutes.
 - **The read of the host routes.** It is repeated inside one start (a maximum of 3 reads, see
   the `subnet` step above), not with the rounds of layer 2.
@@ -938,7 +942,7 @@ sequenceDiagram
     A->>RM: create(duration)
     RM->>RM: clean expired reservations (their cleanup runs here, with the antenna lock)
     Note over RM: a failed cleanup keeps its antenna held (repeated with backoff),<br/>it counts as reserved below
-    alt first antenna of the registry that is free and not quarantined
+    alt a free antenna that is not quarantined (selected by antenna_selection)
         RM-->>A: Reservation(id, device, expiry)
         A-->>C: 200 reservation_id, interface, expires_at, expires_in
     else an antenna is in USB recovery
@@ -959,7 +963,7 @@ sequenceDiagram
         A-->>C: 503
     else
         A->>A: band_options(): same rules as validate_network
-        A-->>C: 200 device, encryptions, bands
+        A-->>C: 200 interface, encryptions, bands
     end
     end
 
@@ -998,8 +1002,8 @@ sequenceDiagram
         NM->>RM: quarantine the antenna, invalidate the reservation
         Note over J: job removed, GET answers 404 reservation_invalidated
     end
+    NM->>NM: subnet (a maximum of 3 reads in round 1), interface check
     loop Layer 1: a maximum of 3 starts, no time budget (round 1 only)
-        NM->>NM: subnet, interface check
         NM->>H: ip link down, iw set type managed, hostapd -d hostapd.conf
         H-->>NM: output events, control socket, state ENABLED (time limit 10 s, 75 s on DFS)
         alt radio failure (segfault, beacon or init failure, readiness time limit)
@@ -1044,7 +1048,7 @@ sequenceDiagram
 
     rect rgba(128,128,128,0.08)
     Note over C,EX: While the access point runs
-    loop Every 5 s, only when the antenna lock is free
+    loop Every 5 s (a maximum wait of 1.5 s for the antenna lock)
         WD->>NM: active access point? stop_failed? reservation valid?
         alt stop_failed (a stop did not complete)
             WD->>WD: no action (a repair cancels the stop of the API client)
@@ -1127,7 +1131,8 @@ Each antenna has a watcher thread (`ap-watchdog-<interface>`). It runs every 5 s
 - All that the watchdog remembers about the antenna between two passes (probe misses, restore
   times, a pending restore) is in its `DeviceWatch`. Thus a test can run thousands of ticks
   with a simulated clock and no thread.
-- A tick runs only if the antenna lock is free. It never waits.
+- A tick waits a maximum of 1.5 s (`LOCK_WAIT`) for the antenna lock. If the lock is not free
+  then, the tick does nothing.
 - A tick never raises an exception (WD-9). For a repeated error it writes the traceback
   one time.
 
@@ -1163,7 +1168,7 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
-    T["tick every 5 s, or after a wake-up"] --> L{"antenna lock free?"}
+    T["tick every 5 s, or after a wake-up"] --> L{"antenna lock free in 1.5 s?"}
     L -->|no| T
     L -->|yes| A{"active access point with a current reservation,<br/>not expired, no release in progress?"}
     A -->|no| CLR["clear the repair state"] --> T

@@ -23,8 +23,8 @@ An API client developer does not need this guide. The API client procedure is in
 The unit tests do not need the Wi-Fi tools. The service needs them.
 
 ```bash
-# WiFi and network management tools
-sudo apt-get install -y hostapd dnsmasq iptables iw
+# Wi-Fi tools and host tools (the list is in install/01-preconditions/04-tools.sh)
+sudo apt-get install -y hostapd dnsmasq iptables iw iproute2 udev usbutils kmod procps
 
 # Development tools
 sudo apt-get install -y git build-essential python3-dev python3-pip python3-venv
@@ -64,6 +64,7 @@ source .venv/bin/activate
 | `ruff` | Linter and code formatter |
 | `mypy` | Static type checker |
 | `types-PyYAML`, `types-jsonschema` | Type stubs for `mypy` |
+| `packaging` | Read of the requirement files in `test_requirements_lock.py` |
 
 `requirements.lock` pins each runtime dependency of `requirements.txt` to one version. Use
 `make lock` to make it again. Then run the tests before you commit the file.
@@ -132,7 +133,7 @@ The sequence of calls for an API client is in
 ## Make Targets
 
 `make help` shows the full list. The [Makefile](../Makefile) is the only entry point for the
-checks. The repository has no CI until 5.0.0: it needs a refactoring.
+checks. The repository has no CI until 5.0.0. The CI needs a refactoring first.
 
 | Target | Function |
 |---|---|
@@ -237,11 +238,13 @@ reads the OpenAPI schema and makes sure that each operation obeys these rules:
    `API_DESCRIPTION`.
 6. Write the texts that Swagger shows (descriptions, summaries, examples, error messages) in
    ASD-STE100.
-7. Add unit tests for each status that the operation can answer.
-8. If an API client can see the change, add one short line to the open version in `CHANGELOG.md`.
+7. Add a section for the operation to [api-4.1.0.md](api-4.1.0.md): one row for each input and
+   one row for each field of the successful answer. `test_api_md.py` checks it.
+8. Add unit tests for each status that the operation can answer.
+9. If an API client can see the change, add one short line to the open version in `CHANGELOG.md`.
    Do not write the API details there. If the change touches the API client procedure, update
    [api-client-guide-4.1.0.md](api-client-guide-4.1.0.md).
-9. Do the [checks before a commit](#before-a-commit).
+10. Do the [checks before a commit](#before-a-commit).
 
 ---
 
@@ -338,28 +341,16 @@ service. The lines that the service writes before it loads the configuration alw
 
 ### Use the Python Debugger
 
-```python
-# Add a breakpoint in the code
-def my_function():
-    result = something()
-    breakpoint()  # The program stops here
-    return result
-```
-
-```bash
-# Run the test with -s, so that the debugger can read the terminal
-.venv/bin/pytest tests/unit-tests/test_api.py -v -s
-```
+The procedure is in [unit-testing.md](unit-testing.md#use-the-python-debugger).
 
 ### Read the Service Logs
 
 ```bash
 # Follow the journal of the service
 sudo journalctl -u wi-lab.service -f
-
-# Events that need a person (ERROR and above, by journal priority)
-sudo journalctl -u wi-lab.service -p err
 ```
+
+The commands that filter by priority are in [Logging rules](#logging-rules).
 
 More procedures are in [troubleshooting.md](troubleshooting.md).
 
@@ -379,6 +370,8 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
   | API client procedure and retry rules | [api-client-guide-4.1.0.md](api-client-guide-4.1.0.md) |
   | Error codes | [error-codes.md](error-codes.md) |
   | API reference | Swagger UI at `/docs`, generated from the code in `wilab/api/` |
+  | Inputs and answer fields of each operation | [api-4.1.0.md](api-4.1.0.md) |
+  | What entered each release | [4.x/4.x-implemented.md](4.x/4.x-implemented.md) |
 
 - `scripts/export_api_docs.py --out <directory>` builds the offline API documentation.
 
@@ -388,7 +381,7 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 
 ### Before a Commit
 
-Do these checks. All must be clean. No CI does them for you: the repository has no CI until 5.0.0, it needs a refactoring.
+Do these checks. All must be clean. No CI does them for you ([Make Targets](#make-targets)).
 
 1. `make test-local-quick` (`make test-local` adds the coverage report).
 2. `make lint` (`make lint-fix` corrects the style problems that it can).

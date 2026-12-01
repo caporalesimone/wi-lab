@@ -18,4 +18,4 @@ The precheck findings and the cleanup at the start are in
 1. A missing command must stop the service at the start, with a clear message, not fail later
    during a create.
 2. The old directories `/tmp/wilab-*` are in `/tmp`, where each user can write. A link there
-   could make root delete the files of a different directory.
+   can make root delete the files of a different directory.
