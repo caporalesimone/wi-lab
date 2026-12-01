@@ -30,7 +30,7 @@
 #            HTTP request that changes something (POST, PUT, DELETE) or fails (4xx, 5xx):
 #            the record of who did what. Recommended.
 #   DEBUG    INFO, plus the details for debugging, among them every successful read
-#            (GET /status, GET .../network): clients poll them every few seconds, so
+#            (GET /status, GET .../access-point/{reservation_id}): clients poll them every few seconds, so
 #            this level fills the journal. Use it only while investigating.
 #
 # The change applies after a restart of the service (sudo systemctl restart wi-lab).
@@ -53,7 +53,7 @@ log_level: "INFO"
 # ==================================================================================================
 
 # Bearer token for REST API authentication
-# This token must be sent with every API request (except GET /api/v2/qos/profiles, the QoS catalogue)
+# This token must be sent with every API request
 # 
 # SECURITY: Change this to a strong token!
 # Generate a secure token with: python3 -c 'import secrets; print(secrets.token_urlsafe(32))'

@@ -213,7 +213,7 @@ def execute_command(
     quiet: bool = False,
 ) -> str:
     """
-    Execute a shell command safely.
+    Run a command (no shell).
 
     Args:
         cmd: List of command arguments

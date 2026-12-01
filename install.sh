@@ -1,9 +1,9 @@
 #!/bin/bash
 
 ################################################################################
-# Stage 0: Preconditions (OS check, Docker check, tools, config)
-# Stage 1-5: Installation stages (venv, systemd, frontend, etc.)
-# Stage 99: Final tests
+# install/01-preconditions: checks (OS, Docker, config, tools, network)
+# install/02-install-stages: installation (venv, systemd unit, frontend, ...)
+# install/03-tests: final tests
 #
 # Usage: sudo bash install.sh
 ################################################################################
@@ -61,7 +61,6 @@ echo ""
 
 # Dynamically discover installation stages
 # Find all stage scripts matching pattern [0-9][0-9]-*.sh and sort numerically
-# Exclude common.sh (library file)
 mapfile -t STAGES < <(find "$INSTALL_DIR/02-install-stages" -maxdepth 1 -type f -name '[0-9][0-9]-*.sh' | sort -V)
 
 ################################################################################
@@ -152,24 +151,24 @@ API_PORT=$(get_api_port)
 BASE_URL="http://${GATEWAY_IP}:${API_PORT}"
 
 echo -e "${CYAN}📱 FRONTEND:${NC}"
-echo "   Webpage:        ${GREEN}${BASE_URL}/${NC}"
+echo -e "   Webpage:        ${GREEN}${BASE_URL}/${NC}"
 echo ""
 echo -e "${CYAN}🔌 API ENDPOINTS:${NC}"
-echo "   Status:         ${GREEN}${BASE_URL}/api/v2/status${NC}"
-echo "   Antennas:       ${GREEN}${BASE_URL}/api/v2/antennas${NC}"
+echo -e "   Status:         ${GREEN}${BASE_URL}/api/v2/status${NC}"
+echo -e "   Antennas:       ${GREEN}${BASE_URL}/api/v2/antennas${NC}"
 echo ""
 echo -e "${CYAN}📖 DOCUMENTATION:${NC}"
-echo "   Swagger UI:     ${GREEN}${BASE_URL}/docs${NC}"
-echo "   ReDoc:          ${GREEN}${BASE_URL}/redoc${NC}"
-echo "   OpenAPI Schema: ${GREEN}${BASE_URL}/openapi.json${NC}"
+echo -e "   Swagger UI:     ${GREEN}${BASE_URL}/docs${NC}"
+echo -e "   ReDoc:          ${GREEN}${BASE_URL}/redoc${NC}"
+echo -e "   OpenAPI Schema: ${GREEN}${BASE_URL}/openapi.json${NC}"
 echo ""
 echo -e "${CYAN}📚 DOCUMENTATION FILES:${NC}"
-echo "   Installation:   ${GREEN}docs/installation-guide.md${NC}"
-echo "   Networking:     ${GREEN}docs/networking.md${NC}"
-echo "   API Client Guide: ${GREEN}docs/api-client-guide-4.1.0.md${NC}"
-echo "   Troubleshooting:${GREEN}docs/troubleshooting.md${NC}"
-echo "   Dev Guide:      ${GREEN}docs/readme-dev.md${NC}"
-echo "   Unit Testing:   ${GREEN}docs/unit-testing.md${NC}"
+echo -e "   Installation:   ${GREEN}README.md${NC}"
+echo -e "   Networking:     ${GREEN}docs/networking.md${NC}"
+echo -e "   API Client Guide: ${GREEN}docs/api-client-guide-4.1.0.md${NC}"
+echo -e "   Troubleshooting:${GREEN}docs/troubleshooting.md${NC}"
+echo -e "   Dev Guide:      ${GREEN}docs/readme-dev.md${NC}"
+echo -e "   Unit Testing:   ${GREEN}docs/unit-testing.md${NC}"
 echo ""
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

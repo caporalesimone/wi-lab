@@ -82,8 +82,10 @@ PY
     fi
 
     # Check which commands are missing
+    # `type -P` finds only a file in PATH: `command -v kill` is true for the shell builtin,
+    # but the service needs the program (wilab/precheck.py uses shutil.which).
     for cmd in "${REQUIRED_CMDS[@]}"; do
-        if ! command -v "$cmd" >/dev/null 2>&1; then
+        if ! type -P "$cmd" >/dev/null 2>&1; then
             missing+=("$cmd")
             if [[ -n "${CMD_TO_PKGS[$cmd]}" ]]; then
                 for pkg in ${CMD_TO_PKGS[$cmd]}; do
@@ -174,7 +176,7 @@ echo ""
 log_info "Verifying installation..."
 still_missing=()
 for cmd in $missing_tools; do
-    if ! command -v "$cmd" >/dev/null 2>&1; then
+    if ! type -P "$cmd" >/dev/null 2>&1; then
         still_missing+=("$cmd")
     fi
 done

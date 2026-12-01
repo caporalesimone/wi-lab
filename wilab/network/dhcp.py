@@ -31,7 +31,7 @@ class DhcpServerError(Exception):
 class DhcpServer:
     """
     Manages dnsmasq DHCP server for WiFi AP networks.
-    Uses static configuration from config.yaml - one subnet per interface.
+    The subnet of each interface comes from the subnet allocator.
     """
 
     def __init__(self) -> None:

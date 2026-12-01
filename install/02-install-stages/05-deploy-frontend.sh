@@ -49,6 +49,6 @@ log_info "Frontend files available at: $BUILD_OUTPUT"
 
 echo ""
 log_info "FastAPI will serve these files from: $BUILD_OUTPUT"
-log_info "Access the frontend at: http://localhost:8080/"
+log_info "Access the frontend at: http://localhost:$(get_api_port)/"
 
 log_success "Frontend deployment completed"

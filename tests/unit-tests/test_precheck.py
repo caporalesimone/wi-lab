@@ -156,3 +156,10 @@ def test_a_wrong_config_exits_78_with_the_reason_logged(monkeypatch, caplog):
         main.main()
     assert exc.value.code == 78
     assert any("min_timeout" in r.getMessage() and r.levelno == logging.CRITICAL for r in caplog.records)
+
+
+def test_the_installer_looks_for_programs_not_for_shell_builtins():
+    """`command -v kill` is true for the bash builtin; the service needs the program (shutil.which)."""
+    installer = Path("install/01-preconditions/04-tools.sh").read_text()
+    assert 'command -v "$cmd"' not in installer
+    assert installer.count('type -P "$cmd"') == 2

@@ -24,7 +24,7 @@ def main() -> None:
     if log_findings(run_prechecks()):
         raise SystemExit(EXIT_PRECHECK_FAILED)
 
-    # ⚠️ WARNING: Running with network_mode=host impacts the host system
+    # Say what Wi-Lab changes on the host (ARCH-9).
     log_host_impact_warning()
 
     # A wrong config.yaml is fixed by a person, not by a restart: exit 78 like a
@@ -70,7 +70,6 @@ KEEP_ALIVE_SECONDS = 60
 
 def reload_drivers_only(path: str | None) -> int:
     """Reload the driver of the adapters Wi-Lab would manage; the service must be stopped."""
-    from wilab.config import load_config
     from wilab.wifi.discovery import default_route_interfaces, discover_radios
     from wilab.wifi.drivers import reload_drivers, service_is_running
 
