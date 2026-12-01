@@ -16,6 +16,8 @@ from conftest import (
     make_config,
     network_body,
     registry_of,
+    reservation_body,
+    with_key,
 )
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -447,8 +449,7 @@ def test_slow_lifecycle_operation_does_not_block_event_loop(operation, valid_tok
 
     with TestClient(app) as client:
         headers = {"Authorization": valid_token}
-        body = {"duration_seconds": 3600}
-        response = client.post("/api/v2/reservations", headers=headers, json=body)
+        response = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(3600))
         assert response.status_code == 200
         reservation_id = response.json()["reservation_id"]
         manager = context.manager
@@ -482,10 +483,10 @@ def test_slow_lifecycle_operation_does_not_block_event_loop(operation, valid_tok
 
             monkeypatch.setattr(manager, "stop_network", slow_stop)
             path = "/api/v2/reservations"
-            payload = body
+            payload = reservation_body(3600)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            operation_future = pool.submit(client.post, path, headers=headers, json=payload)
+            operation_future = pool.submit(client.post, path, headers=with_key(headers), json=payload)
             try:
                 assert started.wait(timeout=5)
                 probe_future = pool.submit(client.get, "/openapi.json")
@@ -523,7 +524,7 @@ def test_slow_ap_start_does_not_block_other_radio_or_status(valid_token, monkeyp
 
         monkeypatch.setattr(mgr.hostapd_manager, "start", start_ap)
         monkeypatch.setattr(mgr.dhcp_server, "start", lambda **kwargs: None)
-        first = client.post(reserve, headers=headers, json={"duration_seconds": 60}).json()
+        first = client.post(reserve, headers=with_key(headers), json=reservation_body(60)).json()
         first_id = first["reservation_id"]
 
         def network(rid: str) -> str:
@@ -534,7 +535,7 @@ def test_slow_ap_start_does_not_block_other_radio_or_status(valid_token, monkeyp
         try:
             assert entered.wait(timeout=5)
             second = pool.submit(
-                client.post, reserve, headers=headers, json={"duration_seconds": 60},
+                client.post, reserve, headers=with_key(headers), json=reservation_body(60),
             ).result(timeout=2)
             assert second.status_code == 200 and second.json()["interface"] == "wlan1"
             rid = second.json()["reservation_id"]
@@ -571,8 +572,8 @@ class TestReservationAPICreate:
         started = time.time()
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         assert resp.status_code == 200
         data = resp.json()
@@ -589,23 +590,23 @@ class TestReservationAPICreate:
     def test_create_reservation_requires_auth(self, client):
         resp = client.post(
             "/api/v2/reservations",
-            json={"duration_seconds": 3600},
+            json=reservation_body(3600),
         )
         assert resp.status_code == 401
 
     def test_create_reservation_invalid_duration(self, client, valid_token):
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 0},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(0),
         )
         assert resp.status_code == 422
 
     def test_create_reservation_negative_duration(self, client, valid_token):
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": -10},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(-10),
         )
         assert resp.status_code == 422
 
@@ -614,15 +615,15 @@ class TestReservationAPICreate:
         # Config has 1 device (wls16), reserve it
         first = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 120},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(120),
         )
         assert first.status_code == 200
         # Try again — should get 409
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         assert resp.status_code == 409
         data = resp.json()["detail"]
@@ -639,8 +640,8 @@ class TestReservationAPIGivenInterface:
 
     def _reserve(self, client, token, **body):
         return client.post(
-            "/api/v2/reservations", headers={"Authorization": token},
-            json={"duration_seconds": 3600, **body},
+            "/api/v2/reservations", headers=with_key({"Authorization": token}),
+            json=reservation_body(3600, **body),
         )
 
     def test_given_interface_is_reserved(self, client, valid_token, context):
@@ -675,8 +676,8 @@ class TestReservationAPIGet:
         # Create first
         create_resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         rid = create_resp.json()["reservation_id"]
 
@@ -710,8 +711,8 @@ class TestReservationAPIDelete:
     def test_delete_reservation_success(self, client, valid_token):
         create_resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         rid = create_resp.json()["reservation_id"]
 
@@ -737,8 +738,8 @@ class TestReservationAPIDelete:
         """After DELETE, GET on same token must return 404."""
         create_resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         rid = create_resp.json()["reservation_id"]
         client.delete(
@@ -785,8 +786,8 @@ class TestReservationAPIDeleteAll:
 
     def _reserve(self, client, valid_token):
         resp = client.post(
-            "/api/v2/reservations", headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            "/api/v2/reservations", headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         assert resp.status_code == 200
         return resp.json()["reservation_id"]
@@ -892,8 +893,8 @@ class TestUnlimitedReservation:
         config = context.config
         monkeypatch.setattr(config, "allow_unlimited_reservation", True)
         headers = {"Authorization": valid_token}
-        assert client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 0}).status_code == 200
-        response = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 120})
+        assert client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(0)).status_code == 200
+        response = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(120))
         assert response.status_code == 409
         detail = response.json()["detail"]
         assert detail["code"] == 1005
@@ -919,8 +920,8 @@ class TestReservationDeleteStopsNetwork:
         # Create reservation
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         rid = resp.json()["reservation_id"]
         device_id = resp.json()["interface"]
@@ -948,8 +949,8 @@ class TestReservationDeleteStopsNetwork:
         """DELETE reservation succeeds even when no network is active (no stop_network call)."""
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         rid = resp.json()["reservation_id"]
 
@@ -968,8 +969,8 @@ class TestReservationDeleteStopsNetwork:
 
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         reservation = client.app.state.context.reservations.get(resp.json()["reservation_id"])
         mgr = self._ensure_manager(client, valid_token)
@@ -985,8 +986,8 @@ class TestReservationDeleteStopsNetwork:
         monkeypatch.setattr(mgr, "stop_network", stop)
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         assert resp.status_code == 200
         assert resp.json()["interface"] == device_id
@@ -995,8 +996,7 @@ class TestReservationDeleteStopsNetwork:
     def test_expired_cleanup_failure_returns_409_and_allows_retry(self, client, valid_token, monkeypatch):
 
         headers = {"Authorization": valid_token}
-        body = {"duration_seconds": 3600}
-        response = client.post("/api/v2/reservations", headers=headers, json=body)
+        response = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(3600))
         reservation = client.app.state.context.reservations.get(response.json()["reservation_id"])
         manager = self._ensure_manager(client, valid_token)
         device_id = reservation.device_id
@@ -1007,14 +1007,14 @@ class TestReservationDeleteStopsNetwork:
             raise RuntimeError("cleanup failed")
 
         monkeypatch.setattr(manager, "stop_network", fail)
-        response = client.post("/api/v2/reservations", headers=headers, json=body)
+        response = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(3600))
         assert response.status_code == 409  # C: held by the cleanup, try again later
         assert response.json()["detail"]["code"] == 1005
         assert response.json()["detail"]["next_available_in"] is not None
         manager._cleanup_retry_at.clear()  # the backoff is over
 
         monkeypatch.setattr(manager, "stop_network", lambda did: manager.active.pop(did))
-        response = client.post("/api/v2/reservations", headers=headers, json=body)
+        response = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(3600))
         assert response.status_code == 200
         assert response.json()["interface"] == device_id
 
@@ -1022,8 +1022,8 @@ class TestReservationDeleteStopsNetwork:
         """C: the release never fails; the antenna stays held until the background cleanup works."""
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         rid = resp.json()["reservation_id"]
         device_id = resp.json()["interface"]
@@ -1048,8 +1048,8 @@ class TestReservationDeleteStopsNetwork:
         assert resp.status_code == 404
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         assert resp.status_code == 409  # still held by the failed cleanup
         assert resp.json()["detail"]["code"] == 1005
@@ -1067,8 +1067,8 @@ class TestReservationDeleteStopsNetwork:
         client.app.state.context.reservations.expire()  # the background sweep
         resp = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
         assert resp.status_code == 200
         assert resp.json()["interface"] == device_id
@@ -1078,8 +1078,8 @@ class TestReservationDeleteStopsNetwork:
         # Create reservation (test config has 1 device)
         r1 = client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         ).json()
 
         mgr = self._ensure_manager(client, valid_token)
@@ -1106,8 +1106,8 @@ class TestReservationDeleteStopsNetwork:
         """DELETE all reservations succeeds when no networks are active."""
         client.post(
             "/api/v2/reservations",
-            headers={"Authorization": valid_token},
-            json={"duration_seconds": 3600},
+            headers=with_key({"Authorization": valid_token}),
+            json=reservation_body(3600),
         )
 
         mgr = self._ensure_manager(client, valid_token)
@@ -1160,7 +1160,7 @@ class TestGoneReasons:
     ])
     def test_every_endpoint_with_an_id_answers_the_reason(self, client, valid_token, method, suffix):
         headers = {"Authorization": valid_token}
-        rid = client.post("/api/v2/reservations", headers=headers, json={"duration_seconds": 60}).json()[
+        rid = client.post("/api/v2/reservations", headers=with_key(headers), json=reservation_body(60)).json()[
             "reservation_id"]
         assert client.delete(f"/api/v2/reservations/{rid}", headers=headers).status_code == 200
         kwargs = {"json": network_body(ssid="x", channel=6, encryption="open", band="2.4ghz",
@@ -1231,10 +1231,10 @@ def two_antennas(tmp_path, monkeypatch):
 
 
 def _reserve_on(client, headers, interface=None, **extra):
-    body = {"duration_seconds": 300, **extra}
+    body = reservation_body(300, **extra)
     if interface is not None:
         body["interface"] = interface
-    return client.post("/api/v2/reservations", headers=headers, json=body)
+    return client.post("/api/v2/reservations", headers=with_key(headers), json=body)
 
 
 def _not_in_the_past(timestamp: str, since: float) -> bool:

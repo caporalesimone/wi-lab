@@ -45,6 +45,7 @@ How to read the tables:
 |---|---|---|---|---|---|
 | `duration_seconds` | body | integer | yes | — | `0`: unlimited, only if `reservation_policy.allow_unlimited` of `GET /antennas` is `true`. Other values: from `reservation_policy.min_seconds` to `reservation_policy.max_seconds`. Else `422`. |
 | `interface` | body | string or `null` | no | `null` | `null`: the server selects a free antenna. An `interface` from `antennas[]` of `GET /antennas`: the server reserves that antenna, or answers an error (`409 / 1005` if it is reserved, `503 / 1002` or `1003` if it is quarantined, `422` if it is not an antenna of Wi-Lab). |
+| `Idempotency-Key` | header | string, pattern `^[A-Za-z0-9_-]{8,64}$` | yes | — | A new random UUID for each new reservation. Each repeat of the same reservation uses the same key and the same body: the answer is the same reservation, never a second antenna. The same key with a different `duration_seconds` or `interface`, or with a reservation that ended, answers `409 / 1014`. While a request with the same key runs: a wait of 10 s, then `503 / 1006`. Missing or not valid: `422`. Rules: [procedure, 1.1](ap-creation-procedure.md#11-the-idempotency-key). |
 
 ### `get_reservation`
 

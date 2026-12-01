@@ -282,7 +282,7 @@ def test_log_level_is_the_first_setting_of_the_example():
 
 
 def test_a_yaml_syntax_error_is_a_clear_exit_not_a_traceback(tmp_path):
-    """Fable Scan FS-6."""
+    """FS-6."""
     cfg_file = tmp_path / "config.yaml"
     cfg_file.write_text("auth_token: [unclosed\n")
     with pytest.raises(SystemExit, match="not valid YAML"):

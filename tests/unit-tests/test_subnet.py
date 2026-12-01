@@ -28,7 +28,7 @@ def test_route_check_failure_is_reported(monkeypatch):
 
 
 def test_the_host_routes_are_read_outside_the_allocator_lock(monkeypatch, config):
-    """Fable FS-10: `ip` can be slow; a retire waits for this lock while it holds the reservations."""
+    """FS-10: `ip` can be slow; a retire waits for this lock while it holds the reservations."""
     from conftest import configured_devices
 
     from wilab.network import subnet_allocator

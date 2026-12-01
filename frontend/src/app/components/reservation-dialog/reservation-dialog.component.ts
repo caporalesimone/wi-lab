@@ -129,9 +129,9 @@ export class ReservationDialogComponent {
 
   public onSubmit(): void {
     const chosen = this.chosenInterface;
-    // Sent only when an antenna is chosen: omitted, the server gives the first free one.
-    const withInterface = (request: ReservationRequest): ReservationRequest =>
-      chosen ? { ...request, interface: chosen } : request;
+    // null: the server gives a free antenna.
+    const withInterface = (request: { duration_seconds: number }): ReservationRequest =>
+      ({ ...request, interface: chosen || null });
     if (this.isUnlimited) {
       this.dialogRef.close(withInterface({ duration_seconds: 0 }));
       return;

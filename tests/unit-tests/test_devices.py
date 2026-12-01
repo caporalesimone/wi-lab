@@ -1,4 +1,4 @@
-"""DeviceRegistry: the one list of managed devices (Fable ARCH-4)."""
+"""DeviceRegistry: the one list of managed devices (ARCH-4)."""
 
 import pytest
 

@@ -1,6 +1,7 @@
 # pytest configuration and shared fixtures
 import os
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -485,3 +486,13 @@ def create_network(client, headers, url, body, timeout: float = 5.0):
         if time.monotonic() > end:
             raise AssertionError("the start did not end")
         time.sleep(0.01)
+
+
+def reservation_body(duration_seconds: int, **fields: object) -> dict:
+    """A complete `POST /reservations` body."""
+    return {"duration_seconds": duration_seconds, "interface": None, **fields}
+
+
+def with_key(headers: dict) -> dict:
+    """*headers* plus a new `Idempotency-Key`, required by `POST /reservations`."""
+    return {**headers, "Idempotency-Key": uuid.uuid4().hex}

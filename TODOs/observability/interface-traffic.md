@@ -14,7 +14,7 @@ directions, with rolling averages, to see the load of a network over time.
 - [ ] Sample `/proc/net/dev` (or sysfs counters) per AP interface in the existing sampling loop
 - [ ] Rolling averages over 1, 5 and 15 minutes
 - [ ] `traffic` section in `GET /access-point/{reservation_id}`
-- [ ] Same timestamps and sampling as the client statistics ([statistics.md](../clients/statistics.md))
+- [ ] Same timestamps and sampling as the client statistics ([statistics.md](../5.x/activities/client-statistics.md))
 
 ## API Proposal
 

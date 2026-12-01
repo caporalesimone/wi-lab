@@ -85,7 +85,7 @@ The tests use the sudo password with `sudo -k -S` and never print it. These acti
 
 In this table, "AP" in a quoted journal line or in a field name is the access point.
 
-| File | Test | Fable IDs | Server actions |
+| File | Test | IDs | Server actions |
 |---|---|---|---|
 | `test_e2e_create_validation.py` | The server refuses invalid create requests with `422` and they do not get to `hostapd`. Valid requests, also with an SSID that has UTF-8, quotes, backslashes or `hidden: true`, return `200` on the first attempt, and `iw` shows the expected SSID on the radio. | BUG-1, HAP-1 | `iw dev <if> info` |
 | `test_e2e_stability.py` | Create/delete cycles on every antenna in parallel: all `200`, no quarantine, no traceback in the journal. | HAP-1 | journal |
@@ -115,7 +115,7 @@ In this table, "AP" in a quoted journal line or in a field name is the access po
 | `test_e2e_unclean_restart.py` (service_restart) | Two access points run. `systemctl stop`: the journal shows "Shutting down all networks" and "All networks shut down", no "timed out" and no SIGKILL, no hostapd or dnsmasq stays, and after the start no rule of Wi-Lab stays. Then the same with `systemctl kill --signal=SIGKILL`: after the restart no hostapd, no dnsmasq, no rule, and the health is `good`. | FS-13 | `systemctl stop`, `start`, `kill` (root), journal, `iptables` |
 | `test_e2e_unclean_restart.py` (service_restart) | An access point runs a QoS profile. The main process of the service gets `SIGKILL` and systemd restarts it: no netem/HTB qdisc and no IPv4 address stay on the radio, no `wilab-ifb` device, no "Existing dnsmasq PID file", and a new create returns `200`. | STAB-4 | `systemctl kill`, `tc`, `ip`, journal |
 | `test_e2e_firewall.py` | Parallel create/delete on every antenna while the test reads `/status` each 0.2 s: all `200`, no quarantine, no "xtables lock" error in the journal. | NET-1 | journal |
-| `test_e2e_firewall.py` | Host guard, with and without the captive portal: the `wilab-in-<if>` jump is first in IPv4 and IPv6 `INPUT`. The chain accepts DHCP and ICMP (and DNS with the portal), never the API or SSH, ends with `REJECT`, and goes away with the access point. A real client is necessary to test the connection itself (phone test in Fable-Notes.md, 5.4). | SEC-3 | `iptables -S`, `ip6tables -S` (root) |
+| `test_e2e_firewall.py` | Host guard, with and without the captive portal: the `wilab-in-<if>` jump is first in IPv4 and IPv6 `INPUT`. The chain accepts DHCP and ICMP (and DNS with the portal), never the API or SSH, ends with `REJECT`, and goes away with the access point. A real client is necessary to test the connection itself (a phone test on the machine). | SEC-3 | `iptables -S`, `ip6tables -S` (root) |
 | `test_e2e_firewall.py` | From the first moment that hostapd runs during a create, the host guard chain of the interface is already in `iptables`. | FS-14 | `iptables -S` (root), `pgrep` |
 | `test_e2e_firewall.py` | Legacy backend only: a different process holds the xtables lock for 2 s. A create waits and returns `200`. Skipped on nf_tables. | NET-1 | `flock /run/xtables.lock` |
 | `test_e2e_firewall.py` | A create that returns `200` has the firewall that it reports: with `internet_enabled: true` the MASQUERADE and FORWARD rules are in `iptables`, with `false` there is no MASQUERADE rule. The journal shows "Isolation rules applied" and never "Isolation disabled for testing". The delete removes the rules. The failure path has no safe trigger on a live system; the unit tests cover it. | NET-2, NET-4 | `iptables -S` (root), journal |
@@ -136,6 +136,10 @@ The checks of `test_e2e_api.py`:
 - Reserve with `interface`: the answer has that antenna. A second reserve answers `409 / 1005`
   with the expiry of the first one. The other antenna is free. An unknown interface answers `422`
   (e2e-test-4).
+- Idempotency key: the same body with the same key answers the same `reservation_id`, and
+  `free_antennas` does not change. A different body with that key answers `409 / 1014` with
+  `ended_reason: null`. After the release, the same key answers `409 / 1014` with
+  `ended_reason: reservation_released`.
 - `404` reasons on every call with an ID, for a released ID, an expired ID (60 s wait) and an
   unknown ID (e2e-test-5). The quarantine tests of `test_e2e_device_loss.py` examine
   `reservation_invalidated`.
@@ -162,7 +166,7 @@ Most tests in `test_e2e_api.py` use only the public API, so they give the same r
 external machine. The exceptions read the host (`iw` for HAP-11, `hostapd_cli` for HAP-10,
 `pgrep`, `ip` and `iptables -S` for e2e-test-3).
 
-To add a test for a Fable ID that has no fix, mark it with `pending("<ID>")` (`xfail`, not
+To add a test for an ID that has no fix, mark it with `pending("<ID>")` (`xfail`, not
 strict). `pytest` reports the test as `XFAIL` until the fix, and as `XPASS` after the fix. Then
 remove the mark. No test has this mark now.
 

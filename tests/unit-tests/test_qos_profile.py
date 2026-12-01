@@ -7,7 +7,13 @@ import time
 from typing import Any
 
 import pytest
-from conftest import configured_devices, create_network, network_body
+from conftest import (
+    configured_devices,
+    create_network,
+    network_body,
+    reservation_body,
+    with_key,
+)
 from pydantic import ValidationError
 
 from wilab.models import (
@@ -610,8 +616,8 @@ class TestQosProfileAPI:
         # Reserve a device
         resp = client.post(
             "/api/v2/reservations",
-            headers=auth_headers,
-            json={"duration_seconds": 300},
+            headers=with_key(auth_headers),
+            json=reservation_body(300),
         )
         assert resp.status_code == 200, resp.text
         rid = resp.json()["reservation_id"]

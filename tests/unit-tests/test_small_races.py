@@ -142,7 +142,7 @@ def test_a_read_of_an_expired_network_never_raises(monkeypatch, context, read):
 
 
 def test_a_network_started_after_a_clock_step_keeps_the_reservation_deadline(monkeypatch, context):
-    """Fable Scan FS-3 (hole in STAB-5): the start uses the reservation's monotonic deadline."""
+    """FS-3 (hole in STAB-5): the start uses the reservation's monotonic deadline."""
     import time
 
     from wilab.api.routes import network as network_routes
@@ -156,7 +156,7 @@ def test_a_network_started_after_a_clock_step_keeps_the_reservation_deadline(mon
 
 
 def test_start_network_keeps_the_reservation_deadline_after_a_clock_step(monkeypatch):
-    """Fable FS-3: a start after the wall clock jumped 2 h ahead does not expire at once."""
+    """FS-3: a start after the wall clock jumped 2 h ahead does not expire at once."""
     import time
 
     from conftest import configured_devices

@@ -127,12 +127,12 @@ def test_unit_does_not_restart_on_78():
 
 
 def test_unit_stops_wilab_before_its_children():
-    """Fable FS-13: systemd must not kill hostapd and dnsmasq before Wi-Lab's ordered stop."""
+    """FS-13: systemd must not kill hostapd and dnsmasq before Wi-Lab's ordered stop."""
     assert "KillMode=mixed" in Path("install/systemd/wi-lab.service.template").read_text()
 
 
 def test_a_wrong_config_exits_78_with_the_reason_logged(monkeypatch, caplog):
-    """Fable FS-16: the unit does not restart every 10 s on a config error."""
+    """FS-16: the unit does not restart every 10 s on a config error."""
     import logging
 
     def wrong():

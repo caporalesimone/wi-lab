@@ -7,6 +7,7 @@ import os
 import random
 import threading
 import time
+import uuid
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -96,7 +97,10 @@ def wait_reserve(client: WiLab, interface: str, rec: Recorder, duration: int = 4
     """Reserve *interface*, waiting while it is held or recovering (after a quarantine)."""
     deadline = time.monotonic() + RECOVERY_WAIT
     while True:
-        response = client.http.post("/reservations", json={"duration_seconds": duration, "interface": interface})
+        response = client.http.post(
+            "/reservations", json={"duration_seconds": duration, "interface": interface},
+            headers={"Idempotency-Key": str(uuid.uuid4())},
+        )
         if response.status_code == 200:
             data = response.json()
             client.reserved.append(data["reservation_id"])

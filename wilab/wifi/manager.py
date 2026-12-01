@@ -108,7 +108,7 @@ class NetworkStopError(RuntimeError):
     """
 
 
-# The API names no device_id (Fable API-6): the reservation's antenna is unknown.
+# The API names no device_id (API-6): the reservation's antenna is unknown.
 UNKNOWN_ANTENNA = "The antenna of this reservation is not managed"
 
 

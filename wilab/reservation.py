@@ -28,6 +28,8 @@ EXPIRED = "reservation_expired"
 INVALIDATED = "reservation_invalidated"
 NOT_FOUND = "reservation_not_found"   # never existed, or ended more than ENDED_TTL ago
 ENDED_TTL = 3600.0
+# Longest wait of a create for another create with the same idempotency key.
+KEY_WAIT_TIMEOUT = 10.0
 
 
 class NoDeviceAvailableError(Exception):
@@ -43,6 +45,33 @@ class NoDeviceAvailableError(Exception):
             return None
         # Rounded up like /status (REV-11 point 5): never earlier than the real wait.
         return max(0, math.ceil(self.next_available_at - time.time()))
+
+
+class IdempotencyKeyConflict(Exception):
+    """The idempotency key belongs to another body, or to a reservation that ended.
+
+    *ended_reason* is the reason constant of the ended reservation; None when the
+    reservation is valid and the body is different.
+    """
+
+    def __init__(self, ended_reason: str | None) -> None:
+        self.ended_reason = ended_reason
+        super().__init__(
+            "Idempotency key used with another body" if ended_reason is None
+            else f"Idempotency key of a reservation that ended ({ended_reason})"
+        )
+
+
+class IdempotencyKeyBusy(Exception):
+    """A create with the same idempotency key still runs after KEY_WAIT_TIMEOUT."""
+
+
+@dataclass(frozen=True)
+class _KeyEntry:
+    """The reservation that an idempotency key made, and the body that made it."""
+    reservation_id: str
+    duration_seconds: int
+    interface: str | None
 
 
 class ReservationCleanupError(Exception):
@@ -184,6 +213,11 @@ class ReservationManager:
         self._on_expiry = on_expiry or (lambda _device: None)
         self._failing_cleanup: set[str] = set()  # log the traceback once per failure series
         self._ended: dict[str, tuple[str, float]] = {}  # reservation_id -> (reason, monotonic)
+        # Idempotency keys: kept while the reservation is valid, then ENDED_TTL
+        # seconds like the ended IDs. A key in _pending_keys has a create that runs.
+        self._keys: dict[str, _KeyEntry] = {}
+        self._pending_keys: set[str] = set()
+        self._key_done = threading.Condition(self._lock)
 
     # ------------------------------------------------------------------
     # Public API
@@ -191,15 +225,78 @@ class ReservationManager:
 
     def create(
         self, duration_seconds: int, device_id: str | None = None, api_client_ip: str | None = None,
+        idempotency_key: str | None = None,
     ) -> Reservation:
         """Reserve *device_id*, or a free device chosen by the selection when it is None.
+
+        With *idempotency_key*, a create with a key already used returns the same
+        reservation instead of a new one, if the body is the same and the
+        reservation is valid. A create that fails does not keep its key.
 
         Raises:
             UnknownDeviceError: *device_id* is not a managed device.
             NoDeviceAvailableError: every device (or *device_id*) is reserved, or
                 held by a cleanup that failed and is retried in the background.
             DeviceRecoveryUnavailable: the devices (or *device_id*) are quarantined.
+            IdempotencyKeyConflict: the key has another body, or its reservation ended.
+            IdempotencyKeyBusy: a create with the same key still runs.
         """
+        if idempotency_key is None:
+            return self._create(duration_seconds, device_id, api_client_ip)
+        with self._key_done:
+            # A repeat after a lost answer can arrive while the first create runs:
+            # it waits for the outcome, so that one key never makes two reservations.
+            deadline = time.monotonic() + KEY_WAIT_TIMEOUT
+            while idempotency_key in self._pending_keys:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise IdempotencyKeyBusy(idempotency_key)
+                self._key_done.wait(remaining)
+            existing = self._replay(idempotency_key, duration_seconds, device_id)
+            if existing is not None:
+                logger.info(
+                    "Reservation %s returned again for the same idempotency key", existing.reservation_id,
+                )
+                return existing
+            self._pending_keys.add(idempotency_key)
+        try:
+            reservation = self._create(duration_seconds, device_id, api_client_ip)
+            with self._lock:
+                self._keys[idempotency_key] = _KeyEntry(
+                    reservation.reservation_id, duration_seconds, device_id,
+                )
+            return reservation
+        finally:
+            with self._key_done:
+                self._pending_keys.discard(idempotency_key)
+                self._key_done.notify_all()
+
+    def _replay(self, key: str, duration_seconds: int, device_id: str | None) -> Reservation | None:
+        """The valid reservation of *key* for the same body; None for a key not known.
+
+        Call under self._lock.
+        """
+        self._prune_keys()
+        entry = self._keys.get(key)
+        if entry is None:
+            return None
+        if (entry.duration_seconds, entry.interface) != (duration_seconds, device_id):
+            raise IdempotencyKeyConflict(None)
+        reservation = self._reservations.get(entry.reservation_id)
+        if reservation is not None and not reservation.is_expired:
+            return reservation
+        raise IdempotencyKeyConflict(self.ended_reason(entry.reservation_id))
+
+    def _prune_keys(self) -> None:
+        """Forget the keys of reservations that ended more than ENDED_TTL ago. Call under self._lock."""
+        self._prune_ended()
+        for key in [
+            key for key, entry in self._keys.items()
+            if entry.reservation_id not in self._reservations and entry.reservation_id not in self._ended
+        ]:
+            del self._keys[key]
+
+    def _create(self, duration_seconds: int, device_id: str | None, api_client_ip: str | None) -> Reservation:
         if device_id is not None:
             return self._create_on(device_id, duration_seconds, api_client_ip)
         with self._lock:

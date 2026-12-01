@@ -7,8 +7,7 @@ iptables, tc) on USB Wi-Fi adapters. It runs as root under systemd on Ubuntu Ser
 
 Write every document in ASD-STE100 Simplified Technical English. This applies to `docs/`,
 `README.md`, `CHANGELOG.md`, `TODOs/`, and the texts of the API that Swagger shows
-(descriptions, summaries, examples, error messages). `Fable-Notes.md` is the only exception:
-it stays in Italian.
+(descriptions, summaries, examples, error messages).
 
 The rules that matter most:
 
@@ -43,9 +42,29 @@ The rules that matter most:
   - API client procedure and retry rules: `docs/ap-creation-procedure.md`
   - Error codes: `docs/error-codes.md`
   - API reference: Swagger (`/docs`), generated from the code in `wilab/api/`
+  - What entered each release, one file for each activity: `docs/4.x/` (later `docs/5.x/`).
   - Inputs of each operation (field, requirement, default, values, rules): `docs/api.md`.
     `test_api_md.py` checks it against the schema. Other documents link to it.
-- Everything in the repository is in English, except `Fable-Notes.md`.
+- Everything in the repository is in English.
+- **Never refer to a file in `TODOs/`** from the code, the tests, `docs/`, `README.md`,
+  `CHANGELOG.md` or this file: no link, no path, no test that reads it. The files in `TODOs/` are
+  volatile: they can change or disappear at any time. A fact that other documents need goes in
+  `docs/`. Files in `TODOs/` can refer to each other.
+- The open work is in `TODOs/`. Each release series has a folder: a roadmap (a table of the
+  releases, then one chapter for each release) and `activities/`, with one file for each activity
+  (a subfolder if an activity has more files). The roadmap links each file of `activities/`. A TODO
+  that no release plans stays in its folder.
+- **A completed activity is not deleted: it moves to `docs/`.** `docs/` has the same structure for
+  each series (`docs/4.x/`, later `docs/5.x/`): a roadmap with a table of the releases and one
+  chapter for each release, and `activities/` with one file for each activity. It contains only the
+  activities that really entered a release, thus it is a structured and documented changelog. In
+  the same commit as the code:
+  1. Move the file from `TODOs/<series>/activities/` to `docs/<series>/activities/`.
+  2. Rewrite it for what entered: what changed and why. Remove the proposals, the open decisions and
+     the alternatives that were not selected. Link the home document of each fact (for example
+     `docs/api.md`, `docs/error-codes.md`); do not repeat its content.
+  3. Remove its row from the roadmap in `TODOs/`, and add a row to the chapter of its release in
+     the roadmap in `docs/`.
 - **Show every field.** Each request body example, in Swagger and in the documents, contains
   every field, also the optional ones (with `null` or the default). Each response example
   contains every field that the server sends. `test_swagger_examples_complete.py` checks
@@ -60,6 +79,9 @@ The rules that matter most:
 - Every API operation needs the Bearer token, has an explicit `operation_id`, a `summary`, a
   response schema, and documents each status it can answer. Every error uses the envelope
   `{"detail": {"code", "reason", "message"}}` (`wilab/api/errors.py`).
+- **API changes: agree them first.** The API of the series 4 is being stabilized. Before you
+  change the API contract (a path, a field, a type, a code, a required input), stop. Tell the user
+  what changes and why, and get an explicit agreement. Keep each change small.
 - **Strong rule: data that is already in another API.** If the user asks to add data to an API
   operation, and another operation already gives the same data, stop. Tell the user where the
   data is, and get an explicit confirmation before you make a change.
@@ -73,7 +95,7 @@ The rules that matter most:
 ## Checks
 
 - After each change: `make test-local-quick`, `make lint`, `make type-check`. All must be clean.
-  There is no CI until 5.0.0 (`TODOs/infrastructure/ci-cd/ci.md`): nothing does these checks for you.
+  There is no CI until 5.0.0: nothing does these checks for you.
 - Add tests for each change.
 - **E2E tests** (`tests/e2e-tests`, `tests/long-run`): ask the user first, each time. Run them
   only when the system is idle. They reserve antennas and can disconnect USB devices.
@@ -84,7 +106,7 @@ The rules that matter most:
 
 - The open version of `CHANGELOG.md` shows the differences from the last released version
   only. Each fix of a defect that the released version has adds one short line, in the same
-  commit, with its Fable ID in parentheses. A defect made and corrected during development
+  commit. A defect made and corrected during development
   gets no line. Keep each line short and clear. Do not write the details of
   an API change there: they go in Swagger and in `docs/ap-creation-procedure.md`.
 - Use `scripts/update_version.sh` to change the version.

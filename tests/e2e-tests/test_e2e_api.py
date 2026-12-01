@@ -1,4 +1,4 @@
-"""API-only checks from the tester's plan (Fable-Notes.md, 5.4 "Test per il tester").
+"""API-only checks from the plan of the tester.
 
 These tests use mostly the public API. A few also read `iw` to compare
 the API with the radio, or the host (`hostapd_cli`, `iptables -S`, `ip`)
@@ -15,7 +15,7 @@ import uuid
 from urllib.parse import urlsplit
 
 import pytest
-from wilab_e2e import Server, WiLab, detail_code, network_body, parse_utc
+from wilab_e2e import Server, WiLab, detail_code, network_body, new_key, parse_utc
 
 
 def pending(fable_id: str):
@@ -142,13 +142,13 @@ def test_reserve_a_given_antenna(wilab: WiLab) -> None:
     """e2e-test-4: reserve with `interface` gets that antenna, or says why not."""
     interfaces = wilab.interfaces()
     wanted = interfaces[-1]   # not the one a reserve without `interface` would pick
-    first = wilab.http.post("/reservations", json={"duration_seconds": 3600, "interface": wanted})
+    first = wilab.http.post("/reservations", json={"duration_seconds": 3600, "interface": wanted}, headers=new_key())
     assert first.status_code == 200, first.text
     reservation = first.json()
     wilab.reserved.append(reservation["reservation_id"])
     assert reservation["interface"] == wanted
 
-    taken = wilab.http.post("/reservations", json={"duration_seconds": 3600, "interface": wanted})
+    taken = wilab.http.post("/reservations", json={"duration_seconds": 3600, "interface": wanted}, headers=new_key())
     assert (taken.status_code, detail_code(taken)) == (409, 1005), taken.text
     detail = taken.json()["detail"]
     assert detail["next_available_at"] == reservation["expires_at"], (detail, reservation)
@@ -158,9 +158,35 @@ def test_reserve_a_given_antenna(wilab: WiLab) -> None:
         if other != wanted:
             assert wilab.reserve(other).interface == other
 
-    unknown = wilab.http.post("/reservations", json={"duration_seconds": 3600, "interface": "wilab-none0"})
+    unknown = wilab.http.post("/reservations", json={"duration_seconds": 3600, "interface": "wilab-none0"}, headers=new_key())
     assert unknown.status_code == 422, unknown.text
     assert unknown.json()["detail"]["message"].startswith("interface: "), unknown.text
+
+
+def test_the_same_idempotency_key_never_reserves_two_antennas(wilab: WiLab) -> None:
+    """4.0.1: a repeat with the same key answers the same reservation; a key used again is 1014."""
+    body = {"duration_seconds": 600, "interface": None}
+    key = new_key()
+    first = wilab.http.post("/reservations", json=body, headers=key)
+    assert first.status_code == 200, first.text
+    reservation_id = first.json()["reservation_id"]
+    wilab.reserved.append(reservation_id)
+    free = wilab.antennas()["free_antennas"]
+
+    again = wilab.http.post("/reservations", json=body, headers=key)
+    assert again.status_code == 200, again.text
+    assert again.json()["reservation_id"] == reservation_id
+    assert wilab.antennas()["free_antennas"] == free, "the repeat reserved a second antenna"
+
+    other = wilab.http.post("/reservations", json={**body, "duration_seconds": 900}, headers=key)
+    assert (other.status_code, detail_code(other)) == (409, 1014), other.text
+    assert other.json()["detail"]["ended_reason"] is None
+
+    assert wilab.http.delete(f"/reservations/{reservation_id}").status_code == 200
+    wilab.reserved.remove(reservation_id)
+    ended = wilab.http.post("/reservations", json=body, headers=key)
+    assert (ended.status_code, detail_code(ended)) == (409, 1014), ended.text
+    assert ended.json()["detail"]["ended_reason"] == "reservation_released"
 
 
 def test_released_and_unknown_ids_answer_404_with_the_reason(wilab: WiLab) -> None:

@@ -28,6 +28,29 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
+## [4.0.1] - 2026-11-30
+
+### ⚠️ Breaking Changes
+
+**API** (the details are in [API documentation](#-api-documentation-401))
+
+- `POST /reservations` requires the header `Idempotency-Key`. A repeat with the same key answers the same reservation and never reserves a second antenna. A request without it answers `422`.
+
+### 🐛 Bug Fixes
+
+- The documents said that no call returns `reservation_id` again. `GET /antennas` shows it.
+- Web UI: a free card and a card reserved by another user have the same size.
+
+### 🔌 API documentation (4.0.1)
+
+| Document | Content |
+|---|---|
+| [docs/ap-creation-procedure.md](docs/ap-creation-procedure.md) | How to create an access point, and the retry rules (a lost answer of the reserve: 3.3). |
+| [docs/error-codes.md](docs/error-codes.md) | The new code `1014 idempotency_key_conflict`. |
+| Swagger (`/docs` on the server) | The reference of every operation. |
+
+---
+
 ## [4.0.0] - 2026-11-29
 
 > **4.0.0 breaks backward compatibility.** An API client and a `config.yaml` written for 3.x do
@@ -53,14 +76,14 @@ Counts are the entries of the sections below, as of 2026-11-29. The number of co
 **API** (the details are in [API documentation](#-api-documentation))
 
 - The API prefix is `/api/v2`. Every `/api/v1` path answers `404`.
-- All paths changed: reservations are under `/reservations`, access points under `/access-point/{reservation_id}`, antennas under `/antennas` (Fable API-6).
-- The create of an access point is asynchronous: `POST` answers `202`, then the client polls `GET` until `state` is no longer `starting` (Fable API-4, API-5).
-- The create body and the access point answer are grouped in sections: `radio`, `wifi`, `internet`, `captive_portal` (Fable API-8).
-- Every error body is `{"detail": {"code", "reason", "message"}}`. Every `409` and `503` has a code, and every `404` on a reservation ID has a stable `reason` (Fable API-2, API-3).
-- Requests are strict: an unknown field, a wrong JSON type, `band: "dual"` and `encryption: "wpa"` answer `422` (Fable API-10, REV-11, HAP-10).
+- All paths changed: reservations are under `/reservations`, access points under `/access-point/{reservation_id}`, antennas under `/antennas`.
+- The create of an access point is asynchronous: `POST` answers `202`, then the client polls `GET` until `state` is no longer `starting`.
+- The create body and the access point answer are grouped in sections: `radio`, `wifi`, `internet`, `captive_portal`.
+- Every error body is `{"detail": {"code", "reason", "message"}}`. Every `409` and `503` has a code, and every `404` on a reservation ID has a stable `reason`.
+- Requests are strict: an unknown field, a wrong JSON type, `band: "dual"` and `encryption: "wpa"` answer `422`.
 - Timestamps are RFC 3339 UTC with a `Z` suffix.
-- Internet access is one operation: `PUT /access-point/{reservation_id}/internet` with `{"enabled": true|false}` (Fable API-7).
-- `GET /status` has a new structure: `version`, `service` (`health`: `good` or `degraded`, with the reasons) and the health checks. The antennas and their state are in `GET /antennas` (Fable API-1).
+- Internet access is one operation: `PUT /access-point/{reservation_id}/internet` with `{"enabled": true|false}`.
+- `GET /status` has a new structure: `version`, `service` (`health`: `good` or `degraded`, with the reasons) and the health checks. The antennas and their state are in `GET /antennas`.
 - Removed: the TX power endpoints (the level is set only in the create), `GET /debug` and `available-channels` (use `GET /antennas/{interface}/capabilities`).
 - Release all is `DELETE /reservations/all` and needs the `X-Confirm-Password` header.
 - A release stops the access point and cleans up before it frees the antenna. If the cleanup fails, the server keeps the antenna and repeats the cleanup.
@@ -70,34 +93,34 @@ Counts are the entries of the sections below, as of 2026-11-29. The number of co
 
 - Every `config.yaml` setting is required, except `hostapd_debug_dir` and `antennas`. New settings include `log_level`, `dns_server`, `watchdog`, `antenna_selection`, `captive_portal_port` and `protected_commands_password`. A missing key stops the service and names it: start from `config.example.yaml`.
 - The `networks` section is renamed `antennas`, and each entry must set `show_dfs_channels`. Wi-Lab manages every Wi-Fi radio that can be an access point: set `disable: true` for a radio that the host needs.
-- Ubuntu Server 25.04 or newer is required. The host network must be on systemd-networkd: NetworkManager is not supported, and the installer offers to disable it (Fable NM-1).
+- Ubuntu Server 25.04 or newer is required. The host network must be on systemd-networkd: NetworkManager is not supported, and the installer offers to disable it.
 - The systemd unit changed (`Type=notify`, `WatchdogSec=90s`, `KillMode=mixed`, `TimeoutStopSec=60s`, `RuntimeDirectory=wilab`, `RestartPreventExitStatus=78`): run the installer again.
 
 ### ✨ Features
 
 - Captive portal, optional in the create (`captive_portal.enabled`): clients stay behind a page until they press Sign in.
-- Channel width (20, 40, 80 MHz) and Wi-Fi generation (4, 5, 6) in the create; the defaults keep the behavior of 3.x (Fable HAP-11).
+- Channel width (20, 40, 80 MHz) and Wi-Fi generation (4, 5, 6) in the create; the defaults keep the behavior of 3.x.
 - The access point announces the optional 802.11n/ac features of its antenna; `radio.enable_ht_vht_capab: false` keeps the minimal access point of 3.x.
 - `radio.enable_generation_fallback: false` accepts only clients of the requested Wi-Fi generation or newer.
-- New `encryption: "wpa1"` (legacy WPA/TKIP) to test old clients, on antennas that support it (Fable HAP-10).
+- New `encryption: "wpa1"` (legacy WPA/TKIP) to test old clients, on antennas that support it.
 - DFS channels are offered for each antenna with `antennas[].show_dfs_channels`.
 - Antennas API: `GET /antennas` lists the antennas with their `state` (one value: free, reserved, access point, start, repair, cleanup or quarantine), the reservation ID and the IP address of the API client that reserved each one, `GET /antennas/{interface}` gives one antenna with its `health`, and `.../capabilities` gives its encryptions, bands, channels and widths.
 - `POST /reservations` takes an optional `interface` to reserve one given antenna.
 - `antenna_selection` in `config.yaml` sets how a reservation without `interface` chooses the antenna: `sequential` (the first free antenna in a fixed order), `round_robin` (the antennas in turn), `least_reserved` (the antenna with the least real time reserved; the example default) or `random`.
 - The same create body can be repeated safely: no second access point starts.
-- The server retries a radio failure during the create: 3 starts, then again after pauses, without a time budget. If every start fails, the antenna is quarantined (Fable REV-5).
-- Watchdog: it repairs a running access point (hostapd, dnsmasq, gateway, firewall rules, captive portal) with the same reservation and expiry (Fable WD-1, WD-2, WD-3, WD-7).
+- The server retries a radio failure during the create: 3 starts, then again after pauses, without a time budget. If every start fails, the antenna is quarantined.
+- Watchdog: it repairs a running access point (hostapd, dnsmasq, gateway, firewall rules, captive portal) with the same reservation and expiry.
 - The repair budgets of the watchdog are in the `watchdog:` section of `config.yaml`, with optional values for each kernel driver.
 - The access point answer has a `restarts` section that counts the repairs of the watchdog: read it before and after a test.
-- Antenna recovery: a quarantined USB antenna is reset through its USB port and returns only after a test access point starts (Fable WD-4).
+- Antenna recovery: a quarantined USB antenna is reset through its USB port and returns only after a test access point starts.
 - Antenna discovery: Wi-Lab finds the antennas at startup and every 30 s, so an antenna connected later needs no restart.
 - `GET /status` has `started_at` and `uptime_seconds`; the web UI shows the uptime in its toolbar.
 - `GET /antennas` has `reserved_seconds` for each antenna: the real time that reservations held it since the service started, not the requested duration. Each card of the web UI shows it.
 - `GET /status` has `restart_required`: which installed security updates need a restart or a reboot. Wi-Lab never restarts by itself.
-- Startup prechecks: without root or a required command, the service exits with code `78` and systemd does not restart it (Fable NM-1).
+- Startup prechecks: without root or a required command, the service exits with code `78` and systemd does not restart it.
 - `--validate-config` checks a `config.yaml` offline, with clear errors and warnings.
 - Optional `hostapd_debug_dir`: each failed hostapd start writes a report there, without passwords.
-- `make reload-drivers` reloads the kernel driver of the antennas, for an antenna whose firmware hangs (Fable ARCH-11 D1).
+- `make reload-drivers` reloads the kernel driver of the antennas, for an antenna whose firmware hangs.
 - The DHCP subnet of an access point never overlaps an IPv4 route of the host.
 - The API schema and the Swagger and ReDoc pages can be exported for offline use.
 - Web UI: each card shows the state of its antenna.
@@ -111,57 +134,57 @@ Only defects that 3.0.0 had. Defects made and corrected during the development o
 
 **Security**
 
-- The web UI route no longer serves files outside its directory: `//etc/shadow` or `/../config.yaml` exposed any file of the host without authentication. If the API port was reachable from outside the lab, change `auth_token` (Fable SEC-1).
-- Clients of an access point can no longer reach the Wi-Lab host (API, SSH, other services, also over IPv6) (Fable SEC-3).
-- Access points are isolated from each other with any `dhcp_base_network`, not only `192.168.*` (Fable NET-3).
+- The web UI route no longer serves files outside its directory: `//etc/shadow` or `/../config.yaml` exposed any file of the host without authentication. If the API port was reachable from outside the lab, change `auth_token`.
+- Clients of an access point can no longer reach the Wi-Lab host (API, SSH, other services, also over IPv6).
+- Access points are isolated from each other with any `dhcp_base_network`, not only `192.168.*`.
 - Each masquerade rule is restricted to the subnet of its access point.
 - Swagger UI no longer shows the token in clear in its cURL command.
-- The Bearer token is compared in constant time (Fable BUG-8).
-- The create request is validated before it touches the antenna: no line injection into `hostapd.conf` (Fable BUG-1).
+- The Bearer token is compared in constant time.
+- The create request is validated before it touches the antenna: no line injection into `hostapd.conf`.
 
 **Access point start and stop**
 
 - The gateway and DHCP start only after the access point is enabled. A start that fails or times out is rolled back.
-- A start whose NAT or isolation rules cannot be installed fails instead of reporting success (Fable NET-2).
+- A start whose NAT or isolation rules cannot be installed fails instead of reporting success.
 - A stop that cannot end hostapd no longer answers `200` with the process left behind: it answers `503 / 1012`, and the client repeats it.
-- Stopping an access point on a disconnected antenna completes its cleanup (Fable WD-5).
+- Stopping an access point on a disconnected antenna completes its cleanup.
 - After a stop, the radio is left down in managed mode.
-- `wpa3` and `wpa2-wpa3` write `wpa_key_mgmt` and `ieee80211w` only once; the mixed mode requires PMF for WPA3 clients only (Fable HAP-10).
-- 5 GHz channels read before the regulatory domain was applied are no longer refused until a restart (Fable BUG-4).
+- `wpa3` and `wpa2-wpa3` write `wpa_key_mgmt` and `ieee80211w` only once; the mixed mode requires PMF for WPA3 clients only.
+- 5 GHz channels read before the regulatory domain was applied are no longer refused until a restart.
 - 6 GHz channels are no longer listed as 5 GHz channels.
-- Weather-radar channels 120, 124 and 128 are no longer offered: their 10-minute radar check always failed the start (Fable HAP-9).
+- Weather-radar channels 120, 124 and 128 are no longer offered: their 10-minute radar check always failed the start.
 - Every `422` message starts with the path of the refused field (`radio.channel: ...`).
 
 **Service and host**
 
-- Other requests, other antennas and the status stay responsive during a slow start or cleanup (Fable RACE-1).
-- A host command stuck in the kernel no longer freezes the API: the operation fails and `GET /status` reports it (Fable STAB-1).
+- Other requests, other antennas and the status stay responsive during a slow start or cleanup.
+- A host command stuck in the kernel no longer freezes the API: the operation fails and `GET /status` reports it.
 - `GET /status` no longer runs host commands at each call: it reads checks refreshed every 10 s.
-- The health checks look at Wi-Lab's own processes and rules: a rule of Docker no longer hides a missing Wi-Lab rule, and a link that is down is no longer reported up (Fable BUG-2).
-- After an unclean shutdown, startup removes Wi-Lab's stale rules, orphan processes and files, without flushing host chains (Fable STAB-4).
-- `systemctl stop` lets Wi-Lab stop its access points in order, within the 60 s timeout (Fable STAB-8, FS-13).
-- A clock jump (NTP, a resumed VM) no longer expires or stretches reservations and access points (Fable STAB-5).
-- Runtime files of hostapd and dnsmasq move from `/tmp` to `/run/wilab`, readable by root only (Fable STAB-2).
+- The health checks look at Wi-Lab's own processes and rules: a rule of Docker no longer hides a missing Wi-Lab rule, and a link that is down is no longer reported up.
+- After an unclean shutdown, startup removes Wi-Lab's stale rules, orphan processes and files, without flushing host chains.
+- `systemctl stop` lets Wi-Lab stop its access points in order, within the 60 s timeout.
+- A clock jump (NTP, a resumed VM) no longer expires or stretches reservations and access points.
+- Runtime files of hostapd and dnsmasq move from `/tmp` to `/run/wilab`, readable by root only.
 - Wi-Lab radios are kept away from systemd-networkd from discovery on, also after a USB re-enumeration; 3.0.0 released a radio only at each start.
-- With `upstream_interface: auto`, Wi-Lab follows the default route when it moves, without a restart (Fable STAB-6).
-- `iptables` calls wait up to 5 s for the xtables lock instead of failing at once (Fable NET-1).
+- With `upstream_interface: auto`, Wi-Lab follows the default route when it moves, without a restart.
+- `iptables` calls wait up to 5 s for the xtables lock instead of failing at once.
 - The API listens on the configured port instead of always 8080.
-- A wrong `config.yaml` (YAML error, empty `auth_token`, bad `country_code`, `dns_server` or ports) stops the service with a clear message (Fable BUG-3, FS-6).
+- A wrong `config.yaml` (YAML error, empty `auth_token`, bad `country_code`, `dns_server` or ports) stops the service with a clear message.
 - An unexpected server error answers `500` without closing the connection.
-- Normal outcomes are no longer written as errors in the journal (Fable NET-5).
+- Normal outcomes are no longer written as errors in the journal.
 - The installer's API test checks `GET /api/v2/status`; it called an endpoint that did not exist.
 - `uninstall.sh` removes what a stopped service leaves; `config.yaml` is kept.
 
 **Internet, DHCP and QoS**
 
 - Disabling Internet also resets the connections already open.
-- The DHCP leases of an access point are deleted when it ends (Fable NET-7).
+- The DHCP leases of an access point are deleted when it ends.
 - Active QoS profiles stop when their access point is released or expires.
 
 **Web UI**
 
-- A reload keeps the saved reservations unless the server answers `404` (Fable REV-14).
-- A connection error no longer suggests a CORS problem (Fable REV-17).
+- A reload keeps the saved reservations unless the server answers `404`.
+- A connection error no longer suggests a CORS problem.
 
 ### 🔧 Maintenance
 
@@ -170,27 +193,27 @@ Only defects that 3.0.0 had. Defects made and corrected during the development o
 - New [docs/error-codes.md](docs/error-codes.md): every `detail.code`, its HTTP status, `Retry-After` and the client action.
 - New [architecture](docs/architecture.md) guide: startup, threads, creation, retries, watchdog and recovery.
 - Swagger: new introduction (quick start, conventions, error tables, retry rules), a stable `operationId` and a schema for every answer, so a client can be generated from `/openapi.json`.
-- API texts use "antenna" and "access point" only (Fable FS-22).
-- The journal tells real problems apart: `ERROR` only when someone must act. Lines carry their syslog priority and `[ant=… res=…]` (Fable ARCH-10).
+- API texts use "antenna" and "access point" only.
+- The journal tells real problems apart: `ERROR` only when someone must act. Lines carry their syslog priority and `[ant=… res=…]`.
 - At `log_level: INFO` the successful reads of the HTTP access log are not written.
 - Journal entries for server errors include the operation, the HTTP status and the error code, without request data.
-- Each access point keeps one control connection to hostapd: a crashed access point is restored in about a second (Fable PERF-4).
-- dnsmasq runs as a foreground child like hostapd, without PID files (Fable ARCH-6).
-- An access point start runs fewer host commands; Internet and QoS requests no longer read the radio (Fable PERF-1, PERF-2).
-- A command timeout is the value passed, without a hidden minimum (Fable PERF-5).
+- Each access point keeps one control connection to hostapd: a crashed access point is restored in about a second.
+- dnsmasq runs as a foreground child like hostapd, without PID files.
+- An access point start runs fewer host commands; Internet and QoS requests no longer read the radio.
+- A command timeout is the value passed, without a hidden minimum.
 - hostapd advertises the country code (`ieee80211d=1`) on all bands and enables DFS/TPC (`ieee80211h=1`) on 5 GHz.
-- `requirements.lock` pins the tested dependency versions; `make lock` regenerates it (Fable STAB-7).
+- `requirements.lock` pins the tested dependency versions; `make lock` regenerates it.
 - Dependencies: `jq`, `network-manager` and the system `python3-pip` are no longer installed; `ip6tables`, `hostapd_cli`, `networkctl` and `usbreset` are checked.
-- The network manager is split into smaller modules (Fable ARCH-1).
-- Start failures are classified once, where they happen (Fable ARCH-2).
-- A running access point is stored apart from its API answer; the watchdog restarts it from the original request (Fable ARCH-3).
-- One device registry holds the antennas and their locks (Fable ARCH-4).
-- The parts of the service are built once and started and stopped in a fixed order (Fable ARCH-5).
-- The create job reports its outcome as a value; error codes are in one enum (Fable REV-16).
-- Dead code removed, `flush_all_rules` included, which would have emptied the whole NAT table of the host (Fable ARCH-9, BUG-6, REV-17).
-- `wilab/wifi` is a regular Python package (Fable ARCH-12).
+- The network manager is split into smaller modules.
+- Start failures are classified once, where they happen.
+- A running access point is stored apart from its API answer; the watchdog restarts it from the original request.
+- One device registry holds the antennas and their locks.
+- The parts of the service are built once and started and stopped in a fixed order.
+- The create job reports its outcome as a value; error codes are in one enum.
+- Dead code removed, `flush_all_rules` included, which would have emptied the whole NAT table of the host.
+- `wilab/wifi` is a regular Python package.
 - The size limit of each component style in the web UI is doubled (warning at 4 kB, error at 8 kB): the web UI will be made again in 5.0.0.
-- One `pyproject.toml` configures pytest, ruff and mypy; `make lint` and `make type-check` are clean. `update_version.sh` moves to `scripts/` (Fable ARCH-11).
+- One `pyproject.toml` configures pytest, ruff and mypy; `make lint` and `make type-check` are clean. `update_version.sh` moves to `scripts/`.
 - QoS catalogue rewritten with realistic values. Same ids.
 - QoS is marked experimental in Swagger and in `docs/`: it will change in a future version. Do not use it in a stable test setup.
 - Documented the safe recovery of a blocked USB antenna.
@@ -217,7 +240,7 @@ these documents:
 | Swagger (`/docs` on the server) | The reference of every operation, with schemas, examples and error tables. A client can be generated from `/openapi.json`. |
 | [docs/error-codes.md](docs/error-codes.md) | Every error code and the client action. |
 
-**Not stable in 4.0:** `radio.tx_power_level` (no effect on the MT7921U). The rest of the API is frozen for the series 4, except QoS.
+**Not stable in 4.0:** `radio.tx_power_level` (no effect on the MT7921U). The API of the series 4 is being stabilized: each change is small, and it is agreed before it is made.
 
 **QoS is experimental.** All of QoS (the API, the profiles and the behavior) will change in a future version. Do not use it in a stable test setup.
 

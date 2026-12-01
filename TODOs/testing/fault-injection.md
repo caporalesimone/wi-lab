@@ -19,7 +19,7 @@ Runtime commands on a running AP (power change, channel switch, reload) have hun
 - [ ] `POST /access-point/{reservation_id}/faults` with a type and parameters, `DELETE` to clear
 - [ ] Client disconnect (hostapd `deauthenticate`), password change (hostapd reload), AP restart
 - [ ] DHCP: no answer, wrong gateway, wrong DNS (dnsmasq restart with another configuration)
-- [ ] DNS failures (see [dns-manipulation.md](dns-manipulation.md))
+- [ ] DNS failures (see [../5.x/activities/dns-manipulation.md](../5.x/activities/dns-manipulation.md))
 - [ ] Active faults shown in `GET /access-point`; the watchdog must not repair an injected fault
 
 ## API Proposal

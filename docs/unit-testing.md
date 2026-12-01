@@ -42,7 +42,7 @@ make test-local
 make test-local-cov
 ```
 
-The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci-cd/ci.md](../TODOs/infrastructure/ci-cd/ci.md)).
+The repository has no CI until 5.0.0: it needs a refactoring.
 
 On 2026-11-28 the folder had 1155 tests in 67 test files, and one run took approximately
 80 seconds. To get the current numbers, run `make test-local-quick`.
@@ -95,8 +95,8 @@ Each marker must be in `pyproject.toml`, because `--strict-markers` refuses an u
 
 ### Test Files
 
-Each row is one file in `tests/unit-tests/`. The identifiers (for example `WD-4`) are the Fable
-IDs of `Fable-Notes.md`.
+Each row is one file in `tests/unit-tests/`. The identifiers (for example `WD-4`) are the IDs of
+the work items.
 
 **Configuration and startup**
 
@@ -121,6 +121,7 @@ IDs of `Fable-Notes.md`.
 | `test_swagger_examples_complete.py` | Each Swagger request example has every field, also the optional ones; each response example has every field that the server sends |
 | `test_shutdown_order.py` | At the service stop the watchdog stops before the discovery and the access points (FS-11) |
 | `test_reservation.py` | Reservation module and reservation endpoints |
+| `test_idempotency_key.py` | The header `Idempotency-Key` of `POST /reservations`: one key never reserves two antennas, `409 / 1014`, the wait of a repeat that arrives during the first request |
 | `test_async_create.py` | Asynchronous create: `202`, polling of `GET /access-point/{reservation_id}`, cancel by release or stop |
 | `test_cancellable_starts.py` | Starts that do not come from the create job can be cancelled (REV-6) |
 | `test_network_sections.py` | Sectioned create body, sectioned `GET` response, Swagger groups (API-8) |
@@ -198,7 +199,7 @@ IDs of `Fable-Notes.md`.
 | `test_commands.py` | Wrappers of the host commands, stop of a process, stuck commands |
 | `test_logging_rules.py` | The [logging rules](readme-dev.md#logging-rules) and `wilab/log.py` (ARCH-10) |
 | `test_helpers.py` | The shared test tools of `helpers.py` |
-| `test_ci_workflow.py` | The CI workflow stays disabled (only comments) until its refactoring in 5.0.0 |
+| `test_ci_workflow.py` | There is no CI workflow until its refactoring in 5.0.0 |
 
 **Frontend sources**
 
@@ -295,7 +296,7 @@ configuration, stop the discovery of real antennas, and stop the background thre
 
 ### Helpers of `conftest.py`
 
-Each manager takes the `DeviceRegistry` of the managed antennas (Fable ARCH-4):
+Each manager takes the `DeviceRegistry` of the managed antennas (ARCH-4):
 
 - `configured_devices(config)` returns a registry with the enabled antennas of the test
   configuration. An application that the tests build starts with these antennas.

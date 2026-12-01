@@ -1,4 +1,4 @@
-"""Fable chapter 4: a create/stop cycle logs no ERROR (T-13, ARCH-10) and leaves nothing behind (T-21, PERF-7).
+"""A create/stop cycle logs no ERROR (T-13, ARCH-10) and leaves nothing behind (T-21, PERF-7).
 
 The real start and stop run; hostapd and dnsmasq are fakes that only track their state,
 and every system command is answered by the conftest fakes.
@@ -9,7 +9,7 @@ import threading
 from unittest.mock import Mock
 
 import pytest
-from conftest import ap, create_network, network_body
+from conftest import ap, create_network, network_body, reservation_body, with_key
 from fastapi.testclient import TestClient
 
 RESERVE = "/api/v2/reservations"
@@ -37,7 +37,7 @@ def lab(monkeypatch, context, app):
     monkeypatch.setattr(manager.dhcp_server, "list_active", Mock(return_value=[]))
     headers = {"Authorization": f"Bearer {context.config.auth_token}"}
     with TestClient(app) as client:
-        rid = client.post(RESERVE, headers=headers, json={"duration_seconds": 3600}).json()["reservation_id"]
+        rid = client.post(RESERVE, headers=with_key(headers), json=reservation_body(3600)).json()["reservation_id"]
         yield client, headers, f"{RESERVE}/{rid}", manager, context
         manager.active.clear()
 

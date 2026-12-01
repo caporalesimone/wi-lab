@@ -109,7 +109,7 @@ def test_the_watcher_of_a_retired_device_ends(context, gone, monkeypatch):
 
 
 def test_a_new_antenna_is_reset_before_it_can_be_reserved(monkeypatch, context):
-    """Fable FS-9: the reset of a new radio never runs on an access point that a client just created."""
+    """FS-9: the reset of a new radio never runs on an access point that a client just created."""
     new = Device(interface="wlx-new", display_name="New adapter")
     monkeypatch.setattr(discovery_module, "scan_new_networks", Mock(return_value=[new]))
     monkeypatch.setattr(discovery_module, "exclude_from_host_managers", Mock())

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 ################################################################################
-# Wi-Lab Reload Drivers Script (Fable ARCH-11 D1)
+# Wi-Lab Reload Drivers Script (ARCH-11 D1)
 #
 # Reloads the kernel driver of the Wi-Fi adapters Wi-Lab manages, with the
 # Python and configuration of the installed service. Fixes an adapter whose

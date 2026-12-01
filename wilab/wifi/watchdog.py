@@ -67,7 +67,7 @@ _ON_RESTORE_FAILURE: dict[FailureKind, Literal["isolate", "quarantine", "retry_l
 
 @dataclass
 class DeviceWatch:
-    """What the watchdog remembers about one antenna between two ticks (Fable 4.1).
+    """What the watchdog remembers about one antenna between two ticks .
 
     The restore budgets belong to the adapter, so they are not reset when the
     client recreates the network.

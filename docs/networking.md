@@ -99,7 +99,7 @@ sudo iptables -S | grep wilab-cp
 | **When** | Each access point. Wi-Lab installs the host guard before hostapd starts (see below). |
 | **Reversible** | Yes. Wi-Lab removes the chain when the access point stops. When the service starts, it removes the chains of the last run. |
 
-Effect: the clients of the access point cannot connect to the Wi-Lab host (Fable SEC-3). This
+Effect: the clients of the access point cannot connect to the Wi-Lab host (SEC-3). This
 includes the API, SSH (also through IPv6 link-local) and all other services of the host. The
 clients can use only:
 
@@ -122,7 +122,7 @@ The host guard has no effect on the forwarded traffic (Internet, isolation).
 
 Thus the host guard and the isolation rules are in place before the access point transmits. A
 client that connects immediately cannot connect to the host or to the other access points
-(Fable FS-14). `GET /access-point/{reservation_id}` shows the access point as started only after
+(FS-14). `GET /access-point/{reservation_id}` shows the access point as started only after
 the last stage.
 
 - If a stage fails, the start fails: Wi-Lab stops the access point and removes what the stages
@@ -217,8 +217,8 @@ Each access point has its own `/24` subnet. With the example configuration:
 Rules:
 
 - The clients of one access point **cannot** communicate with the clients of a different access
-  point (`wilab-isolation` rules). The isolation is always active (Fable NET-4).
-- This is true for each value of `dhcp_base_network`, not only for `192.168.*` (Fable NET-3).
+  point (`wilab-isolation` rules). The isolation is always active (NET-4).
+- This is true for each value of `dhcp_base_network`, not only for `192.168.*` (NET-3).
 - The clients of the same access point can communicate with each other, as on each Wi-Fi network.
 - The clients cannot connect to the Wi-Lab host (host guard, section 5). Thus they cannot go
   through the host to a different subnet.

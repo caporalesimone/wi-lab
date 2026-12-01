@@ -79,7 +79,7 @@ To share the current API documentation offline, run
 `python scripts/export_api_docs.py --out api-docs`. The resulting ZIP contains
 OpenAPI JSON, Swagger UI and ReDoc. Pinned renderer assets are downloaded when
 building the bundle; the pages themselves do not require a running service.
-The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci-cd/ci.md](TODOs/infrastructure/ci-cd/ci.md)).
+The repository has no CI until 5.0.0: it needs a refactoring.
 Run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 Every setting is required: the service does not start if one is missing, so each value is a
@@ -179,13 +179,17 @@ All requests require the header `Authorization: Bearer <auth_token>`.
 curl -X POST http://localhost:8080/api/v2/reservations \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
   -d '{"duration_seconds": 900, "interface": null}'
+
+# The header Idempotency-Key is required: a new value for each new reservation.
+# If the answer is lost, send the same request again with the same key.
 
 # Response:
 # {
 #   "reservation_id": "a1b2c3d4",
-#   "interface": "wlxbc071dc527d6",
 #   "display_name": "bench-antenna-1",
+#   "interface": "wlxbc071dc527d6",
 #   "expires_at": "2026-04-16T15:15:00Z",
 #   "expires_in": 900
 # }
@@ -220,6 +224,7 @@ Detailed guides live in the `docs/` folder:
 
 | Document | Topic |
 |----------|-------|
+| [4.x/4.x-roadmap.md](docs/4.x/4.x-roadmap.md) | What entered each 4.x release, one document for each activity |
 | [api.md](docs/api.md) | API input reference: every parameter and body field of each operation, with its requirement, default, values and rules |
 | [api-getting-started-4.1.0.md](docs/api-getting-started-4.1.0.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
 | [ap-creation-procedure.md](docs/ap-creation-procedure.md) | API client guide: reservation, access point creation, retry rules, Swagger UI |

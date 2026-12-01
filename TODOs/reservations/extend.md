@@ -1,8 +1,26 @@
-# Feature: Extend a Reservation
+# Feature: Extend a Reservation (EXTEND)
 
-**Priority:** 5  
-**Status:** PROPOSED  
+**Priority:** not planned  
+**Status:** PROPOSED. The name and the rules wait for the confirmation of the user.  
 **Estimated Effort:** ~3 hours  
+
+## Proposal of 2026-11-30
+
+This proposal replaces the `PATCH` of the earlier proposal below. Update the rest of this file after
+the confirmation of the user.
+
+- `POST /api/v2/reservations/{reservation_id}/extend`, `operation_id` `extend_reservation`.
+
+Open decisions:
+
+1. **Absolute or relative value.** An absolute value ("the reservation expires N seconds from now")
+   is safe to repeat after a lost answer. A relative value ("add N seconds") needs an
+   `Idempotency-Key`, as `POST /reservations`. The recommendation is the absolute value.
+2. **Limits.** `max_seconds` of `reservation_policy` applies to the time that remains.
+3. **Unlimited reservation.** The answer is `409` with a new code.
+4. **Expired reservation.** The answer uses the `404` reasons of today.
+
+## Earlier proposal
 
 ## Description
 

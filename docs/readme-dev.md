@@ -132,7 +132,7 @@ The sequence of calls for an API client is in
 ## Make Targets
 
 `make help` shows the full list. The [Makefile](../Makefile) is the only entry point for the
-checks. The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci-cd/ci.md](../TODOs/infrastructure/ci-cd/ci.md)).
+checks. The repository has no CI until 5.0.0: it needs a refactoring.
 
 | Target | Function |
 |---|---|
@@ -370,7 +370,7 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 - Write each document in ASD-STE100 Simplified Technical English. The rules and the fixed terms
   ("antenna", "access point", "reservation", "client", "API client") are in
   [CLAUDE.md](../CLAUDE.md). This applies to `docs/`, `README.md`, `CHANGELOG.md`, `TODOs/` and the
-  texts that Swagger shows. `Fable-Notes.md` is the only exception: it stays in Italian.
+  texts that Swagger shows.
 - A document must agree with the code. Change the document in the same commit as the code.
 - Do not repeat content. Each fact has one home document, and the other documents link to it:
 

@@ -308,7 +308,7 @@ def test_a_lost_connection_wakes_the_watchdog_of_the_antenna(fake, directory):
 
 
 def test_the_control_socket_has_a_timeout_before_it_sends(monkeypatch, tmp_path):
-    """Fable FS-8: a hung hostapd with a full queue must not block the send for ever."""
+    """FS-8: a hung hostapd with a full queue must not block the send for ever."""
     from wilab.wifi import hostapd_ctrl
 
     events: list[str] = []
