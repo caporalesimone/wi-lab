@@ -22,6 +22,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 - `journalctl -p err` shows the full traceback of an error, not only its first line.
 - The precheck and the installer examine `sysctl` and `kill`.
 - The cleanup at the start does not empty the target of a symbolic link `/tmp/wilab-*`.
+- Each stop of an access point is approximately 1 s faster: it does not wait for the timeout of the hostapd monitor.
 
 ### 🔧 Maintenance
 

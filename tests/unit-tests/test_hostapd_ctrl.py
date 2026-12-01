@@ -229,6 +229,19 @@ def test_close_stops_the_thread_and_removes_the_client_sockets(fake, monitor_of,
     assert monitor.connections == 1   # never reconnects after close
 
 
+
+def test_close_does_not_wait_for_the_receive_timeout(fake, monitor_of, monkeypatch):
+    """FS-18: the thread waits in receive(PING_INTERVAL); close() wakes it, it does not wait 2 s."""
+    monkeypatch.setattr(hostapd_ctrl, "PING_INTERVAL", 2.0)   # the real value, not the fast one
+    monitor = monitor_of(fake)
+    assert monitor.wait_connected(2)
+    time.sleep(0.2)                       # the thread now waits in receive()
+    started = time.monotonic()
+    monitor.close()
+    assert time.monotonic() - started < 0.5
+    assert monitor._thread is not None and not monitor._thread.is_alive()
+
+
 # ----------------------------------------------------------------------------- HostapdManager
 
 
