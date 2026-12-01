@@ -2,6 +2,7 @@
 
 from fastapi import HTTPException
 
+from ...wifi.manager import NetworkManager
 from ..errors import ApiErrorCode, domain_error
 
 _MESSAGES = {
@@ -73,7 +74,7 @@ ACCESS_POINT_NOT_ACTIVE_RESPONSE = {
 }
 
 
-def require_stop_complete(manager, device_id: str) -> None:
+def require_stop_complete(manager: NetworkManager, device_id: str) -> None:
     """409 / 1012 while the client's last stop of the network did not complete (REV-9).
 
     The network is still in the manager's active list, but half stopped: Internet,
@@ -90,6 +91,6 @@ RETRY_AFTER_HEADER = {
     "Retry-After": {
         "description": "Minimum wait in seconds. Absent for a terminal failure.",
         "schema": {"type": "integer", "minimum": 1},
-        "example": 5,
+        "example": 10,
     }
 }

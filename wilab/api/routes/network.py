@@ -91,6 +91,13 @@ _STOP_RESPONSE_503 = {
         "`state: stop_failed` and the watchdog leaves it alone. Repeat the DELETE after "
         "`Retry-After` (5 s)."
     ),
+    "headers": {
+        "Retry-After": {
+            "description": "Seconds to wait before the repeat: 2 with `1006`, 5 with `1012`.",
+            "schema": {"type": "integer", "minimum": 1},
+            "example": 2,
+        },
+    },
     "content": {"application/json": {"examples": {
         **DEVICE_BUSY_RESPONSE["content"]["application/json"]["examples"],  # type: ignore[index]
         "stop_incomplete": {"summary": "1012 - stop not completed, repeat after Retry-After", "value": {"detail": {
@@ -137,8 +144,9 @@ _ACTIVE_EXAMPLE = {
 }
 
 
-# Every example shows every field of the answer. Without a running access point, the
-# sections are null; with one (also during a DHCP repair), they have the access point data.
+# Every example shows every field of the answer. Without a running access point, and while
+# the watchdog holds the antenna (`restoring_ap`, `restoring_dhcp`), the sections are null;
+# with one (also in `dhcp_failed`), they have the access point data.
 _AP_SECTIONS = {key: _ACTIVE_EXAMPLE[key] for key in ("radio", "wifi", "ip", "internet", "captive_portal", "clients")}
 _NO_AP = dict.fromkeys(_AP_SECTIONS)
 
@@ -402,7 +410,7 @@ def start_network(
     ),
     manager: NetworkManager = Depends(get_manager),
     channel_mgr: ChannelManager = Depends(get_channel_manager),
-):
+) -> JSONResponse:
     """
     Create and start the access point of the reservation, **asynchronously**.
 
@@ -668,7 +676,9 @@ def _run_job(
             logger.warning("AP start on %s ended its reservation (%s)", device_id, outcome.reason)
         else:
             logger.warning("AP start on %s failed: %s", device_id, (outcome.error or {}).get("message"))
-            job.state, job.error = "start_failed", outcome.error
+            # The error first: a poll that reads `start_failed` must find it.
+            job.error = outcome.error
+            job.state = "start_failed"
     finally:
         if job.state != "start_failed":   # start_failed stays readable until a new create or a stop
             with manager.start_jobs_lock:
@@ -705,7 +715,7 @@ def _time_left(reservation: Reservation) -> float:
     return reservation.deadline - monotonic()
 
 
-def _start_time(req) -> float:
+def _start_time(req: NetworkCreateRequest) -> float:
     """Longest wait for one AP start on this channel, plus a margin for the rest."""
     dfs = is_dfs_channel(req.band, req.channel)
     return (DFS_READY_TIMEOUT if dfs else AP_READY_TIMEOUT) + START_MARGIN
@@ -744,7 +754,7 @@ def stop_network(
     _auth: bool = Depends(require_token),
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),
-):
+) -> dict[str, str]:
     """
     Stop the access point and remove all its resources. The reservation stays valid.
 
@@ -866,7 +876,7 @@ _GET_RESPONSES: dict = {
                 "interface": "wlan0", "active": True, "state": "restoring_dhcp", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 53},
                 "restarts": {"ap": 0, "dhcp": 1, "last_at": "2026-11-19T22:59:02Z", "last_reason": "dnsmasq_not_running"},
-                **_AP_SECTIONS,
+                **_NO_AP,
             }},
             "dhcp_failed": {"value": {
                 "interface": "wlan0", "active": True, "state": "dhcp_failed", "error": None,
@@ -931,7 +941,7 @@ def get_network(
     _auth: bool = Depends(require_token),
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),
-):
+) -> NetworkResponse:
     """
     Read the state of the access point, its settings and its clients. This is the call to poll.
 

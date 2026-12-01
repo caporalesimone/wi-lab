@@ -126,7 +126,7 @@ class NetworkManager:
 
     def __init__(
         self, config: AppConfig, devices: DeviceRegistry, channel_manager: ChannelManager | None = None,
-    ):
+    ) -> None:
         self.config = config
         # The managed devices and their locks, shared with the reservations (ARCH-4).
         self.devices = devices

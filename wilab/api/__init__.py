@@ -1,7 +1,9 @@
 import logging
 import re
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -15,6 +17,8 @@ from fastapi.responses import (
     PlainTextResponse,
 )
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 from .. import log, uptime
 from ..config import AppConfig, load_config
@@ -37,7 +41,7 @@ from .routes.recovery_responses import device_busy_detail
 logger = logging.getLogger(__name__)
 
 # The reservation in a request path, for the log context (ARCH-10).
-_RESERVATION_PATH = re.compile(r"^/api/v\d+/reservations/([0-9a-f]+)(?:/|$)")
+_RESERVATION_PATH = re.compile(r"^/api/v\d+/(?:reservations|access-point)/([0-9a-f]+)(?:/|$)")
 
 API_DESCRIPTION = """
 Wi-Lab creates Wi-Fi access points for tests on the antennas (the Wi-Fi adapters)
@@ -192,7 +196,7 @@ def _candidate_frontend_paths() -> list[Path]:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The context was built with the app (no thread yet): start it in its fixed
     # order, and stop it at shutdown (ARCH-5).
     context: AppContext = app.state.context
@@ -259,14 +263,14 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.state.context = AppContext.build(config)
 
     @app.exception_handler(StarletteHTTPException)
-    async def api_http_exception(request: Request, exc: StarletteHTTPException):
+    async def api_http_exception(request: Request, exc: StarletteHTTPException) -> Response:
         path = request.url.path
         if not is_api_path(path) or exc.status_code < 400:
             return await http_exception_handler(request, exc)
         return api_error_response(request, exc.status_code, exc.detail, headers=exc.headers)
 
     @app.middleware("http")
-    async def log_context(request: Request, call_next):
+    async def log_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Every record written for a request on a reservation carries it and its antenna (ARCH-10)."""
         match = _RESERVATION_PATH.match(request.url.path)
         if match is None:
@@ -280,7 +284,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             return await call_next(request)
 
     @app.middleware("http")
-    async def answer_unexpected_errors(request: Request, call_next):
+    async def answer_unexpected_errors(request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Answer an unexpected exception here, keeping the connection open.
 
         An `Exception` handler would run in Starlette's outermost middleware,
@@ -326,7 +330,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         logger.info("CORS disabled (no cors_origins configured)")
 
     @app.exception_handler(RequestValidationError)
-    async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    async def validation_exception_handler(request: Request, exc: RequestValidationError) -> Response:
         errors = exc.errors()
         if errors:
             first = errors[0]
@@ -360,14 +364,14 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         frontend_root = frontend_path.resolve()
 
         @app.get("/", include_in_schema=False)
-        async def serve_index():
+        async def serve_index() -> Any:
             index_path = frontend_root / "index.html"
             if index_path.is_file():
                 return FileResponse(index_path)
             return {"error": "Frontend index.html not found"}
 
         @app.get("/{full_path:path}", include_in_schema=False)
-        async def serve_frontend(full_path: str):
+        async def serve_frontend(full_path: str) -> Any:
             # Unknown API paths, including the removed /api/v1, and the paths of the
             # API documentation are never the frontend: a 404.
             if is_api_path("/" + full_path) or full_path.split("/", 1)[0] in {"docs", "redoc", "openapi.json"}:
@@ -393,7 +397,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         logger.warning("Frontend directory not found. Tried: %s. Skipping static file serving.", tried)
 
     # Inject examples for OpenAPI/Swagger documentation
-    def custom_openapi():
+    def custom_openapi() -> dict[str, Any]:
         if app.openapi_schema:
             return app.openapi_schema
         openapi_schema = get_openapi(

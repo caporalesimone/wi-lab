@@ -48,10 +48,6 @@ def error_detail(status_code: int, detail: Any) -> dict[str, Any]:
     reason = status.name.lower() if status is not None else "http_error"
     if status_code == 422:
         reason = "validation_error"
-    if isinstance(detail, dict):
-        fields = detail.copy()
-        message = fields.pop("error", None) or (status.phrase if status else "Request failed")
-        return {"code": status_code, "reason": reason, "message": message, **fields}
     message = detail if isinstance(detail, str) else (status.phrase if status else "Request failed")
     return {"code": status_code, "reason": reason, "message": message}
 
@@ -99,7 +95,7 @@ _GONE_RESPONSE = {
         "`reservation_released` or `reservation_not_found` there is nothing to release."
     ),
     "content": {"application/json": {"examples": {
-        reason: {"value": {"detail": {"code": 404, "reason": reason, "message": text}}}
+        reason: {"value": {"detail": {"code": 404, "reason": reason, "message": f"Reservation {text}"}}}
         for reason, text in GONE_REASONS.items()
     }}},
 }
@@ -116,7 +112,7 @@ ERROR_SCHEMAS: dict[str, Any] = {
         "properties": {
             "code": {
                 "type": "integer",
-                "description": "Stable. A domain code (1002 to 1013) or, for a generic error, the HTTP status.",
+                "description": "Stable. A domain code (1002 to 1014) or, for a generic error, the HTTP status.",
             },
             "reason": {"type": "string", "description": "Stable name of the code, for control flow."},
             "message": {"type": "string", "description": "For display only. The text can change between versions."},

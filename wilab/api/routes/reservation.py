@@ -1,6 +1,7 @@
 """Device reservation endpoints (create, query, release)."""
 
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Path, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -22,6 +23,7 @@ from ...reservation import (
     IdempotencyKeyBusy,
     IdempotencyKeyConflict,
     NoDeviceAvailableError,
+    Reservation,
     ReservationManager,
     UnknownDeviceError,
 )
@@ -64,9 +66,7 @@ class ReservationCreateRequest(BaseModel):
     @classmethod
     def validate_non_negative(cls, v: int) -> int:
         if v < 0:
-            raise ValueError(
-                "duration_seconds must be 0 (unlimited) or >= min_timeout"
-            )
+            raise ValueError("must be 0 (unlimited) or a positive number of seconds")
         return v
 
 
@@ -180,7 +180,7 @@ def create_reservation(
     config: AppConfig = Depends(get_config),
     mgr: ReservationManager = Depends(get_reservation_manager),
     _auth: bool = Depends(require_token),
-):
+) -> ReservationResponse:
     """Reserve a free antenna, or the antenna given in `interface`, for `duration_seconds`.
 
     Without `interface`, the server setting `antenna_selection` chooses the antenna.
@@ -217,18 +217,19 @@ def create_reservation(
         if not config.allow_unlimited_reservation:
             raise HTTPException(
                 status_code=422,
-                detail="Unlimited reservations are not allowed (allow_unlimited_reservation is false)",
+                detail="duration_seconds: 0 (unlimited) is not permitted "
+                       "(see reservation_policy.allow_unlimited of GET /antennas)",
             )
     else:
         if duration < config.min_timeout:
             raise HTTPException(
                 status_code=422,
-                detail=f"duration_seconds must be at least {config.min_timeout} seconds",
+                detail=f"duration_seconds: must be at least {config.min_timeout} seconds",
             )
         if duration > config.max_timeout:
             raise HTTPException(
                 status_code=422,
-                detail=f"duration_seconds must be at most {config.max_timeout} seconds",
+                detail=f"duration_seconds: must be at most {config.max_timeout} seconds",
             )
 
     try:
@@ -267,7 +268,7 @@ def create_reservation(
     return _build_response(r, devices)
 
 
-def _build_response(r, devices: DeviceRegistry) -> ReservationResponse:
+def _build_response(r: Reservation, devices: DeviceRegistry) -> ReservationResponse:
     """Build ReservationResponse handling unlimited (expires_at=None)."""
     return ReservationResponse(
         reservation_id=r.reservation_id,
@@ -292,7 +293,7 @@ def _build_response(r, devices: DeviceRegistry) -> ReservationResponse:
 )
 def delete_all_reservations(
     mgr: ReservationManager = Depends(get_reservation_manager),
-):
+) -> dict[str, Any]:
     """Release **all** active reservations, including those held by other clients.
 
     Maintenance and unblocking endpoint: clients must not use it, and it may be
@@ -324,7 +325,7 @@ def get_reservation(
     reservation_id: str = Path(..., description="Reservation ID from `POST /reservations`"),
     mgr: ReservationManager = Depends(get_reservation_manager),
     _auth: bool = Depends(require_token),
-):
+) -> ReservationResponse:
     """Read the antenna and the remaining time of a reservation.
 
     This call never waits for the antenna and never answers `503 / 1006`.
@@ -355,7 +356,7 @@ def delete_reservation(
     reservation_id: str = Path(..., description="Reservation ID from `POST /reservations`"),
     mgr: ReservationManager = Depends(get_reservation_manager),
     _auth: bool = Depends(require_token),
-):
+) -> dict[str, str]:
     """Release a reservation. The server stops the access point, or cancels a start in progress.
 
     It is not necessary to stop the access point first. **The release never

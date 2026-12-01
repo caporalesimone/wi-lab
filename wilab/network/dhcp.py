@@ -34,7 +34,7 @@ class DhcpServer:
     Uses static configuration from config.yaml - one subnet per interface.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize DHCP server manager."""
         self._instances: dict[str, dict] = {}  # net_id -> {interface, subnet, config_file, gateway, process}
         self._ensure_config_dir()

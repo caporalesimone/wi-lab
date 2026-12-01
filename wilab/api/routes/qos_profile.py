@@ -66,7 +66,7 @@ catalogue_router = APIRouter(prefix="/qos", tags=["QoS Profiles"])
 async def list_profiles(
     pm: QosProfileManager = Depends(get_qos_profile_manager),
     _auth: bool = Depends(require_token),
-):
+) -> list[QosProfile]:
     return pm.list_profiles()
 
 
@@ -204,7 +204,7 @@ def start_profile(
     manager: NetworkManager = Depends(get_manager),
     qos: QosManager = Depends(get_qos_manager),
     pm: QosProfileManager = Depends(get_qos_profile_manager),
-):
+) -> QosProfileState:
     with hold_reservation(reservation_mgr, reservation):
         device_id = reservation.device_id
         interface = _require_active_network(device_id, manager)
@@ -259,7 +259,7 @@ def get_profile_state(
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),
     pm: QosProfileManager = Depends(get_qos_profile_manager),
-):
+) -> QosProfileState:
     with hold_reservation(reservation_mgr, reservation):
         device_id = reservation.device_id
         return _build_profile_state(_require_active_network(device_id, manager), pm)
@@ -310,7 +310,7 @@ def stop_profile(
     manager: NetworkManager = Depends(get_manager),
     qos: QosManager = Depends(get_qos_manager),
     pm: QosProfileManager = Depends(get_qos_profile_manager),
-):
+) -> dict[str, str]:
     with hold_reservation(reservation_mgr, reservation):
         device_id = reservation.device_id
         interface = _require_active_network(device_id, manager)

@@ -10,6 +10,7 @@ from pydantic import (
     ConfigDict,
     Field,
     ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -222,7 +223,7 @@ class AppConfig(BaseModel):
 
     @field_validator('antennas')
     @classmethod
-    def validate_network_count(cls, v: list[NetworkEntry], info) -> list[NetworkEntry]:
+    def validate_network_count(cls, v: list[NetworkEntry], info: ValidationInfo) -> list[NetworkEntry]:
         # Check that dhcp_base_network + len(networks) doesn't overflow third octet
         if 'dhcp_base_network' not in info.data:
             return v

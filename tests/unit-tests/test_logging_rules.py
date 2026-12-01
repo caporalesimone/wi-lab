@@ -235,3 +235,19 @@ def test_a_cancelled_start_logs_neither_error_nor_warning(monkeypatch, manager, 
     # Isolation and host guard come before hostapd (FS-14): their INFO lines are there too.
     assert all(r.levelno == logging.INFO for r in startup)
     assert any("cancelled" in r.getMessage() for r in startup)
+
+
+@pytest.mark.parametrize(("path", "reservation"), [
+    ("/api/v2/reservations/1a2b3c4d", "1a2b3c4d"),
+    ("/api/v2/access-point/1a2b3c4d", "1a2b3c4d"),
+    ("/api/v2/access-point/1a2b3c4d/internet", "1a2b3c4d"),
+    ("/api/v2/reservations/1a2b3c4d/qos/profile", "1a2b3c4d"),
+    ("/api/v2/reservations", None),
+    ("/api/v2/antennas/wlan0", None),
+])
+def test_the_request_path_gives_the_reservation_of_the_log_context(path, reservation):
+    """The access point paths moved to /access-point/{reservation_id}: their records need the context too."""
+    from wilab.api import _RESERVATION_PATH
+
+    match = _RESERVATION_PATH.match(path)
+    assert (match[1] if match else None) == reservation

@@ -146,7 +146,7 @@ def system_status(
     manager: NetworkManager = Depends(get_manager),
     reservation_mgr: ReservationManager = Depends(get_reservation_manager),
     _: bool = Depends(require_token)
-):
+) -> dict[str, Any]:
     """
     Version, service health and the detail of the health checks: the call clients poll. The antennas, the
     reservation limits and the same `free_antennas` are in `GET /antennas`.

@@ -12,9 +12,7 @@ security = HTTPBearer()
 async def require_token(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     config: AppConfig = Depends(get_config),
-):
-    if credentials is None or credentials.scheme.lower() != 'bearer':
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Invalid auth scheme')
+) -> bool:
     # Constant time, like the confirm password: a plain comparison stops at the first
     # different character and lets the token be guessed from timings (BUG-8).
     if not hmac.compare_digest(credentials.credentials.encode(), config.auth_token.encode()):

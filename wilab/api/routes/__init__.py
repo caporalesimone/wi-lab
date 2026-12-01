@@ -1,9 +1,10 @@
 """API route organization by semantic domain.
 
 This package splits Wi-Lab API routes into semantic groups:
-- health: System health checks and service status
+- status: service health and the health checks
 - antennas: the managed radios and the options a network on each can use
-- network: WiFi network CRUD (start/stop/query) and client enumeration
+- reservation: reserve, read and release an antenna
+- network: the access point of a reservation (create, read, stop)
 - internet: NAT/Internet connectivity management
 - qos_profile: QoS profile catalogue and per-reservation profile control
 

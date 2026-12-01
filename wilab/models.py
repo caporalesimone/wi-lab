@@ -8,6 +8,7 @@ from pydantic import (
     Field,
     JsonValue,
     PrivateAttr,
+    SerializerFunctionWrapHandler,
     ValidationError,
     field_validator,
     model_serializer,
@@ -193,7 +194,8 @@ class ClientInfo(BaseModel):
     )
 
     @model_serializer(mode="wrap")
-    def _omit_without_portal(self, handler):
+    # No return annotation: pydantic would use it as the JSON schema of the model.
+    def _omit_without_portal(self, handler: SerializerFunctionWrapHandler):  # noqa: ANN202
         data = handler(self)
         if isinstance(data, dict) and data.get("captive_authorized") is None:
             data.pop("captive_authorized", None)

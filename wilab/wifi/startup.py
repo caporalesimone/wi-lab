@@ -58,7 +58,7 @@ class StartupFailure(ValueError):
     def __init__(
         self, message: str, *, kind: FailureKind = FailureKind.CONFIGURATION,
         stage: str | None = None,
-    ):
+    ) -> None:
         super().__init__(message)
         self.kind = kind
         self.stage = stage   # one of STARTUP_STAGES' values, "interface" or SUBNET_STAGE

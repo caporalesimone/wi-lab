@@ -4,7 +4,7 @@ An antenna is the physical radio; a network is the AP a reservation runs on it.
 `GET /antennas` lists them with how many are free and the reservation limits;
 `GET /antennas/{interface}` is one antenna now (attachment, state, health);
 `GET /antennas/{interface}/capabilities` what a create on it can ask, which does
-not change while the adapter stays the same. Both need only the token.
+not change while the adapter stays the same. All three need only the token.
 `interface` is the first field of every antenna object.
 """
 

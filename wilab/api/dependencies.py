@@ -63,12 +63,12 @@ def reservation_gone(mgr: ReservationManager, reservation_id: str) -> HTTPExcept
 
 
 def resolve_reservation(
-    reservation_id: str = Path(..., description="Reservation token"),
+    reservation_id: str = Path(..., description="Reservation ID from `POST /reservations`"),
     mgr: ReservationManager = Depends(get_reservation_manager),
 ) -> Reservation:
     """Validate reservation_id and return the active Reservation.
 
-    Raises 404 if the token is unknown, expired, or already released.
+    Raises 404 if the ID is unknown, expired, or already released.
     """
     r = mgr.get(reservation_id)
     if r is None:

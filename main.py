@@ -16,7 +16,7 @@ log.setup()
 logger = logging.getLogger(__name__)
 
 
-def main():
+def main() -> None:
     logger.info("Wi-Lab v%s starting...", __version__)
 
     # What the host must offer (NM-1). A fatal finding stops here with 78:
