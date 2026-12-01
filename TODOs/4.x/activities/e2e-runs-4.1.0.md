@@ -1,13 +1,28 @@
 # Testing: The Long Run of 4.1.0
 
 **Priority:** 4.1.0  
-**Status:** RUNNING (2026-12-01)  
+**Status:** FAILED ONE TIME (2026-12-01); run it again after [FS-25](fs-25-route-check-timeout.md)  
 **Estimated Effort:** 2 hours  
 
 ## Description
 
 The full e2e run of 4.1.0 is done: see `docs/4.x/activities/test-01-e2e-run.md`. The long run must
-run before the release.
+pass before the release.
+
+## Run of 2026-12-01 (19:35 to 21:37 UTC)
+
+**5 passed, 1 failed** in 2 h 1 min (`seed=1`). Results in `tests/long-run/results/20261201T*`.
+
+| Test | Duration | Result |
+|---|---|---|
+| `test_sequential_churn` | 18.1 min | Passed: 79 access points, 0 failures. |
+| `test_parallel_churn` | 24.4 min | Passed: 317 access points, 0 failures. |
+| `test_chaos` | 18.1 min | **Failed:** 796 access points, 1597 faults, 2 failures. See [FS-25](fs-25-route-check-timeout.md). |
+| `test_hold_while_the_other_antenna_churns` | 18.2 min | Passed: 66 checks of the held access point, 0 failures. |
+| `test_burst_on_every_antenna_with_fault_injection` | 42.6 min | Passed: 949 access points, 12 kills of the chaos monkey, all recovered. |
+| `test_no_growth_of_memory_descriptors_or_threads` | — | Passed: RSS 69 536 kB to 99 932 kB (limit +40 000 kB), threads 14 to 14, descriptors 14 to 14. |
+
+The journal of the run has no `ERROR` of Wi-Lab.
 
 ## Procedure
 
