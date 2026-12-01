@@ -145,6 +145,15 @@ class TestSubnetResolution:
         assert (failed.value.stage, failed.value.kind) == ("subnet", FailureKind.CONFIGURATION)
         assert str(failed.value).startswith("Failed to select the subnet: Cannot read the IPv4 routes")
 
+    def test_a_later_round_of_a_create_reads_the_routes_one_time(self, monkeypatch):
+        """FS-25: only the first start of a create repeats the read, so a create stays inside 120 s."""
+        mgr = NetworkManager(load_config(), configured_devices())
+        reads = self._routes_that_time_out(monkeypatch, failures=99)
+        req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+        with pytest.raises(StartupFailure) as failed:
+            mgr.start_network("wls16", req, allow_internal_retry=False)
+        assert len(reads) == 1 and failed.value.stage == "subnet"
+
     def test_a_cancel_stops_the_repetition_of_the_route_read(self, monkeypatch):
         mgr = NetworkManager(load_config(), configured_devices())
         reads = self._routes_that_time_out(monkeypatch, failures=99)

@@ -593,7 +593,7 @@ between them, then one start after a pause of 5 s, then the last start after a p
 | 2.4 GHz, and 5 GHz that is not DFS | 0.5 s to 6 s | about 80 s |
 | 5 GHz DFS (52 to 144) | about 60 s (radar check) | about 7 minutes |
 
-If the host routes cannot be read, a start can take approximately 20 s more (FS-25,
+If the host routes cannot be read, a create can take approximately 20 s more, one time only (FS-25,
 [16](#16-what-happens-on-the-server)). The recommended limits of [14](#14-times-and-timeouts)
 include this time.
 
@@ -1228,7 +1228,7 @@ client sees and what it must do.
 
 | What | Interval | Until |
 |---|---|---|
-| `GET /access-point/{reservation_id}` during a start (`starting`) | 1 s to 2 s | A result ([10.5](#105-read-the-access-point)). Usual: 0.5 s to 6 s. Worst case: about 80 s, or about 7 minutes on a DFS channel. Recommended limit: 120 s, or 8 minutes on DFS. |
+| `GET /access-point/{reservation_id}` during a start (`starting`) | 1 s to 2 s | A result ([10.5](#105-read-the-access-point)). Usual: 0.5 s to 6 s. Worst case: about 80 s (about 100 s if the host routes cannot be read for some seconds), or about 7 minutes on a DFS channel. Recommended limit: 120 s, or 8 minutes on DFS. |
 | `GET /access-point/{reservation_id}` during a repair (`restoring_ap`, `restoring_dhcp`, `dhcp_failed`, `restore_failed`) | 1 s to 2 s | `state` is `active` or `reserved`, or the answer is `404`. |
 | `GET /access-point/{reservation_id}` while the access point is in use | 5 s to 30 s | The end of the test. Or read `restarts` before and after the test only. |
 | `GET /status` | 10 s to 30 s | Always, in a dashboard. The server refreshes its checks every 10 s (`check_interval_seconds`). |

@@ -638,7 +638,9 @@ Before the stages, `_start_network` selects the subnet and examines the interfac
 - **`subnet`.** The selection reads the host routes (`ip -j -4 route show table all`, 5 s). A
   driver that waits for its firmware can hold the kernel network lock (RTNL), and `ip route`
   waits for the same lock. Thus a read that fails or times out is repeated: a maximum of 3
-  reads, 2 s apart (`SUBNET_ATTEMPTS`, `SUBNET_RETRY_DELAY`). A cancel or the end of the
+  reads, 2 s apart (`SUBNET_ATTEMPTS`, `SUBNET_RETRY_DELAY`). Only the first start of a create
+  repeats the read (`allow_internal_retry`): the later rounds read one time. Thus the worst case of
+  a create on a channel that is not DFS stays at approximately 100 s. A cancel or the end of the
   reservation stops the repetition. After the last read, or if no `/24` is free, the start ends
   with `stage: subnet`. This is not a radio failure: the antenna is not quarantined (FS-25).
 

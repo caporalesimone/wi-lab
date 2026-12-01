@@ -195,23 +195,24 @@ class NetworkManager:
 
     def _select_subnet(
         self, device_id: str, cancelled: Callable[[], bool] | None, deadline: float | None,
+        reads: int = SUBNET_ATTEMPTS,
     ) -> str:
         """The subnet of a start; StartupFailure with stage `subnet` if none can be selected (FS-25).
 
         Reading the host routes can fail or time out while a driver holds the kernel
-        network lock: the read is repeated SUBNET_ATTEMPTS times before the start fails.
+        network lock: the read is done *reads* times before the start fails.
         Not a radio failure: the antenna is not suspect.
         """
-        for attempt in range(1, SUBNET_ATTEMPTS + 1):
+        for attempt in range(1, reads + 1):
             try:
                 return self._get_subnet(device_id)
             except HostRoutesUnavailable as exc:
                 last = exc
                 logger.warning(
                     "Could not select the subnet for %s (attempt %d/%d): %s",
-                    device_id, attempt, SUBNET_ATTEMPTS, exc,
+                    device_id, attempt, reads, exc,
                 )
-                if attempt == SUBNET_ATTEMPTS or (cancelled is not None and cancelled()):
+                if attempt == reads or (cancelled is not None and cancelled()):
                     break
                 if deadline is not None and time.monotonic() + SUBNET_RETRY_DELAY >= deadline:
                     break
@@ -479,7 +480,10 @@ class NetworkManager:
             deadline = _monotonic_deadline(expires_at_timestamp)
 
         # Select a safe subnet before configuring the AP or gateway.
-        subnet = self._select_subnet(device_id, cancelled, deadline)
+        # Only the first start of a create repeats the read (FS-25): the later rounds of the
+        # create route have allow_internal_retry False, so a create stays inside 120 s.
+        reads = SUBNET_ATTEMPTS if allow_internal_retry else 1
+        subnet = self._select_subnet(device_id, cancelled, deadline, reads)
 
         # Validate interface
         logger.info("Validating interface %s", cfg_net.interface)
