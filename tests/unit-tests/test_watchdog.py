@@ -851,3 +851,27 @@ def test_status_reads_close_together_use_the_same_radio_reads(monkeypatch, conte
     now[0] += 1.0                                       # 2 s after the first read
     manager.get_status(device)
     assert (width.call_count, tx_power.call_count) == (2, 2)
+
+
+def test_a_new_access_point_does_not_inherit_the_radar_wait(monkeypatch, context):
+    """The time of the radar check belongs to one access point: a new one starts its own.
+
+    Before, the old time made the check of the new access point end at once, and the
+    watchdog counted misses during a correct radar check.
+    """
+    manager = context.manager
+    reservations = context.reservations
+    device = reservations.create(0).device_id
+    monkeypatch.setitem(manager.active, device, active_network(interface=device))
+    monkeypatch.setattr(manager.hostapd_manager, "is_running", Mock(return_value=True))
+    monkeypatch.setattr(manager.hostapd_manager, "probe", Mock(return_value=Probe(False, state="DFS")))
+    restart = Mock()
+    monkeypatch.setattr(manager.watchdog, "_restart", restart)
+    now = 12.0 + watchdog_module.DFS_READY_TIMEOUT + 1
+    monkeypatch.setattr(watchdog_module.time, "monotonic", lambda: now)
+    watch = watchdog_module.DeviceWatch(device)
+    watch.current = active_network(interface=device)   # the access point before
+    watch.dfs_since = 12.0                             # its radar check started long ago
+    manager.watchdog.tick(reservations, watch)
+    assert watch.dfs_since == now and watch.misses == 0
+    restart.assert_not_called()
