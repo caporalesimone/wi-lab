@@ -76,6 +76,36 @@ def test_journal_lines_carry_their_priority(captured):
     assert [line[:3] for line in lines] == ["<3>", "<4>", "<6>"]
 
 
+def test_each_line_of_a_traceback_carries_the_priority(captured):
+    """journald splits a record at each newline: without the prefix, `-p err` hides the traceback (FS-21)."""
+    logger = logging.getLogger("wilab.test")
+    try:
+        raise RuntimeError("boom")
+    except RuntimeError:
+        logger.exception("failed")
+    logger.warning("first\nsecond")
+    lines = captured.getvalue().splitlines()
+    traceback_lines = [line for line in lines if "boom" in line or "Traceback" in line or "raise" in line]
+    assert len(traceback_lines) >= 3
+    assert all(line.startswith("<3>") for line in lines[:-2])
+    assert [line[:3] for line in lines[-2:]] == ["<4>", "<4>"]
+    assert lines[-1] == "<4>second"
+
+
+def test_without_the_journal_lines_have_no_prefix():
+    stream = io.StringIO()
+    root = logging.getLogger()
+    saved = root.handlers[:], root.level
+    try:
+        log.setup(stream=stream, journal=False)
+        logging.getLogger("wilab.test").error("plain\nline")
+    finally:
+        root.handlers[:], level = saved
+        root.setLevel(level)
+    lines = stream.getvalue().splitlines()
+    assert not lines[0].startswith("<") and lines[1] == "line"
+
+
 def test_context_is_added_without_touching_the_call(captured):
     logger = logging.getLogger("wilab.test")
     with log.context(antenna="wlan0", reservation="1a2b3c4d"):

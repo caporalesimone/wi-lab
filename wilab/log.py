@@ -3,7 +3,8 @@
 - `setup()` is the only logging configuration: format, levels, and the loggers
   of uvicorn and httpx. Under systemd every line starts with its syslog
   priority (`<3>` for ERROR), so `journalctl -u wi-lab -p err` shows exactly
-  the ERROR records.
+  the ERROR records. journald splits a record at each newline, so each line of
+  a traceback or of a message on more lines gets the prefix too (FS-21).
 - `context(antenna=..., reservation=...)` adds the antenna and the reservation
   of the operation running to every record written inside it, without
   changing the calls: `journalctl -u wi-lab | grep res=1a2b3c4d` follows one
@@ -61,6 +62,18 @@ class ContextFilter(logging.Filter):
         return True
 
 
+class JournalFormatter(logging.Formatter):
+    """Puts the syslog priority prefix (`<3>`) at the start of each line of the record.
+
+    journald reads the prefix per line: without it the lines of a traceback
+    after the first one get the default priority and `-p err` hides them.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        prefix = f"<{getattr(record, 'syslog_priority', 6)}>"
+        return "\n".join(prefix + line for line in super().format(record).split("\n"))
+
+
 def under_journal() -> bool:
     """True when stderr is connected to the journal (systemd sets JOURNAL_STREAM)."""
     return bool(os.environ.get("JOURNAL_STREAM"))
@@ -115,7 +128,7 @@ def setup(level: int = logging.INFO, stream: IO[str] | None = None, *, journal: 
     handler = logging.StreamHandler(stream or sys.stderr)
     handler.setLevel(level)
     handler.addFilter(ContextFilter())
-    handler.setFormatter(logging.Formatter(("<%(syslog_priority)d>" if journal else "") + FORMAT))
+    handler.setFormatter(JournalFormatter(FORMAT) if journal else logging.Formatter(FORMAT))
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)

@@ -17,6 +17,10 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 - `radio.enable_generation_fallback` is required in the create body. A body without it answers `422`.
 
+### 🐛 Bug Fixes
+
+- `journalctl -p err` shows the full traceback of an error, not only its first line.
+
 ### 🔌 API documentation (4.1.0)
 
 | Document | Content |
