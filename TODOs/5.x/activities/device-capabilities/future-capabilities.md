@@ -9,7 +9,7 @@ Reference for whoever adds the **first capability beyond `2.4ghz` and `5ghz`**. 
 the capability model already provides, what is deliberately unused today, and what must be done
 properly when a new capability is introduced. The model itself is in
 [completed/device-capabilities.md](../../device-capabilities/completed/device-capabilities.md); the code is in
-[wilab/config.py](../../wilab/config.py) (`Capability`, `CAPABILITY_REGISTRY`, `CapabilityDef`).
+[wilab/config.py](../../../../wilab/config.py) (`Capability`, `CAPABILITY_REGISTRY`, `CapabilityDef`).
 
 ## Today: two capabilities, one kind
 
