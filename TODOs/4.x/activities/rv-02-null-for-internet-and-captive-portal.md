@@ -1,6 +1,6 @@
 # API: `null` for `internet` and `captive_portal` in the Create Body Answers `422` (RV-02)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 

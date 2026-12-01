@@ -1,6 +1,6 @@
 # API: The Error Schema Does Not Have `ended_reason` (RV-12)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~30 minutes  
 

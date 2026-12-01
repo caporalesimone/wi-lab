@@ -1,6 +1,6 @@
 # API: Timestamps Have Microseconds, the Documents Show Seconds (RV-09)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 

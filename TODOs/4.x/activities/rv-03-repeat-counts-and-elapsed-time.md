@@ -1,6 +1,6 @@
 # API Client Guide: The Repeat Counts Do Not Give the Times That the Guide Tells (RV-03)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~2 hours (documents and the reference client)  
 
