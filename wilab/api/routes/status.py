@@ -105,7 +105,7 @@ class SystemStatus(BaseModel):
                 "all_free": {
                     "summary": "good - both antennas free",
                     "value": {
-                        "version": "4.0.0",
+                        "version": __version__,
                         "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "good", "free_antennas": 2, "degraded_reasons": [], "restart_required": None},
                         **_CHECKS_FIELDS_EXAMPLE,
@@ -114,7 +114,7 @@ class SystemStatus(BaseModel):
                 "one_reserved": {
                     "summary": "good - one antenna reserved with an access point, one free",
                     "value": {
-                        "version": "4.0.0",
+                        "version": __version__,
                         "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "good", "free_antennas": 1, "degraded_reasons": [], "restart_required": None},
                         **_CHECKS_FIELDS_EXAMPLE,
@@ -123,7 +123,7 @@ class SystemStatus(BaseModel):
                 "degraded_quarantine": {
                     "summary": "degraded - one antenna quarantined, an access point in repair",
                     "value": {
-                        "version": "4.0.0",
+                        "version": __version__,
                         "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "degraded", "free_antennas": 0, "degraded_reasons": [
                             {"code": "antenna_quarantined", "interface": "wlan0",
@@ -189,8 +189,8 @@ def system_status(
 
     `checks` is the detail behind `service`, for operators and a monitoring view.
     Checks that run host commands are refreshed every `check_interval_seconds`
-    (10 s) in the background, `checked_at` is their last run: this call runs no
-    command and answers at once. `commands` and `loops` are read live. A network
+    (10 s) in the background, `checked_at` is their last run: this call usually runs no
+    command and answers at once (it runs the checks only if the background run is late). `commands` and `loops` are read live. A network
     with a start, stop or restore in progress is not judged, so a create or
     delete never makes the status flap.
 

@@ -34,7 +34,8 @@ def device_busy_detail() -> dict:
 DEVICE_BUSY_RESPONSE = {
     "description": (
         "`detail.code: 1006` (`device_busy`): another operation on the same antenna, such "
-        "as an access point start (up to about 40 s, several minutes on a DFS channel), still held it after 5 s. "
+        "as the start of an access point (a maximum of about 80 s, about 7 minutes on a DFS channel), "
+        "held the antenna for more than 5 s. "
         "Nothing was changed. Repeat the same request after `Retry-After` (2 s)."
     ),
     "headers": {
@@ -89,7 +90,7 @@ def require_stop_complete(manager: NetworkManager, device_id: str) -> None:
 
 RETRY_AFTER_HEADER = {
     "Retry-After": {
-        "description": "Minimum wait in seconds. Absent for a terminal failure.",
+        "description": "Seconds to wait before the repeat: 10 with `1002`, 2 with `1006`. Not present with `1003`.",
         "schema": {"type": "integer", "minimum": 1},
         "example": 10,
     }

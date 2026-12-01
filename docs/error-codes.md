@@ -17,7 +17,7 @@ Each error below `/api/v2` has the same body:
 - Some answers have a `Retry-After` header (seconds). Retry automatically only these answers.
 
 The **Action** column uses the six actions of the
-[API client guide, 10](api-client-guide-4.1.0.md#10-what-to-do-with-each-answer): **DONE**, **WAIT**,
+[API client guide](api-client-guide-4.1.0.md#the-six-actions): **DONE**, **WAIT**,
 **REPEAT** (the same request after the given time), **FIX**, **RESERVE AGAIN** (the ID is no
 longer valid: do not release it) and **STOP** (show the message, tell an operator). The waits
 and the recommended number of repeats are in that section.
@@ -61,6 +61,7 @@ An error without a domain meaning uses the HTTP status as `code`.
 | 403 | `forbidden` | A Maintenance call without the correct `X-Confirm-Password`, or with protected commands disabled. | FIX |
 | 404 | `reservation_released`, `reservation_expired`, `reservation_invalidated`, `reservation_not_found` | **Each call with a reservation ID**: the ID is no longer valid, and `reason` gives the cause. Released: by its owner or by release-all. Expired: also when it had too little time for the next start of a create. Invalidated: its antenna was quarantined. Not found: the ID was never valid, or it ended more than one hour ago. These four values are **stable**, as the codes are. | `reservation_invalidated`, `reservation_expired`: RESERVE AGAIN. `reservation_released`, `reservation_not_found`: DONE, there is nothing to release. |
 | 404 | `not_found` | `GET /antennas/{interface}` and `.../capabilities`: no managed antenna has that interface. Also a path that does not exist. | FIX |
+| 405 | `method_not_allowed` | The path exists, but not with this method. | FIX |
 | 422 | `validation_error` | The request is not valid, or the antenna cannot do what the request asks (channel, width, generation, encryption). The message starts with the path of the refused field, with dots: `radio.channel_width: ...`, `wifi.security.password: ...`, `profile_id: ...`, `interface: ...`. Only operations with a body answer it. | FIX |
 | 500 | `internal_server_error` | An unexpected server error. | STOP |
 | 503 | `service_unavailable` | `GET /antennas/{interface}/capabilities`: the radio cannot be read now (unplugged or in a reset). No `Retry-After` header. | REPEAT after 5 s |
@@ -74,8 +75,7 @@ A QoS profile that is not in the catalogue is `422`. A QoS profile that does not
 These codes are not errors. `GET /status` lists why the service is `degraded`, with one
 `{code, interface, message}` for each cause. `interface` is `null` when the cause is about the
 full service. The detail of each check is in `checks` of the same answer. For the fields of
-`service`, see the
-[API client guide, 8.9](api-client-guide-4.1.0.md#89-service-health-degraded-and-quarantined-antennas).
+`service`, see the [API reference, `get_status`](api-4.1.0.md#get_status).
 
 | Code | `interface` | Meaning | Client action |
 |---|---|---|---|

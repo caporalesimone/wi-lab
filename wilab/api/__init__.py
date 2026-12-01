@@ -51,7 +51,8 @@ and then releases the antenna.
 ## Quick start
 
 1. `GET /api/v2/antennas`: see the antennas, how many are free, and the limits of a reservation.
-2. `POST /api/v2/reservations` with `{"duration_seconds": 600}`: keep the `reservation_id` of the answer.
+2. `POST /api/v2/reservations` with the header `Idempotency-Key: <a new UUID>` and the body
+   `{"duration_seconds": 600, "interface": null}`: keep the `reservation_id` of the answer.
 3. `POST /api/v2/access-point/{reservation_id}` with the settings: the answer is `202`, the start runs in the background.
 4. `GET /api/v2/access-point/{reservation_id}` every 1 s to 2 s, until `state` is not `starting`: `active` is a success, `start_failed` a failure (see `error`).
 5. `DELETE /api/v2/reservations/{reservation_id}`: the server stops the access point and frees the antenna.
@@ -65,14 +66,15 @@ Each operation below gives its answers and the client action for each answer.
   (`auth_token` of the server configuration). In this page, use **Authorize**. Without a
   correct token the answer is `401`.
 - **Identifiers:** `interface` (for example `wlx7419f8176286`) identifies an antenna.
-  `reservation_id` identifies a reservation and is a secret: only its owner knows it.
+  `reservation_id` identifies a reservation. `GET /api/v2/antennas` shows it to every API client
+  with the token. Use only the `reservation_id` of your reservations.
 - **JSON types are strict:** a number sent as a string (`"6"`), `true` for a number, or a
   number for a boolean is a `422`. A field that the schema does not have is a `422` too.
 - **Time:** timestamps are RFC 3339 strings in UTC with a `Z` suffix
   (`2026-11-19T23:00:00Z`). Durations, `expires_in`, `next_available_in` and the
   `Retry-After` header are in seconds. An unlimited reservation has `expires_at: null`.
 - **Answers without data** are `{"detail": "a sentence"}`. Do not parse the sentence.
-- **Stability:** the API of 4.0 is stable, with two exceptions that can change in any
+- **Stability:** two items of the series 4 are not stable. They can change in any
   release. `radio.tx_power_level` and `radio.tx_power`: the MT7921U ignores the level in AP
   mode and `reported_dbm` is not a measurement.
 - **QoS is experimental.** All of the **QoS Profiles** group will change in a future version:
@@ -97,7 +99,7 @@ control flow. `detail.message` is for display only.
 | 503 | 1006 | `device_busy` | 2 s | Access point (read, stop, Internet), QoS profile; create only in its `200` case; reserve only while a request with the same `Idempotency-Key` runs | Nothing was changed. Repeat the same request after `Retry-After`. |
 | 409 | 1007 | `access_point_not_active` | no | Stop, Internet, QoS profile | The reservation is valid but no access point runs. Create one first. For a stop: nothing to do. |
 | 409 | 1008 | `access_point_already_active` | no | Create | An access point with other settings runs or starts. Read it, or stop it first. |
-| 409 | 1009 | `restoration_in_progress` | no | Create | The watchdog repairs the access point. Poll the access point until `state` is `active`. |
+| 409 | 1009 | `restoration_in_progress` | no | Create | The watchdog repairs the access point. Poll the access point until `state` is `active` or `reserved`. Create only if `state` is `reserved`. |
 | 409 | 1010 | `qos_profile_already_active` | no | Start a QoS profile | Stop the profile first. |
 | 409 | 1011 | `qos_profile_not_active` | no | Stop a QoS profile | Nothing to do. |
 | 503 | 1012 | `stop_incomplete` | 5 s | Stop | The stop did not complete. Repeat the stop after `Retry-After`, until `200`. |
@@ -114,6 +116,7 @@ control flow. `detail.message` is for display only.
 | 404 | `reservation_expired`, `reservation_invalidated` | The reservation ID is no longer valid: it expired, or its antenna was quarantined. | Reserve again. Do not release the old ID. |
 | 404 | `reservation_released`, `reservation_not_found` | The reservation was released, or the ID was never valid (or ended more than one hour ago). | Nothing to release. |
 | 404 | `not_found` | The antenna or the path does not exist. | Correct the request. |
+| 405 | `method_not_allowed` | The path exists, but not with this method. | Correct the request. |
 | 422 | `validation_error` | The request is not valid, or the antenna cannot do what is asked. The message starts with the path of the refused field (`radio.channel: ...`). | Correct the request. |
 | 500 | `internal_server_error` | Unexpected server error. | Do not retry automatically. |
 | 503 | `service_unavailable` | Antenna capabilities: the radio cannot be read now. | Repeat after some seconds. |
@@ -143,7 +146,7 @@ reasons. These four values are stable.
 | Set the Internet access (`PUT`) | Repeat it: the operation is idempotent. |
 
 6. **Polling:** the access point every 1 s to 2 s during a start or a repair; `GET /status`
-   every 10 s to 30 s. `GET /status` and `GET /antennas` run no host command.
+   every 10 s to 30 s. `GET /status` and `GET /antennas` usually run no host command.
 7. **HTTP timeout of the client:** 30 s. For the stop of the access point and for the release
    use 60 s: they wait for a start in progress to roll back (a maximum of 30 s), and the stop
    repeats an incomplete stop for 15 s.

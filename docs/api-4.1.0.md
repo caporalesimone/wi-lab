@@ -332,9 +332,10 @@ The two answers are the same object as in [`get_access_point`](#get_access_point
 **Answer `200`:** the state, the settings and the clients of the access point. This is the
 operation to poll.
 
-While the access point does not run or the watchdog repairs it, only `interface`, `active`,
-`state`, `reservation`, `restarts` and `error` have a value. The sections `radio`, `wifi`, `ip`,
-`internet`, `captive_portal` and `clients` are `null`.
+If `active` is `false`, and during `restoring_dhcp`, only `interface`, `active`, `state`,
+`reservation`, `restarts` and `error` have a value. The sections `radio`, `wifi`, `ip`,
+`internet`, `captive_portal` and `clients` are `null`. In the other states with `active: true`
+(`active`, `dhcp_failed`, `stop_failed`), the sections have their values.
 
 | Field | Type and values | Meaning |
 |---|---|---|
@@ -353,7 +354,7 @@ While the access point does not run or the watchdog repairs it, only `interface`
 | `error.code` | integer | Always `1013`. |
 | `error.reason` | string | Always `startup_failed`. |
 | `error.message` | string | What failed, for display. |
-| `error.stage` | string or `null` | The step that failed: `subnet`, `interface`, `hostapd`, `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`, `isolation` or `host_guard`. `subnet`: no subnet for the access point; the host routes could not be read after 3 attempts, or no free `/24`. `null`: an unexpected error. |
+| `error.stage` | string or `null` | The step that failed: `subnet`, `interface`, `hostapd`, `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`, `isolation` or `host_guard`. `subnet`: no subnet for the access point; the host routes could not be read (a maximum of 3 reads), or no free `/24`. `null`: an unexpected error. |
 | `radio` | object or `null` | The radio settings. |
 | `radio.band` | `2.4ghz`, `5ghz` | The band. |
 | `radio.channel` | integer | The primary channel. After a radar event on a DFS channel, the channel that the access point moved to. |

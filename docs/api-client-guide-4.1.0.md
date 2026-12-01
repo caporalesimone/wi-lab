@@ -267,8 +267,8 @@ missing, the answer is `422`.
 5. Select a width in `channel_widths` of that generation.
 6. Select a channel whose `channel_widths` contains that width.
 
-The create accepts each combination that you make in this way. The only other rule is for `wpa1`:
-it accepts only `wifi_generation` 4 at 20 MHz. Channels 52 to 144 on 5 GHz are DFS channels: the
+The create accepts each combination that you make in this way. The only other rules are for `wpa1`:
+it accepts only `wifi_generation` 4 at 20 MHz, and only `enable_generation_fallback: true`. Channels 52 to 144 on 5 GHz are DFS channels: the
 start waits about 60 s for the radar check. A simple API client must avoid them, or accept a
 start of some minutes.
 
@@ -293,7 +293,7 @@ background.
 | 2.4 GHz, and 5 GHz that is not DFS | 0.5 s to 6 s | 120 s |
 | 5 GHz DFS (52 to 144) | about 60 s | 8 minutes |
 
-During the start, the server can start the radio again a maximum of 5 times. The API client does
+During the start, the server makes a maximum of 5 starts. The API client does
 nothing during these starts. It sees only `state: starting` for a longer time
 ([8.4](#84-the-start-in-the-background)).
 
@@ -385,7 +385,7 @@ limited time.
 - To reserve one given antenna, send its `interface` (from `antennas[]` of
   `GET /api/v2/antennas`): `{"duration_seconds": 600, "interface": "wlx7419f8176286"}`. The server
   then reserves that antenna or answers an error. It never gives a different antenna, and the
-  error answers are about that antenna only. Leave `interface` out unless you need that antenna:
+  error answers are about that antenna only. Send `interface: null` unless you need that antenna:
   you wait less.
 - Keep `reservation_id`: all the subsequent calls use it. `GET /antennas` also shows it, but it
   does not tell you which reservation is yours: after a lost answer, use the key.
@@ -471,7 +471,7 @@ GET /api/v2/antennas/{interface}/capabilities     → encryptions, and for each 
                                                     Wi-Fi generations, widths and channels
 ```
 
-The capabilities do not change while the Wi-Fi adapter stays the same. Read them one time for
+The capabilities do not change while the antenna stays the same. Read them one time for
 each antenna.
 
 ```json
@@ -556,7 +556,7 @@ behavior before 4.0.0.
 
 - `radio.wifi_generation: 5` (802.11ac) is available only on 5 GHz.
 - `radio.channel_width: 80` is available only on 5 GHz, and only with `wifi_generation` 5 or 6.
-- With `wpa1`, only 20 MHz and `wifi_generation` 4 are accepted.
+- With `wpa1`, only 20 MHz, `wifi_generation` 4 and `enable_generation_fallback: true` are accepted.
 - A client connects with the highest generation that it and the access point share. For example,
   a Wi-Fi 5 telephone on a Wi-Fi 6 access point gets a Wi-Fi 5 link. To make sure that a client
   uses the generation, set `radio.enable_generation_fallback: false`: the access point then
@@ -593,8 +593,8 @@ between them, then one start after a pause of 5 s, then the last start after a p
 | 2.4 GHz, and 5 GHz that is not DFS | 0.5 s to 6 s | about 80 s |
 | 5 GHz DFS (52 to 144) | about 60 s (radar check) | about 7 minutes |
 
-If the host routes cannot be read, a create can take approximately 20 s more, one time only (FS-25,
-[16](#16-what-happens-on-the-server)). The recommended limits of [14](#14-times-and-timeouts)
+If the host routes cannot be read, a create can take approximately 20 s more, one time only
+([16](#16-what-happens-on-the-server)). The recommended limits of [14](#14-times-and-timeouts)
 include this time.
 
 For one start, the server waits a maximum of 10 s for the access point (75 s on a DFS channel).
@@ -730,7 +730,7 @@ an expiry, a rollback or a release by itself, and `GET /status` shows it as `cle
 ### 8.8 Captive portal
 
 With `"captive_portal": {"enabled": true}`, the access point holds each client that connects
-behind a simple portal until the client signs in. Use it to examine how a device detects a
+behind a simple portal until the client signs in. Use it to examine how a client detects a
 captive network. Without the flag, nothing changes.
 
 Until the client signs in:
@@ -819,7 +819,8 @@ The codes of `degraded_reasons`, with their meaning and the client action, are i
 - **Warning:** every API client with the token can read the `reservation_id` of each antenna. With
   it, an API client can read, change or stop the access point of a different API client. Do not
   use the `reservation_id` of a reservation that you did not make.
-- A restart of the service sets `started_at`, `uptime_seconds` and `reserved_seconds` to zero.
+- A restart of the service gives a new `started_at`. It sets `uptime_seconds` and
+  `reserved_seconds` to zero.
 - Only `state: free` means that a reservation can get the antenna. `free_antennas` is the number
   of antennas with `state: free`. A quarantined antenna has `reservation: null` but it is not
   free.
@@ -837,7 +838,7 @@ The codes of `degraded_reasons`, with their meaning and the client action, are i
 - An API client learns that *its* antenna is quarantined in one way only. Each call with the
   reservation ID, the polling of a create included, answers `404` with
   `detail.reason: reservation_invalidated`. Discard the ID and reserve again.
-- A new reservation skips the quarantined antennas while a different antenna is free. When no
+- A reservation never gets a quarantined antenna. When no
   antenna can be given because of a quarantine, the reserve answers `503 / 1002` (a recovery
   runs) or `503 / 1003` (no recovery runs).
 
@@ -861,7 +862,7 @@ time, and the failed antenna was reserved only for some seconds. Thus reserve th
 **Procedure:**
 
 1. If the API client already moved one time for this create, release the reservation and stop.
-2. Keep the first reservation. Reserve again without `interface`, with a **new**
+2. Keep the first reservation. Reserve again with `interface: null`, with a **new**
    `Idempotency-Key` ([7.2](#72-the-idempotency-key)).
 3. Release the first reservation: `DELETE /reservations/{reservation_id}`. Do this step also if
    step 2 failed.
@@ -878,12 +879,12 @@ time, and the failed antenna was reserved only for some seconds. Thus reserve th
 
 - `404` with `reservation_invalidated`: the antenna is in quarantine, and the reservation ended.
   There is nothing to release. Reserve again ([8.9](#89-service-health-degraded-and-quarantined-antennas)).
-  The server does not give a quarantined antenna while a different antenna is free.
+  The server never gives a quarantined antenna.
 - `404` with `reservation_expired`: reserve again.
 
 **Warnings:**
 
-- For some seconds the API client holds two antennas. Other users cannot reserve them.
+- For some seconds the API client holds two antennas. Other API clients cannot reserve them.
 - Each move uses a new `Idempotency-Key`. The old key gives the old reservation, or `409 / 1014`.
 
 ## 9. Sequence diagram
@@ -950,7 +951,7 @@ sequenceDiagram
         Note over C: Repeat after 5 s, or create with the defaults (20 MHz, 802.11n)
     else 404
         W-->>C: no managed antenna has this interface
-        Note over C: Not expected with the interface of a reservation: reserve again
+        Note over C: Not expected with the interface of a reservation: release it and reserve again
     end
     end
 
@@ -1109,16 +1110,16 @@ client: after it, change to **STOP**. The meaning of each code is in
 | Answer | Action | Wait before the repeat | Maximum | Notes |
 |---|---|---|---|---|
 | `200` | DONE | — | — | Keep `reservation_id` and `interface`. After a lost answer, the same key gives the same reservation again. |
-| `409 / 1005` | REPEAT | `next_available_in` seconds. If it is `null`: a backoff of 10 s to 60 s. | The time that your test can wait | All antennas are reserved (with `interface`: that antenna). This is usual contention. An antenna whose cleanup failed counts as reserved until the next cleanup of the server. `next_available_in` is an estimate. It is `null` when no release is scheduled (unlimited reservations). Repeat with the same key. |
+| `409 / 1005` | REPEAT | `next_available_in` seconds. If it is `null`: a backoff of 10 s to 60 s. | The time that your test can wait | All antennas are reserved (with `interface`: that antenna). This is usual contention. An antenna whose cleanup failed counts as reserved until the next cleanup of the server. `next_available_in` is an estimate. It is `null` when no release is scheduled (unlimited reservations). If it is `0`, wait 2 s. Repeat with the same key. |
 | `409 / 1014` | FIX | — | — | The `Idempotency-Key` was used with a different body (`detail.ended_reason: null`), or its reservation ended (`detail.ended_reason` is `reservation_released`, `reservation_expired` or `reservation_invalidated`). A new reservation needs a new key. |
-| `503 / 1002` + `Retry-After: 10` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). It can come back. `Retry-After` is a polling interval, not a promise. Repeat with the same key. |
+| `503 / 1002` + `Retry-After: 10` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). It can come back. `Retry-After` is a polling interval, not a promise. Repeat with the same key. With `interface`: that antenna is in recovery; wait, or reserve with `interface: null`. |
 | `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | A request with the same key still runs after 10 s. Repeat with the same key. |
 | `503 / 1003` | STOP | — | — | No antenna is usable and no recovery runs. Exception 1: immediately after a service start, wait a maximum of 30 s for the discovery, read `GET /status`, then reserve one time more. Exception 2: with `interface`, that antenna is quarantined: reserve without `interface`. |
 | `422` | FIX | — | — | `duration_seconds` is out of the limits (`reservation_policy` of `GET /antennas`), or `0` while unlimited reservations are off, or `interface` is not a managed antenna, or the header `Idempotency-Key` is missing or not valid. |
 
 ### 10.3 Capabilities
 
-`GET /antennas/{interface}/capabilities`:
+`GET /antennas/{interface}/capabilities`. The `404` row is also for `GET /antennas/{interface}`:
 
 | Answer | Action | Wait before the repeat | Maximum | Notes |
 |---|---|---|---|---|
@@ -1194,7 +1195,7 @@ The answers `503 / 1006`, `404`, `401` and `500` are in [10.1](#101-all-the-oper
 ## 11. Radio failures (such as a hostapd crash)
 
 The API client does not need to know **why** the radio failed (hostapd crash, driver firmware
-timeout, unplugged adapter). The answer is sufficient. There are two cases. The first is much
+timeout, disconnected antenna). The answer is sufficient. There are two cases. The first is much
 more frequent.
 
 1. **The server absorbs the failure: WAIT.** During a create, Wi-Lab starts the access point
@@ -1279,7 +1280,8 @@ client sees and what it must do.
 | `GET /access-point/{reservation_id}` while the access point is in use | 5 s to 30 s | The end of the test. Or read `restarts` before and after the test only. |
 | `GET /status` | 10 s to 30 s | Always, in a dashboard. The server refreshes its checks every 10 s (`check_interval_seconds`). |
 
-`GET /status` runs no host command and answers immediately. Do not poll faster than 1 s.
+`GET /status` usually runs no host command and answers immediately. If the background checks
+are late, the request runs them. Do not poll faster than 1 s.
 
 **Waits before a repeat:**
 
@@ -1297,21 +1299,23 @@ Always read the `Retry-After` header: do not write these numbers in the code of 
 **HTTP timeout of the API client.** Use 30 s for each request, and 60 s for the stop and the
 release.
 
+The table gives the longest time before the server answers.
+
+| Operation | The longest time before the server answers |
+|---|---|
+| `GET /status`, `GET /antennas...`, `GET /reservations/{reservation_id}` | Immediate: these calls do not wait for an antenna. |
+| `POST /reservations` | Usually immediate. While a request with the same `Idempotency-Key` runs: a wait of 10 s (then `503 / 1006`). |
+| `POST /access-point/{reservation_id}` | Immediate (`202`). In its `200` case: a wait of 5 s for the antenna. |
+| `GET /access-point/{reservation_id}`, Internet, QoS profile | A wait of 5 s for the antenna (then `503 / 1006`), plus the operation. |
+| `DELETE /access-point/{reservation_id}` | 30 s when it cancels a start (then `503 / 1006`). 15 s or more when the server repeats a stop that did not complete (then `503 / 1012`). |
+| `DELETE /reservations/{reservation_id}` | Usually less than 2 s. 30 s or more when it cancels a start or when the cleanup is slow. |
+
 **Idle connections.** The server closes an HTTP connection that is idle for 60 s: more than the
 longest polling interval of this section (30 s). If the API client sends a request on a connection
 at the moment the server closes it, the request fails with a network error. Thus:
 
 1. Keep an idle connection for less than 60 s in the API client (for example 2 s).
 2. If a `GET` fails with a network error, send it again.
-
-| Operation | The longest time before the server answers |
-|---|---|
-| `GET /status`, `GET /antennas...`, `GET /reservations/{reservation_id}` | Immediate: these calls do not wait for an antenna. |
-| `POST /reservations` | Immediate. While a request with the same `Idempotency-Key` runs: a wait of 10 s (then `503 / 1006`). |
-| `POST /access-point/{reservation_id}` | Immediate (`202`). In its `200` case: a wait of 5 s for the antenna. |
-| `GET /access-point/{reservation_id}`, Internet, QoS profile | A wait of 5 s for the antenna (then `503 / 1006`), plus the operation. |
-| `DELETE /access-point/{reservation_id}` | 30 s when it cancels a start (then `503 / 1006`). 15 s or more when the server repeats a stop that did not complete (then `503 / 1012`). |
-| `DELETE /reservations/{reservation_id}` | Usually less than 2 s. 30 s or more when it cancels a start or when the cleanup is slow. |
 
 ## 15. Reference client logic
 
@@ -1344,7 +1348,7 @@ def reserve(api, duration_seconds, interface=None):
     return r.json()
 
 
-def create_ap(api, reservation_id, body):
+def create_ap(api, reservation_id, body, poll_limit=120):
     url = f"/access-point/{reservation_id}"
     try:
         r = send(lambda: api.post(url, json=body, timeout=30))
@@ -1354,24 +1358,33 @@ def create_ap(api, reservation_id, body):
     if r.status_code not in (200, 202):
         raise CreateFailed(r.status_code, r.json())  # 422, 409, 404: no automatic retry.
     access_point = r.json()
+    limit = monotonic() + poll_limit  # 120 s, or 480 s on a DFS channel
     while access_point["state"] == "starting":
+        if monotonic() > limit:
+            raise GiveUp("the start did not end")  # Release, read GET /status, tell an operator.
         sleep(1.5)
-        r = send(lambda: api.get(url, timeout=30))
+        try:
+            r = send(lambda: api.get(url, timeout=30))
+        except TransportError:
+            continue  # A GET changes nothing: send it again.
         if r.status_code == 404:
             reason = r.json()["detail"]["reason"]
             if reason in ("reservation_invalidated", "reservation_expired"):
                 raise ReserveAgain(reason)  # Do not release this ID.
             raise ReservationGone(reason)
+        if r.status_code != 200:
+            raise GiveUp(r.status_code, r.json())
         access_point = r.json()
-    if access_point["state"] == "start_failed":
-        raise CreateFailed(access_point["error"])  # Reservation still valid; no automatic retry.
-    return access_point  # state active
+    if access_point["state"] != "active":
+        # start_failed (see `error`), or `reserved` after a stop: no automatic retry.
+        raise CreateFailed(access_point["state"], access_point["error"])
+    return access_point
 ```
 
 **Checklist for the API client:**
 
 1. Send the Bearer token with each request.
-2. Reserve without `interface`, with a limited duration.
+2. Reserve with `interface: null`, with a limited duration.
 3. Keep `reservation_id`.
 4. Use the safe default, or read the capabilities before the create.
 5. Send the create, then poll `GET /access-point/{reservation_id}` until `state` is not
@@ -1400,8 +1413,9 @@ the diagrams are in [Architecture](architecture.md).
 - **The host does not answer for some seconds.** A driver that waits for its firmware can stop
   the network commands of the host. The server repeats the read of the host routes during the
   start (a maximum of 3 reads). Thus the start can take approximately 20 s more. If the host
-  does not answer, the result is `state: start_failed` with `stage: subnet`. `error.stage` can
-  also be `null`: do not stop with an error when it is `null`.
+  does not answer, the result is `state: start_failed` with `stage: subnet`.
+- **`error.stage` can be `null`.** The API client must accept `null` as a value. The action is
+  the same as for the other values.
 - **Rollback that fails.** If Wi-Lab cannot roll back a failed start, it quarantines the antenna
   and invalidates the reservation immediately (polling: `404`, `reservation_invalidated`). There
   are no more starts.
