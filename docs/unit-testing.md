@@ -118,6 +118,7 @@ the work items.
 | `test_api_contract.py` | The API contract of 4.1 (paths, methods, operation IDs, parameters, status codes, fields, types, enums) equals the snapshot `data/api-contract-4.1.json`; texts do not count. After a deliberate change: `WILAB_UPDATE_CONTRACT=1 .venv/bin/pytest tests/unit-tests/test_api_contract.py` and commit the snapshot |
 | `test_docs_match_api.py` | Every operation that a document names exists, and no document names a removed operation |
 | `test_docs_version.py` | `docs/api-<version>.md` and `docs/api-client-guide-<version>.md` exist for the version of `VERSION` only, and each reference to them names that version |
+| `test_update_version.py` | `scripts/update_version.sh` on a small copy of the repository: each file gets the new version, the dependencies of `package-lock.json` do not change, and the script stops if a file does not have the new version. `make lint-fix` examines the same paths as `make lint` |
 | `test_api_md.py` | `docs/api-<version>.md` has one section for each operation, one row for each input and one row for each field of a successful answer; the requirement, the default, the type, the values and `null` agree with the OpenAPI schema |
 | `test_swagger_examples_complete.py` | Each Swagger request example has every field, also the optional ones; each response example has every field that the server sends |
 | `test_shutdown_order.py` | At the service stop the watchdog stops before the discovery and the access points (FS-11) |

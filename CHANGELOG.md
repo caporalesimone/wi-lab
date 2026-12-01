@@ -21,6 +21,10 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 - `journalctl -p err` shows the full traceback of an error, not only its first line.
 
+### 🔧 Maintenance
+
+- `scripts/update_version.sh` updates `frontend/package-lock.json`, and stops if a file does not have the new version.
+
 ### 🔌 API documentation (4.1.0)
 
 | Document | Content |

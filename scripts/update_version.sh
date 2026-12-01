@@ -5,6 +5,7 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION_FILE="$REPO_DIR/VERSION"
 PACKAGE_JSON="$REPO_DIR/frontend/package.json"
+PACKAGE_LOCK="$REPO_DIR/frontend/package-lock.json"
 
 usage() {
     cat <<'EOF'
@@ -82,6 +83,25 @@ echo "$next" > "$VERSION_FILE"
 # Update version in frontend/package.json
 sed -i "s/\"version\": \"${current}\"/\"version\": \"${next}\"/" "$PACKAGE_JSON"
 
+# Update the version of the root package in frontend/package-lock.json: the top field and
+# packages[""]. The versions of the dependencies do not change, also if they are equal to $current.
+python3 - "$PACKAGE_LOCK" "$current" "$next" <<'PY'
+import json
+import sys
+
+path, current, next_version = sys.argv[1:]
+with open(path, encoding="utf-8") as handle:
+    text = handle.read()
+lock = json.loads(text)
+old = f'"version": "{current}"'
+new = f'"version": "{next_version}"'
+# npm writes the two root fields first: the top "version", then the one in packages[""].
+roots = [lock.get("version"), lock.get("packages", {}).get("", {}).get("version")]
+text = text.replace(old, new, roots.count(current))
+with open(path, "w", encoding="utf-8") as handle:
+    handle.write(text)
+PY
+
 # Rename the versioned API documents and update each reference to them
 # (tests/unit-tests/test_docs_version.py). CHANGELOG.md is not changed: its released
 # versions name the files of their time.
@@ -98,14 +118,26 @@ git -C "$REPO_DIR" grep -lE "(api|api-client-guide)-${current_re}\.md" -- ':!CHA
 
 version_file_value=$(tr -d '[:space:]' < "$VERSION_FILE")
 frontend_version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$PACKAGE_JSON" | head -n 1)
+lock_versions=$(python3 -c 'import json, sys; lock = json.load(open(sys.argv[1])); print(lock.get("version"), lock["packages"][""].get("version"))' "$PACKAGE_LOCK")
+
+# Stop if a file does not have the new version: "Aligned versions" must be true.
+failed=false
+[[ "$version_file_value" == "$next" ]] || { echo "Error: VERSION has '$version_file_value', not '$next'" >&2; failed=true; }
+[[ "$frontend_version" == "$next" ]] || { echo "Error: $PACKAGE_JSON has '$frontend_version', not '$next'" >&2; failed=true; }
+[[ "$lock_versions" == "$next $next" ]] || { echo "Error: $PACKAGE_LOCK has '$lock_versions', not '$next $next'" >&2; failed=true; }
+if $failed; then
+    exit 1
+fi
 
 echo ""
 echo "Version updated: $current → $next"
 echo "  - $VERSION_FILE"
 echo "  - $PACKAGE_JSON"
+echo "  - $PACKAGE_LOCK"
 echo ""
 echo "Aligned versions:"
 echo "  VERSION: $version_file_value"
 echo "  frontend/package.json: $frontend_version"
+echo "  frontend/package-lock.json: ${lock_versions%% *}"
 echo ""
 echo "Remember to update CHANGELOG.md before committing!"

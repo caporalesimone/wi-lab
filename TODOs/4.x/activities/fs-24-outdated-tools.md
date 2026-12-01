@@ -6,7 +6,7 @@
 
 **Confidence:** Confirmed
 
-The parts that need no decision are in [FS-24a](fs-24a-tool-cleanup.md) (4.1.0).
+The parts that need no decision are in [FS-24a](../../../docs/4.x/activities/fs-24a-tool-cleanup.md) (4.1.0).
 
 - `diagnostics/diagnose-ap.py` reads `networks[].net_id` from `config.yaml`, which now has
   `antennas:`. It fails. **Decision:** write it again, or remove it.

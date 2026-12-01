@@ -145,7 +145,7 @@ checks. The repository has no CI until 5.0.0: it needs a refactoring.
 | `make test-e2e` | E2E tests without a USB disconnection (changes a live system) |
 | `make test-e2e-usb` | E2E tests with simulated USB disconnections (changes a live system) |
 | `make lint` | `ruff check` on `wilab/`, `tests/`, `main.py`, `scripts/` |
-| `make lint-fix` | `ruff check --fix` and `ruff format` on `wilab/` and `tests/` |
+| `make lint-fix` | `ruff check --fix` and `ruff format` on the same paths as `make lint` |
 | `make type-check` | `mypy` on `wilab/`, `tests/unit-tests` and `tests/e2e-tests` |
 | `make frontend-check` | Compile the frontend in Docker; publish nothing |
 | `make frontend-test` | Run the frontend specs in Docker |
@@ -399,7 +399,9 @@ Do these checks. All must be clean. No CI does them for you: the repository has 
    last released version has. A defect made during development gets no line.
 
 To change the version, use `scripts/update_version.sh`. The file `VERSION` is the only source of
-the version.
+the version. The script updates `VERSION`, `frontend/package.json`, the root package of
+`frontend/package-lock.json`, and the versioned API documents. If a file does not have the new
+version after the update, the script stops with an error.
 
 ### Commit Messages
 
