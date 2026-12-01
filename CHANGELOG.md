@@ -27,6 +27,10 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 - The watchdog checks an access point also while an API client polls it and the driver is slow.
 - A create does not fail at once when the host routes cannot be read for some seconds; if it fails, `error.stage` is `subnet`.
 - An API client that polls each 5 s does not get network errors: the server keeps an idle connection for 60 s.
+- The journal lines of the requests on an access point have `[ant=… res=…]`.
+- A poll never reads `start_failed` without its `error`.
+- The watchdog does not count the radar check of a new access point as a failure.
+- The installer does not print the API token, and its API tests repeat while the service starts.
 
 ### 🔧 Maintenance
 

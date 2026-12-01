@@ -455,7 +455,6 @@ class NetworkWatchdog:
         )
 
     def _retry_pending(self, reservations: ReservationManager, pending: _Pending) -> None:
-
         reservation = pending.reservation
         device = reservation.device_id
         try:
@@ -517,7 +516,6 @@ class NetworkWatchdog:
         self, reservations: ReservationManager, reservation: Reservation,
         network: "ActiveNetwork", budget_exhausted: bool,
     ) -> None:
-
         device = reservation.device_id
         band, channel = network.band, network.channel
         if self._cancelled(reservation):

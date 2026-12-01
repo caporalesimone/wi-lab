@@ -24,6 +24,13 @@ pass before the release.
 
 The journal of the run has no `ERROR` of Wi-Lab.
 
+## Also run the e2e suite again
+
+The e2e run of 2026-12-01 used the commit `1ebb85c`. After it, FS-25, KEEPALIVE and the
+corrections of the review of 2026-12-01 changed the backend (the start job, the watchdog, the
+hostapd stop log, the installer). Run `WILAB_E2E_SLOW=1 WILAB_E2E_RESTART=1 make test-e2e` again
+on the final code, before the long run.
+
 ## Procedure
 
 1. Get the confirmation of the user. Make sure that the system is idle.
