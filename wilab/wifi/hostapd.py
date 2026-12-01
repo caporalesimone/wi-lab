@@ -615,10 +615,10 @@ class HostapdManager:
                         probe = "command_error"
                         check_process()
                         raise
-                    fields = dict(line.split("=", 1) for line in status.splitlines() if "=" in line)
+                    fields = parse_fields(status)
                     reported = fields.get("state")
                     probe = "state_received" if reported in _STARTUP_STATES else "no_known_state"
-                    if reported is not None and reported in _STARTUP_STATES:
+                    if reported in _STARTUP_STATES:
                         last_state = reported
                     check_process()
                 state = fields.get("state", "unavailable")
@@ -663,7 +663,8 @@ class HostapdManager:
             net_id: Network identifier
         """
         if net_id not in self._instances:
-            logger.warning("No hostapd running for %s", net_id)
+            # Usual in the rollback of a start that failed before the stage `hostapd`.
+            logger.debug("No hostapd running for %s", net_id)
             return
 
         try:

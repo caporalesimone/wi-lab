@@ -63,15 +63,6 @@ class StartupFailure(ValueError):
         self.kind = kind
         self.stage = stage   # one of STARTUP_STAGES' values, "interface" or SUBNET_STAGE
 
-    # Derived from kind for existing readers; new code reads kind.
-    @property
-    def radio(self) -> bool:
-        return self.kind.radio
-
-    @property
-    def cleanup_failed(self) -> bool:
-        return self.kind.cleanup_failed
-
 
 def _cleanup_failed(radio: bool) -> FailureKind:
     return FailureKind.RADIO_CLEANUP_FAILED if radio else FailureKind.CLEANUP_FAILED

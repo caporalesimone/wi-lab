@@ -126,7 +126,7 @@ class RadioRecovery:
         for device in list(self._reprobe):
             if snapshot.get(device) is not False:
                 # Recovered, or a USB recovery is running again: restart the backoff later.
-                del self._reprobe[device]
+                self._reprobe.pop(device, None)   # `forget` on another thread can remove it first
         for device, recovering in snapshot.items():
             if recovering or self._stopping.is_set():
                 continue

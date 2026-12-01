@@ -391,7 +391,7 @@ class TestNetworkLifecycle:
                 mgr.start_network(device, req, expires_at)
             if scenario == "second_crash":
                 # Three failed starts in one request count as a single radio failure for the client.
-                assert failure.value.radio and not failure.value.cleanup_failed
+                assert failure.value.kind.radio and not failure.value.kind.cleanup_failed
             assert not mgr.active
             assert "gateway" not in events and "dhcp" not in events
             assert (device in mgr.hostapd_manager._instances) == (scenario == "cleanup_failed")

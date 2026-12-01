@@ -67,7 +67,7 @@ def test_retry_after_a_radio_failure_keeps_the_classification(monkeypatch, manag
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     with pytest.raises(StartupFailure) as failure:
         manager.start_network(device, _request(), allow_internal_retry=True)
-    assert failure.value.radio
+    assert failure.value.kind.radio
     assert start.call_count == 2
 
 
@@ -80,7 +80,7 @@ def test_non_ap_stage_after_a_radio_retry_is_not_radio(monkeypatch, manager) -> 
     monkeypatch.setattr(manager.dhcp_server, "start", Mock(side_effect=DhcpServerError("port 67 in use")))
     with pytest.raises(StartupFailure, match="configure DHCP") as failure:
         manager.start_network(device, _request(), allow_internal_retry=True)
-    assert not failure.value.radio
+    assert not failure.value.kind.radio
 
 
 # --------------------------------------------------------------------------- REV-5
@@ -118,7 +118,7 @@ def test_internal_retries_have_no_time_budget(monkeypatch, manager, clock):
     )
     with pytest.raises(StartupFailure) as failure:
         manager.start_network(device, _request(), allow_internal_retry=True)
-    assert failure.value.radio
+    assert failure.value.kind.radio
     assert len(budgets) == 3
 
 
@@ -158,7 +158,7 @@ def test_no_retry_after_the_reservation_expires(monkeypatch, manager, clock):
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     with pytest.raises(StartupFailure) as failure:
         manager.start_network(device, _request(), expires_at, allow_internal_retry=True)
-    assert failure.value.radio
+    assert failure.value.kind.radio
     assert len(budgets) == 1
 
 

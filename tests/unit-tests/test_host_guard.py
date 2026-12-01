@@ -158,7 +158,7 @@ def test_guard_failure_fails_the_startup_and_rolls_back(manager, tables, monkeyp
     monkeypatch.setattr(host_guard, "execute_iptables", broken)
     with pytest.raises(StartupFailure, match="protect host") as failure:
         manager.start_network(device, _request(internet_enabled=False))
-    assert not failure.value.radio
+    assert not failure.value.kind.radio
     assert device not in manager.active
     assert not manager.host_guard.has(device)
 

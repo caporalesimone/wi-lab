@@ -33,15 +33,9 @@ class ClientLister:
         self._cache: dict[str, tuple[float, list[ClientInfo]]] = {}
 
     def connected(self, device_id: str) -> list[ClientInfo]:
-        """
-        List currently connected WiFi clients using real-time data from iw station dump.
-        Optionally enriches with IP from DHCP lease file if available.
+        """The clients that are associated (`iw station dump`) and have an unexpired DHCP lease.
 
-        Args:
-            device_id: Device identifier (interface name)
-
-        Returns:
-            List of ClientInfo objects (MAC and IP address if known)
+        The list is reused for CLIENTS_CACHE_SECONDS (PERF-2).
         """
         cached = self._cache.get(device_id)
         if cached is not None and time.monotonic() - cached[0] < CLIENTS_CACHE_SECONDS:

@@ -16,7 +16,7 @@ class ActiveNetwork:
     """A network started by NetworkManager.start_network.
 
     `request` is the create request as received; what can change afterwards
-    (Internet access, TX power level) lives in its own fields.
+    (Internet access) lives in its own field. The TX power level is the create's.
     """
 
     interface: str
@@ -85,7 +85,7 @@ class ActiveNetwork:
     def restart_request(self) -> NetworkCreateRequest:
         """The request that starts this network again as it runs now (watchdog restore).
 
-        Internet access and TX power keep their current values, not the create's.
+        Internet access keeps its current value, not the create's.
         """
         return self.request.model_copy(update={
             "internet_enabled": self.internet_enabled, "tx_power_level": self.tx_power_level,

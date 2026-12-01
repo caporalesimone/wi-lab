@@ -17,6 +17,7 @@ from ..reservation import Reservation, ReservationManager
 from .failures import FailureKind
 from .hostapd import DFS_READY_TIMEOUT, Probe
 from .interface import interface_present
+from .startup import StartupFailure
 
 if TYPE_CHECKING:
     from ..devices import Device
@@ -243,6 +244,7 @@ class NetworkWatchdog:
             self.states.pop(device, None)
             watch.current, watch.misses = status, 0
             watch.restart_network = watch.restart_reason = ""
+            watch.dfs_since = None   # the radar check of the network before is not this one's
         if status is None or reservation is None or self._cancelled(reservation):
             return
         if self.manager.stop_failed(device):
@@ -453,7 +455,6 @@ class NetworkWatchdog:
         )
 
     def _retry_pending(self, reservations: ReservationManager, pending: _Pending) -> None:
-        from .manager import StartupFailure
 
         reservation = pending.reservation
         device = reservation.device_id
@@ -487,7 +488,7 @@ class NetworkWatchdog:
                 return
             self._fail_again(pending, exc)
             return
-        except Exception as exc:  # ValueError (unknown antenna, no subnet), or anything unexpected (REV-1)
+        except Exception as exc:  # ValueError (unknown antenna, a setting that the antenna refuses now), or anything unexpected (REV-1)
             if not isinstance(exc, ValueError):
                 logger.exception("AP restore retry failed unexpectedly on %s", device)
             self._fail_again(pending, exc)
@@ -516,7 +517,6 @@ class NetworkWatchdog:
         self, reservations: ReservationManager, reservation: Reservation,
         network: "ActiveNetwork", budget_exhausted: bool,
     ) -> None:
-        from .manager import StartupFailure
 
         device = reservation.device_id
         band, channel = network.band, network.channel
@@ -544,8 +544,8 @@ class NetworkWatchdog:
                 reservations, reservation, radio_fault=True, band=band, channel=channel,
             )
             return
-        # The create request as received, with the Internet access and TX power
-        # level of the moment: no settings to rebuild or to find missing (ARCH-3).
+        # The create request as received, with the Internet access of the moment:
+        # no settings to rebuild or to find missing (ARCH-3).
         request = network.restart_request()
         try:
             # Same internal retries as a create request (WD-2).
@@ -564,7 +564,7 @@ class NetworkWatchdog:
             elif not self._cancelled(reservation):
                 self._owe(reservation, request, band, channel, exc)
             return
-        except Exception as exc:  # ValueError (unknown antenna, no subnet), or anything unexpected (REV-1)
+        except Exception as exc:  # ValueError (unknown antenna, a setting that the antenna refuses now), or anything unexpected (REV-1)
             if isinstance(exc, ValueError):
                 logger.warning("AP restart failed on %s: %s", device, exc)
             else:

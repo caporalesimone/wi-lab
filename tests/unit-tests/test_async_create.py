@@ -539,7 +539,7 @@ def test_start_whose_channels_cannot_be_read_is_a_radio_fault_when_the_antenna_i
         present["value"] = not gone
         with pytest.raises(StartupFailure, match="Cannot read the channels") as failure:
             mgr.start_network(device, req)
-        assert failure.value.radio is gone
+        assert failure.value.kind.radio is gone
         assert failure.value.stage == "interface"
 
 

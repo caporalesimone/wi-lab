@@ -47,7 +47,7 @@ def test_nat_failure_fails_the_startup_and_rolls_back(monkeypatch, manager):
     monkeypatch.setattr(manager, "release_device", release)
     with pytest.raises(StartupFailure, match="enable Internet") as failure:
         manager.start_network(device, _request(internet_enabled=True))
-    assert not failure.value.radio and not failure.value.cleanup_failed
+    assert not failure.value.kind.radio and not failure.value.kind.cleanup_failed
     assert device not in manager.active
     # Once before the start, once for the rollback that tears the AP down.
     assert release.call_count == 2

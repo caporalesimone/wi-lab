@@ -195,7 +195,7 @@ class ClientInfo(BaseModel):
 
     @model_serializer(mode="wrap")
     # No return annotation: pydantic would use it as the JSON schema of the model.
-    def _omit_without_portal(self, handler: SerializerFunctionWrapHandler):  # noqa: ANN202
+    def _omit_without_portal(self, handler: SerializerFunctionWrapHandler):
         data = handler(self)
         if isinstance(data, dict) and data.get("captive_authorized") is None:
             data.pop("captive_authorized", None)

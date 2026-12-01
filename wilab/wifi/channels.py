@@ -35,7 +35,7 @@ _BAND_5_MAX_FREQ = 5925    # MHz – ...and ends before here: 6 GHz (5955+) is n
 # Standard WiFi channel sets for static (hardware-independent) validation.
 VALID_CHANNELS_24GHZ = frozenset(range(1, 15))  # 1–14
 VALID_CHANNELS_5GHZ = (
-    frozenset(range(36, 65, 4))     # UNII-1: 36, 40, 44, 48
+    frozenset(range(36, 49, 4))     # UNII-1: 36, 40, 44, 48
     | frozenset(range(52, 65, 4))   # UNII-2: 52, 56, 60, 64
     | frozenset(range(100, 145, 4)) # UNII-2 Extended: 100–144
     | frozenset(range(149, 178, 4)) # UNII-3: 149–177
