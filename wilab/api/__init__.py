@@ -144,7 +144,7 @@ reasons. These four values are stable.
    use 60 s: they wait for a start in progress to roll back (a maximum of 30 s), and the stop
    repeats an incomplete stop for 15 s.
 
-The full client procedure is in `docs/ap-creation-procedure.md`. All codes are in
+The full client procedure is in `docs/api-client-guide-4.1.0.md`. All codes are in
 `docs/error-codes.md`.
 """
 

@@ -39,12 +39,17 @@ The rules that matter most:
 
 - A document must agree with the code. Change the document in the same commit as the code.
 - Do not repeat content. Each fact has one home document; other documents link to it:
-  - API client procedure and retry rules: `docs/ap-creation-procedure.md`
+  - API client procedure and retry rules: `docs/api-client-guide-<version>.md`
   - Error codes: `docs/error-codes.md`
   - API reference: Swagger (`/docs`), generated from the code in `wilab/api/`
   - What entered each release, one file for each activity: `docs/4.x/` (later `docs/5.x/`).
-  - Inputs of each operation (field, requirement, default, values, rules): `docs/api.md`.
-    `test_api_md.py` checks it against the schema. Other documents link to it.
+  - Inputs of each operation (field, requirement, default, values, rules) and the fields of each
+    successful answer (type, values, meaning): `docs/api-<version>.md`. `test_api_md.py` checks it
+    against the schema. Other documents link to it.
+- **Version in the file name.** `<version>` is the content of `VERSION` (`X.Y.Z`). The API
+  reference and the API client guide have it in their file names. `scripts/update_version.sh`
+  renames the two files and updates each reference. `test_docs_version.py` checks the names and
+  the references.
 - Everything in the repository is in English.
 - **Never refer to a file in `TODOs/`** from the code, the tests, `docs/`, `README.md`,
   `CHANGELOG.md` or this file: no link, no path, no test that reads it. The files in `TODOs/` are
@@ -62,13 +67,13 @@ The rules that matter most:
   1. Move the file from `TODOs/<series>/activities/` to `docs/<series>/activities/`.
   2. Rewrite it for what entered: what changed and why. Remove the proposals, the open decisions and
      the alternatives that were not selected. Link the home document of each fact (for example
-     `docs/api.md`, `docs/error-codes.md`); do not repeat its content.
+     `docs/api-<version>.md`, `docs/error-codes.md`); do not repeat its content.
   3. Remove its row from the roadmap in `TODOs/`, and add a row to the chapter of its release in
      the roadmap in `docs/`.
 - **Show every field.** Each request body example, in Swagger and in the documents, contains
   every field, also the optional ones (with `null` or the default). Each response example
   contains every field that the server sends. `test_swagger_examples_complete.py` checks
-  Swagger. The table of every field of each operation is in `docs/api.md`.
+  Swagger. The table of every field of each operation is in `docs/api-<version>.md`.
 
 ## Code
 
@@ -87,10 +92,12 @@ The rules that matter most:
   data is, and get an explicit confirmation before you make a change.
 - Every new error code goes in `ApiErrorCode`, in `docs/error-codes.md` and in the error table
   of the Swagger introduction (`API_DESCRIPTION` in `wilab/api/__init__.py`).
-- **Strong rule: keep `docs/api.md` up to date.** Each change to an API input (a new, changed or
+- **Strong rule: keep `docs/api-<version>.md` up to date.** Each change to an API input (a new, changed or
   removed operation, parameter, header or body field, or a change of its requirement, default,
-  values or rules) updates `docs/api.md` in the same commit. Update the Rules column too:
-  `test_api_md.py` checks the structure, not the text of the rules.
+  values or rules) updates `docs/api-<version>.md` in the same commit. Each change to a field of a successful
+  answer (a new, changed or removed field, or a change of its type, values or meaning) does the
+  same. Update the Rules and Meaning columns too: `test_api_md.py` checks the structure, not the
+  text.
 
 ## Checks
 
@@ -108,7 +115,7 @@ The rules that matter most:
   only. Each fix of a defect that the released version has adds one short line, in the same
   commit. A defect made and corrected during development
   gets no line. Keep each line short and clear. Do not write the details of
-  an API change there: they go in Swagger and in `docs/ap-creation-procedure.md`.
+  an API change there: they go in Swagger and in `docs/api-client-guide-<version>.md`.
 - Use `scripts/update_version.sh` to change the version.
 - Never commit `copilot.md`, `config.yaml`, tokens or passwords. Never print a token or a
   password.

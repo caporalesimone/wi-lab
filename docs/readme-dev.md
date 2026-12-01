@@ -4,7 +4,7 @@ This guide is for a developer who changes Wi-Lab. It shows how to set up a devel
 which rules the code must obey, and which checks to do before a commit.
 
 An API client developer does not need this guide. The API client procedure is in
-[ap-creation-procedure.md](ap-creation-procedure.md). The API reference is Swagger UI at `/docs`.
+[api-client-guide-4.1.0.md](api-client-guide-4.1.0.md). The API reference is Swagger UI at `/docs`.
 
 ---
 
@@ -125,7 +125,7 @@ When the service runs, these pages are available (the port is `api_port` of `con
 - **ReDoc:** `http://localhost:8080/redoc`
 
 The sequence of calls for an API client is in
-[ap-creation-procedure.md](ap-creation-procedure.md).
+[api-client-guide-4.1.0.md](api-client-guide-4.1.0.md).
 
 ---
 
@@ -240,7 +240,7 @@ reads the OpenAPI schema and makes sure that each operation obeys these rules:
 7. Add unit tests for each status that the operation can answer.
 8. If an API client can see the change, add one short line to the open version in `CHANGELOG.md`.
    Do not write the API details there. If the change touches the API client procedure, update
-   [ap-creation-procedure.md](ap-creation-procedure.md).
+   [api-client-guide-4.1.0.md](api-client-guide-4.1.0.md).
 9. Do the [checks before a commit](#before-a-commit).
 
 ---
@@ -376,7 +376,7 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 
   | Content | Home |
   |---|---|
-  | API client procedure and retry rules | [ap-creation-procedure.md](ap-creation-procedure.md) |
+  | API client procedure and retry rules | [api-client-guide-4.1.0.md](api-client-guide-4.1.0.md) |
   | Error codes | [error-codes.md](error-codes.md) |
   | API reference | Swagger UI at `/docs`, generated from the code in `wilab/api/` |
 

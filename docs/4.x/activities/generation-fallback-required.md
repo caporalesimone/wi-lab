@@ -18,4 +18,4 @@ can connect, thus a default that the API client does not see is not correct.
 
 ## Where the details are
 
-- The field and its values: [api.md, `create_access_point`](../../api.md#create_access_point).
+- The field and its values: [api-4.1.0.md, `create_access_point`](../../api-4.1.0.md#create_access_point).

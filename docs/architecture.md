@@ -8,7 +8,7 @@ This document describes the server only. The other topics have their own home do
 
 | Topic | Home document |
 |---|---|
-| What an API client does with each answer, and the retry rules | [AP creation procedure](ap-creation-procedure.md) |
+| What an API client does with each answer, and the retry rules | [API client guide](api-client-guide-4.1.0.md) |
 | Error codes | [Error codes](error-codes.md) |
 | API reference | Swagger UI at `/docs` |
 | Changes that Wi-Lab makes on the host network | [Networking](networking.md) |
@@ -153,7 +153,7 @@ command can stay blocked. The table shows how the server finds each fault, what 
 what the API client sees. The sections after the table give the details.
 
 The rules for the API client (when to repeat a request) are in the
-[AP creation procedure](ap-creation-procedure.md). The codes are in
+[API client guide](api-client-guide-4.1.0.md). The codes are in
 [Error codes](error-codes.md).
 
 **During the start of an access point** (sections [5](#5-start-of-an-access-point) and
@@ -545,7 +545,7 @@ stateDiagram-v2
   (`_pending_keys`). Thus two requests with the same key never reserve two antennas. The store
   forgets a key when its ended ID leaves the ended IDs (`ENDED_TTL`, one hour). Like the
   reservations, the keys are in memory only. The client procedure is in
-  [ap-creation-procedure.md, 3.3](ap-creation-procedure.md#33-what-to-do-after-a-lost-answer).
+  [API client guide, 12](api-client-guide-4.1.0.md#12-what-to-do-after-a-lost-answer).
 - **Backoff of a failed cleanup (WD-6).** When the cleanup of an antenna fails, the expiry loop
   tries again after 5, 15, 60 s, then every 300 s (`CLEANUP_BACKOFF`), not every 5 s. An
   explicit release by the API client always does a real cleanup attempt. The server writes the
@@ -562,7 +562,7 @@ stateDiagram-v2
 ## 5. Start of an access point
 
 What the API client sends and how it reads the result is in the
-[AP creation procedure](ap-creation-procedure.md). This section describes the server.
+[API client guide](api-client-guide-4.1.0.md). This section describes the server.
 
 ### 5.1 Request pipeline
 
@@ -809,7 +809,7 @@ sequenceDiagram
 
 Wi-Lab recovers from radio problems at three levels, from the fastest to the strongest. The API
 client sends one create and polls. It does not repeat a create because a start failed (see the
-[AP creation procedure](ap-creation-procedure.md)).
+[API client guide](api-client-guide-4.1.0.md)).
 
 ```mermaid
 flowchart TD
@@ -880,7 +880,7 @@ Notes:
 ### 6.1 End-to-end sequence (server view)
 
 This is the flow of the diagram in
-[AP creation procedure, 3](ap-creation-procedure.md#3-sequence-diagram), seen from the server:
+[API client guide, 9](api-client-guide-4.1.0.md#9-sequence-diagram), seen from the server:
 which component decides each answer, which lock is held, and which background loop acts by
 itself.
 

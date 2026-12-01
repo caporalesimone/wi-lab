@@ -28,7 +28,7 @@ usual place for this value.
 
 ## Where the details are
 
-- The rules for the API client and an example: [ap-creation-procedure.md, 1.1](../../ap-creation-procedure.md#11-the-idempotency-key).
-- The input: [api.md, `create_reservation`](../../api.md#create_reservation).
+- The rules for the API client and an example: [api-client-guide-4.1.0.md, 1.1](../../api-client-guide-4.1.0.md#72-the-idempotency-key).
+- The input: [api-4.1.0.md, `create_reservation`](../../api-4.1.0.md#create_reservation).
 - The code `1014`: [error-codes.md](../../error-codes.md).
 - The server side (map of the keys, wait, lock): [architecture.md, section 4](../../architecture.md#4-reservation-lifecycle).

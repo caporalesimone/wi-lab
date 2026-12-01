@@ -127,7 +127,7 @@ the last stage.
 
 - If a stage fails, the start fails: Wi-Lab stops the access point and removes what the stages
   installed. A failure of the host guard stage has the message "Failed to protect host". The answer shows the
-  stage in `error.stage` (see [AP creation procedure](ap-creation-procedure.md)).
+  stage in `error.stage` (see [API client guide](api-client-guide-4.1.0.md)).
 - If the jump rule disappears while the access point runs, the watchdog restarts the access
   point.
 
@@ -190,7 +190,7 @@ same create request. The limits (3 starts 1 s apart, then one more start after 5
 10 s, then the quarantine of the antenna) are in "Retry layers" of
 [Architecture](architecture.md). The watchdog, the limits of its restarts and the quarantine are
 also in that document. What the API client must do is in
-[AP creation procedure](ap-creation-procedure.md).
+[API client guide](api-client-guide-4.1.0.md).
 
 Locks and status:
 
@@ -413,7 +413,7 @@ sudo cp /etc/systemd/system/wi-lab.service /etc/systemd/system/wi-lab.service.ba
 - During this time, `GET /api/v2/status` shows `cleanup_failed` in `service.degraded_reasons`.
   A reservation request that needs that antenna answers `409 / 1005`.
 
-The full procedure for an API client is in [AP creation procedure](ap-creation-procedure.md).
+The full procedure for an API client is in [API client guide](api-client-guide-4.1.0.md).
 
 ---
 

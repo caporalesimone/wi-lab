@@ -1,7 +1,7 @@
 # Error codes
 
 This document is the home of the code tables of the Wi-Lab API. The steps of an API client and
-the retry rules are in the [access point creation procedure](ap-creation-procedure.md).
+the retry rules are in the [API client guide](api-client-guide-4.1.0.md).
 
 Each error below `/api/v2` has the same body:
 
@@ -17,7 +17,7 @@ Each error below `/api/v2` has the same body:
 - Some answers have a `Retry-After` header (seconds). Retry automatically only these answers.
 
 The **Action** column uses the six actions of the
-[procedure, 3.1](ap-creation-procedure.md#31-what-to-do-with-each-answer): **DONE**, **WAIT**,
+[API client guide, 10](api-client-guide-4.1.0.md#10-what-to-do-with-each-answer): **DONE**, **WAIT**,
 **REPEAT** (the same request after the given time), **FIX**, **RESERVE AGAIN** (the ID is no
 longer valid: do not release it) and **STOP** (show the message, tell an operator). The waits
 and the recommended number of repeats are in that section.
@@ -75,7 +75,7 @@ These codes are not errors. `GET /status` lists why the service is `degraded`, w
 `{code, interface, message}` for each cause. `interface` is `null` when the cause is about the
 full service. The detail of each check is in `checks` of the same answer. For the fields of
 `service`, see the
-[procedure, 2.8](ap-creation-procedure.md#28-service-health-degraded-and-quarantined-antennas).
+[API client guide, 8.9](api-client-guide-4.1.0.md#89-service-health-degraded-and-quarantined-antennas).
 
 | Code | `interface` | Meaning | Client action |
 |---|---|---|---|

@@ -56,7 +56,7 @@ After installation Wi-Lab is running on port **8080** and will autostart on rebo
 Open `http://<host>:8080` for the web UI or `http://<host>:8080/docs` for the Swagger API.
 
 For retry behavior and automatic USB reset, see
-[AP creation procedure](docs/ap-creation-procedure.md) and [Architecture](docs/architecture.md).
+[API client guide](docs/api-client-guide-4.1.0.md) and [Architecture](docs/architecture.md).
 
 To **uninstall** and remove the systemd service:
 
@@ -225,11 +225,10 @@ Detailed guides live in the `docs/` folder:
 | Document | Topic |
 |----------|-------|
 | [4.x/4.x-roadmap.md](docs/4.x/4.x-roadmap.md) | What entered each 4.x release, one document for each activity |
-| [api.md](docs/api.md) | API input reference: every parameter and body field of each operation, with its requirement, default, values and rules |
-| [api-getting-started-4.1.0.md](docs/api-getting-started-4.1.0.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
-| [ap-creation-procedure.md](docs/ap-creation-procedure.md) | API client guide: reservation, access point creation, retry rules, Swagger UI |
+| [api-4.1.0.md](docs/api-4.1.0.md) | API reference: every parameter and body field of each operation, with its requirement, default, values and rules, and every field of its answer |
+| [api-client-guide-4.1.0.md](docs/api-client-guide-4.1.0.md) | API client guide: the simple path (reserve, create an access point, Internet on and off), then all the rules: retry rules, error scenarios, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
-| Swagger UI (`/docs`) | API reference, generated from the code. See [section 6 of the procedure](docs/ap-creation-procedure.md#6-swagger-ui-and-the-openapi-schema) |
+| Swagger UI (`/docs`) | API reference, generated from the code. See [section 17 of the API client guide](docs/api-client-guide-4.1.0.md#17-swagger-ui-and-the-openapi-schema) |
 | [error-codes.md](docs/error-codes.md) | Every API error code (`detail.code`), its HTTP status and the client action |
 | [networking.md](docs/networking.md) | Subnet layout, iptables, NAT internals |
 | [qos.md](docs/qos.md) | QoS profiles (experimental): catalogue, playback modes, API |

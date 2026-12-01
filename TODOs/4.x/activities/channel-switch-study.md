@@ -180,7 +180,7 @@ Each method keeps the clients connected, if the tests on the machine confirm it.
 - [ ] `PATCH /api/v2/access-point/{reservation_id}`: partial body, validation as a create, all or nothing
 - [ ] Wi-Lab keeps the new settings: hostapd does not write a channel switch into its file
 - [ ] The watchdog does not take a switch for a fault
-- [ ] Swagger, `docs/api.md`, `docs/ap-creation-procedure.md`
+- [ ] Swagger, `docs/api-4.1.0.md`, `docs/api-client-guide-4.1.0.md`
 
 ## Testing
 

@@ -66,7 +66,7 @@ without a change of the data.
 - [ ] Count for each full settings key, for each antenna.
 - [ ] Use the monotonic clock, as `reserved_seconds` does.
 - [ ] Keep the values across restarts, if decision 1 says so.
-- [ ] API (additive, see below), Swagger texts, `docs/ap-creation-procedure.md`.
+- [ ] API (additive, see below), Swagger texts, `docs/api-client-guide-4.1.0.md`.
 - [ ] Web UI: the time of use on each card; the detail in a dialog.
 - [ ] Unit tests with a fake clock for each dimension; one e2e test.
 

@@ -117,7 +117,8 @@ the work items.
 | `test_api.py` | Status, authentication, access point create/read/stop, Internet control, removed paths (also the TX power endpoints), every route below `/api/v2` |
 | `test_api_contract.py` | The API contract of 4.1 (paths, methods, operation IDs, parameters, status codes, fields, types, enums) equals the snapshot `data/api-contract-4.1.json`; texts do not count. After a deliberate change: `WILAB_UPDATE_CONTRACT=1 .venv/bin/pytest tests/unit-tests/test_api_contract.py` and commit the snapshot |
 | `test_docs_match_api.py` | Every operation that a document names exists, and no document names a removed operation |
-| `test_api_md.py` | `docs/api.md` has one section for each operation and one row for each input; the requirement, the default and the values agree with the OpenAPI schema |
+| `test_docs_version.py` | `docs/api-<version>.md` and `docs/api-client-guide-<version>.md` exist for the version of `VERSION` only, and each reference to them names that version |
+| `test_api_md.py` | `docs/api-<version>.md` has one section for each operation, one row for each input and one row for each field of a successful answer; the requirement, the default, the type, the values and `null` agree with the OpenAPI schema |
 | `test_swagger_examples_complete.py` | Each Swagger request example has every field, also the optional ones; each response example has every field that the server sends |
 | `test_shutdown_order.py` | At the service stop the watchdog stops before the discovery and the access points (FS-11) |
 | `test_reservation.py` | Reservation module and reservation endpoints |

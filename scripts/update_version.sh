@@ -82,6 +82,20 @@ echo "$next" > "$VERSION_FILE"
 # Update version in frontend/package.json
 sed -i "s/\"version\": \"${current}\"/\"version\": \"${next}\"/" "$PACKAGE_JSON"
 
+# Rename the versioned API documents and update each reference to them
+# (tests/unit-tests/test_docs_version.py). CHANGELOG.md is not changed: its released
+# versions name the files of their time.
+for doc in api api-client-guide; do
+    if [[ -f "$REPO_DIR/docs/${doc}-${current}.md" ]]; then
+        git -C "$REPO_DIR" mv "docs/${doc}-${current}.md" "docs/${doc}-${next}.md"
+    fi
+done
+current_re="${current//./\\.}"
+git -C "$REPO_DIR" grep -lE "(api|api-client-guide)-${current_re}\.md" -- ':!CHANGELOG.md' \
+    | while read -r file; do
+        sed -i -E "s/(^|[^[:alnum:]_-])(api|api-client-guide)-${current_re}\.md/\1\2-${next}.md/g" "$REPO_DIR/$file"
+    done
+
 version_file_value=$(tr -d '[:space:]' < "$VERSION_FILE")
 frontend_version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$PACKAGE_JSON" | head -n 1)
 
