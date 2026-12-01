@@ -47,3 +47,8 @@ def test_card_shows_fallback_and_ht_vht_capab_and_the_dialog_sets_them():
     dialog_ts = DIALOG_TS.read_text()
     assert "enable_ht_vht_capab: [true]" in dialog_ts and "enable_ht_vht_capab: value.enable_ht_vht_capab" in dialog_ts
     assert 'formControlName="enable_ht_vht_capab"' in DIALOG_HTML.read_text()
+
+
+def test_wpa2_label_names_its_cipher():
+    # hostapd runs wpa2 with rsn_pairwise=CCMP only (AES): the label tells it.
+    assert "'wpa2': 'WPA2 (AES)'," in DIALOG_TS.read_text()
