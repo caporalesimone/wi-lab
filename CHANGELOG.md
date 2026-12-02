@@ -9,13 +9,13 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
-## [4.1.0] - Unreleased
+## [4.1.0] - 2026-12-02
 
 ### ⚠️ Breaking Changes
 
 **API** (the details are in [API documentation](#-api-documentation-410))
 
-- `radio.enable_generation_fallback` is required in the create body. A body without it answers `422`.
+- `radio.enable_generation_fallback` is required in the create body.
 - `internet.enabled` and `captive_portal.enabled` are required in the create body, with `true` or `false`.
 
 **Configuration**
@@ -72,7 +72,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 | Document | Content |
 |---|---|
-| [docs/ap-creation-procedure.md](docs/ap-creation-procedure.md) | How to create an access point, and the retry rules (a lost answer of the reserve: 3.3). |
+| `docs/ap-creation-procedure.md` | How to create an access point, and the retry rules (a lost answer of the reserve: 3.3). |
 | [docs/error-codes.md](docs/error-codes.md) | The new code `1014 idempotency_key_conflict`. |
 | Swagger (`/docs` on the server) | The reference of every operation. |
 
@@ -216,7 +216,7 @@ Only defects that 3.0.0 had. Defects made and corrected during the development o
 ### 🔧 Maintenance
 
 - Documentation rewritten in ASD-STE100 Simplified Technical English and checked against the code. `CLAUDE.md` holds the project rules.
-- New [AP creation procedure](docs/ap-creation-procedure.md) for API client developers: the sequence from reservation to release, each answer, and the complete retry rules.
+- New AP creation procedure (`docs/ap-creation-procedure.md`) for API client developers: the sequence from reservation to release, each answer, and the complete retry rules.
 - New [docs/error-codes.md](docs/error-codes.md): every `detail.code`, its HTTP status, `Retry-After` and the client action.
 - New [architecture](docs/architecture.md) guide: startup, threads, creation, retries, watchdog and recovery.
 - Swagger: new introduction (quick start, conventions, error tables, retry rules), a stable `operationId` and a schema for every answer, so a client can be generated from `/openapi.json`.
@@ -263,7 +263,7 @@ these documents:
 
 | Document | Content |
 |---|---|
-| [docs/ap-creation-procedure.md](docs/ap-creation-procedure.md) | **Start here.** How to create an access point: reservation, create, polling, stop, release, and the retry rules. |
+| `docs/ap-creation-procedure.md` | **Start here.** How to create an access point: reservation, create, polling, stop, release, and the retry rules. |
 | Swagger (`/docs` on the server) | The reference of every operation, with schemas, examples and error tables. A client can be generated from `/openapi.json`. |
 | [docs/error-codes.md](docs/error-codes.md) | Every error code and the client action. |
 

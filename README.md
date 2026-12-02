@@ -212,8 +212,6 @@ Detailed guides live in the `docs/` folder:
 | [troubleshooting.md](docs/troubleshooting.md) | Common issues, diagnostics scripts, debugging |
 | [readme-dev.md](docs/readme-dev.md) | Developer setup and contribution workflow |
 
-Planned features and ideas are tracked in the `TODOs/` folder.
-
 ---
 
 ## Troubleshooting
