@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 class IsolationManager:
     """Manages iptables rules to isolate WiFi AP networks from each other."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize isolation manager."""
         self._active_subnets: set[str] = set()
         logger.info("IsolationManager initialized")

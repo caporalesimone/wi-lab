@@ -83,10 +83,8 @@ def set_internet(
                 status = manager.disable_internet(device_id)
         except NetworkNotActive:
             raise  # 409 / 1007 (API-2)
-        except ValueError as e:
+        except (ValueError, RuntimeError) as e:
             # The reservation is valid: a 404 would tell the client it ended (REV-11).
-            # Reaching this is a server-side inconsistency.
-            raise HTTPException(status_code=500, detail=str(e)) from e
-        except RuntimeError as e:
+            # Reaching this is a server-side inconsistency, or a host command that failed.
             raise HTTPException(status_code=500, detail=str(e)) from e
         return InternetInfo(enabled=status.internet_enabled)

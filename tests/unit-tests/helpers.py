@@ -1,4 +1,4 @@
-"""Shared test tools (Fable chapter 4.1): a fake clock and a command recorder."""
+"""Shared test tools: a fake clock and a command recorder."""
 
 from collections.abc import Iterable
 

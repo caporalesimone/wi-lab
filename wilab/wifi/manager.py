@@ -12,7 +12,7 @@ from .. import heartbeat, log
 from ..config import AppConfig
 from ..devices import Device, DeviceRegistry
 from ..health import HealthChecks
-from ..models import ClientInfo, NetworkCreateRequest, NetworkStatus
+from ..models import ClientInfo, NetworkCreateRequest, NetworkStatus, NetworkTxPower
 from ..network.captive import CaptivePortal, CaptivePortalError
 from ..network.commands import (
     CommandError,
@@ -25,12 +25,13 @@ from ..network.isolation import IsolationManager
 from ..network.nat import NatManager
 from ..network.qos import QosManager
 from ..network.qos_profile import QosProfileManager
+from ..network.subnet import HostRoutesUnavailable
 from ..network.subnet_allocator import SubnetAllocator
 from ..reservation import Reservation, ReservationManager
-from ..timestamps import format_utc_timestamp
+from ..timestamps import utc_deadline
 from .active import ActiveNetwork
 from .channels import BandCapabilities, ChannelManager, is_dfs_channel
-from .clients import ClientLister
+from .clients import CLIENTS_CACHE_SECONDS, ClientLister
 from .failures import FailureKind
 from .hostapd import (
     HostapdError,
@@ -42,7 +43,15 @@ from .interface import (
     validate_interface_exists,
 )
 from .recovery import RadioRecovery
-from .startup import RetryPolicy, StartPlan, StartupFailure, run_startup
+from .startup import (
+    SUBNET_ATTEMPTS,
+    SUBNET_RETRY_DELAY,
+    SUBNET_STAGE,
+    RetryPolicy,
+    StartPlan,
+    StartupFailure,
+    run_startup,
+)
 from .txpower import TxPowerControl
 from .watchdog import NetworkWatchdog
 
@@ -108,7 +117,7 @@ class NetworkStopError(RuntimeError):
     """
 
 
-# The API names no device_id (Fable API-6): the reservation's antenna is unknown.
+# The API names no device_id (API-6): the reservation's antenna is unknown.
 UNKNOWN_ANTENNA = "The antenna of this reservation is not managed"
 
 
@@ -117,7 +126,7 @@ class NetworkManager:
 
     def __init__(
         self, config: AppConfig, devices: DeviceRegistry, channel_manager: ChannelManager | None = None,
-    ):
+    ) -> None:
         self.config = config
         # The managed devices and their locks, shared with the reservations (ARCH-4).
         self.devices = devices
@@ -129,7 +138,7 @@ class NetworkManager:
         self.host_guard = HostGuard()  # SEC-3: AP clients cannot reach the host
         self.captive_portals: dict[str, CaptivePortal] = {}
         # One channel cache for the whole service (BUG-4): the API passes its own.
-        self._channel_manager = channel_manager or ChannelManager(show_dfs_channels=devices.show_dfs_channels)
+        self._channel_manager = channel_manager or ChannelManager(enable_dfs_channels=devices.enable_dfs_channels)
         self.tx_power = TxPowerControl(self._channel_manager)
         self.qos_manager: QosManager | None = None
         self.qos_profile_manager: QosProfileManager | None = None
@@ -139,6 +148,8 @@ class NetworkManager:
         self._cleanup_failures: dict[str, int] = {}
         self._stop_failed: set[str] = set()  # stops to repeat (NetworkStopError)
         self.clients = ClientLister(devices, self.dhcp_server, self.captive_portals)
+        # The radio reads of the last status of each antenna: (time, key, width, tx_power) (FS-17).
+        self._radio_reads: dict[str, tuple[float, tuple[object, ...], int | None, NetworkTxPower | None]] = {}
         # Asynchronous creates: one job per device, guarded by start_jobs_lock.
         self.start_jobs: dict[str, StartJob] = {}
         self.start_jobs_lock = threading.Lock()
@@ -181,6 +192,36 @@ class NetworkManager:
         if device_id not in self.devices:
             raise ValueError(UNKNOWN_ANTENNA)
         return self.subnets.allocate(device_id)
+
+    def _select_subnet(
+        self, device_id: str, cancelled: Callable[[], bool] | None, deadline: float | None,
+        reads: int = SUBNET_ATTEMPTS,
+    ) -> str:
+        """The subnet of a start; StartupFailure with stage `subnet` if none can be selected (FS-25).
+
+        Reading the host routes can fail or time out while a driver holds the kernel
+        network lock: the read is done *reads* times before the start fails.
+        Not a radio failure: the antenna is not suspect.
+        """
+        for attempt in range(1, reads + 1):
+            try:
+                return self._get_subnet(device_id)
+            except HostRoutesUnavailable as exc:
+                last = exc
+                logger.warning(
+                    "Could not select the subnet for %s (attempt %d/%d): %s",
+                    device_id, attempt, reads, exc,
+                )
+                if attempt == reads or (cancelled is not None and cancelled()):
+                    break
+                if deadline is not None and time.monotonic() + SUBNET_RETRY_DELAY >= deadline:
+                    break
+                time.sleep(SUBNET_RETRY_DELAY)
+            except ValueError as exc:
+                if str(exc) == UNKNOWN_ANTENNA:
+                    raise
+                raise StartupFailure(f"Failed to select the subnet: {exc}", stage=SUBNET_STAGE) from exc
+        raise StartupFailure(f"Failed to select the subnet: {last}", stage=SUBNET_STAGE) from last
 
     def has_leftovers(self, device_id: str) -> bool:
         """True if a device that is not active still has tracked resources.
@@ -278,10 +319,6 @@ class NetworkManager:
         st = self.active.get(device_id)
         if st is None or device_id in self._stop_failed:
             return False
-        internet = (
-            req.internet_enabled if req.internet_enabled is not None
-            else self.config.internet_enabled_by_default
-        )
         running = (
             st.ssid, st.password or None, st.encryption, st.band, st.channel, bool(st.hidden),
             st.channel_width or 20, st.wifi_generation or 4, st.enable_generation_fallback,
@@ -291,7 +328,7 @@ class NetworkManager:
         asked = (
             req.ssid, req.password or None, req.encryption, req.band, req.channel, req.hidden,
             req.channel_width, req.wifi_generation, req.enable_generation_fallback,
-            req.enable_ht_vht_capab, internet,
+            req.enable_ht_vht_capab, req.internet_enabled,
             req.captive_portal, req.tx_power_level,
         )
         return running == asked
@@ -429,7 +466,7 @@ class NetworkManager:
                 f"Failed to clean up previous startup: {e}", kind=FailureKind.CLEANUP_FAILED,
             ) from e
 
-        expires_at_str = format_utc_timestamp(expires_at_timestamp)
+        expires_at_str = utc_deadline(expires_at_timestamp)
         # Monotonic from here on (STAB-5): a wall-clock jump must not expire the network.
         if expires_at_timestamp is None:
             deadline = None
@@ -439,7 +476,10 @@ class NetworkManager:
             deadline = _monotonic_deadline(expires_at_timestamp)
 
         # Select a safe subnet before configuring the AP or gateway.
-        subnet = self._get_subnet(device_id)
+        # Only the first start of a create repeats the read (FS-25): the later rounds of the
+        # create route have allow_internal_retry False, so a create stays inside 120 s.
+        reads = SUBNET_ATTEMPTS if allow_internal_retry else 1
+        subnet = self._select_subnet(device_id, cancelled, deadline, reads)
 
         # Validate interface
         logger.info("Validating interface %s", cfg_net.interface)
@@ -457,12 +497,7 @@ class NetworkManager:
                 ) from e
             raise StartupFailure(str(e), stage="interface") from e
 
-        # Determine internet enabled status
-        internet_enabled = (
-            req.internet_enabled
-            if req.internet_enabled is not None
-            else self.config.internet_enabled_by_default
-        )
+        internet_enabled = req.internet_enabled
 
         # The route checked the same before (422); this picks the channel block
         # and covers starts that do not come from the API (watchdog restore).
@@ -623,6 +658,7 @@ class NetworkManager:
         # Remove from active dict
         self.active.pop(device_id, None)
         self.clients.forget(device_id)
+        self._radio_reads.pop(device_id, None)
         self._stop_failed.discard(device_id)
 
         logger.info("Network %s stopped", device_id)
@@ -683,10 +719,9 @@ class NetworkManager:
             st.dhcp = dhcp_info if dhcp_info else {}
             st.clients = clients
             st.clients_connected = len(clients)
-            st.reported_channel_width = self._read_channel_width(st.interface)
-
-            if st.tx_power_level is not None:
-                st.tx_power = self.tx_power.status(device_id, st.interface, st.channel, st.tx_power_level)
+            st.reported_channel_width, tx_power = self._radio_status(device_id, st)
+            if tx_power is not None:
+                st.tx_power = tx_power
 
         return st
 
@@ -762,6 +797,25 @@ class NetworkManager:
 
         return st.status()
 
+    def _radio_status(self, device_id: str, st: NetworkStatus) -> tuple[int | None, NetworkTxPower | None]:
+        """The channel width and the `tx_power` section, reused for CLIENTS_CACHE_SECONDS (FS-17).
+
+        Each one runs `iw` under the lock of the antenna. An API client that polls each second
+        with a slow driver kept the lock almost all the time; as for the list of the clients
+        (PERF-2), two reads close together use the same answer.
+        """
+        key = (st.interface, st.channel, st.tx_power_level)
+        cached = self._radio_reads.get(device_id)
+        now = time.monotonic()
+        if cached is not None and cached[1] == key and now - cached[0] < CLIENTS_CACHE_SECONDS:
+            return cached[2], None if cached[3] is None else cached[3].model_copy()
+        width = self._read_channel_width(st.interface)
+        tx_power = None
+        if st.tx_power_level is not None:
+            tx_power = self.tx_power.status(device_id, st.interface, st.channel, st.tx_power_level)
+        self._radio_reads[device_id] = (time.monotonic(), key, width, tx_power)
+        return width, None if tx_power is None else tx_power.model_copy()
+
     def list_clients(self, device_id: str) -> list[ClientInfo]:
         """Connected clients (associated and with a DHCP lease), reused briefly (PERF-2)."""
         return self.clients.connected(device_id)
@@ -780,7 +834,7 @@ class NetworkManager:
             "dhcp_range": str(dhcp_info.get("dhcp_range", "")).replace(",", " - "),
             "internet": "enabled after sign-in" if st.internet_enabled
             else "disabled on this network (sign-in does not give Internet access)",
-            "expires": format_utc_timestamp(expires) or "no expiry",
+            "expires": utc_deadline(expires) or "no expiry",
         }
 
     def verify_network(self, device_id: str) -> tuple[list[str], bool]:

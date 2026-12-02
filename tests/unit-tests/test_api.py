@@ -728,6 +728,26 @@ class TestAccessPointOpenApi:
         assert envelope['properties']['detail'] == {'$ref': '#/components/schemas/ErrorDetail'}
         assert {'code', 'reason'} <= set(schema['components']['schemas']['ErrorDetail']['required'])
 
+    def test_each_field_of_an_error_example_is_in_error_detail(self, client, valid_token):
+        """RV-12: a generated API client gets each field of `detail` typed (`ended_reason` of 1014)."""
+        schema = client.get('/openapi.json', headers={'Authorization': valid_token}).json()
+        properties = set(schema['components']['schemas']['ErrorDetail']['properties'])
+        assert schema['components']['schemas']['ErrorDetail']['properties']['ended_reason']['type'] == [
+            'string', 'null']
+        seen: set[str] = set()
+        for path, item in schema['paths'].items():
+            for method, operation in item.items():
+                for code, response in operation.get('responses', {}).items():
+                    if not code.isdigit() or int(code) < 400:
+                        continue
+                    examples = response.get('content', {}).get('application/json', {}).get('examples', {})
+                    for name, example in examples.items():
+                        detail = example['value']['detail']
+                        missing = set(detail) - properties
+                        assert not missing, f'{method.upper()} {path} {code} {name}: {missing}'
+                        seen |= set(detail)
+        assert {'ended_reason', 'next_available_at', 'next_available_in'} <= seen
+
 
 class TestInternetControlEndpoints:
     """Tests for internet enable/disable endpoints."""
@@ -1011,7 +1031,7 @@ class TestNamingCleanup:
     def test_static_config_net_id_not_used_as_key(self):
         """Config does not expose net_id as operational key."""
         cfg = load_config()
-        for net in cfg.antennas:
+        for net in cfg.customize_antennas:
             assert not hasattr(net, 'net_id') or net.device_id == net.interface
             assert net.device_id == net.interface
 
@@ -1260,7 +1280,7 @@ def test_stop_retry_budget_with_a_fake_clock(stop_clock, monkeypatch):
     assert (network_routes.STOP_RETRY_BUDGET, network_routes.STOP_RETRY_PAUSE) == (15.0, 2.0)
     # Attempts at 0, 2, ..., 14 s: after the one at 14 s a pause would reach the 15 s deadline.
     attempts = 8
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     real_stop = manager.hostapd_manager.stop
     stuck = Mock(side_effect=CommandError("hostapd stuck in the kernel"))
     monkeypatch.setattr(manager.hostapd_manager, "stop", stuck)

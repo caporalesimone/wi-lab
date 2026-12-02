@@ -23,7 +23,7 @@ import {
 export const ENCRYPTION_LABELS: Record<string, string> = {
   'open': 'Open',
   'wpa1': 'WPA1 (TKIP, legacy - insecure)',
-  'wpa2': 'WPA2',
+  'wpa2': 'WPA2 (AES)',
   'wpa3': 'WPA3',
   'wpa2-wpa3': 'WPA2/WPA3 mixed',
 };

@@ -130,6 +130,36 @@ def test_failed_restore_is_reported_and_scheduled(monkeypatch, context):
     assert (pending.failures, pending.next_try) == (1, 1000.0 + watchdog_module.RETRY_BACKOFF[0])
 
 
+
+def test_a_long_restore_keeps_the_loop_of_the_antenna_alive(monkeypatch, context):
+    """FS-20: a restore on DFS can take 3 x 75 s; each poll of the start beats the heartbeat."""
+    manager = context.manager
+    reservations = context.reservations
+    reservation = reservations.create(0)
+    device = reservation.device_id
+    beats: list[str] = []
+    monkeypatch.setattr(heartbeat, "beat", beats.append)
+    monkeypatch.setattr(manager, "release_device", Mock())
+
+    def start(*_args, cancelled, **_kwargs):
+        # The start polls `cancelled` while it waits for hostapd (the radar check).
+        for _ in range(3):
+            assert cancelled() is False
+        raise StartupFailure("gateway setup failed")
+
+    monkeypatch.setattr(manager, "start_network", start)
+    monkeypatch.setattr(manager, "quarantine_radio", Mock())
+    monkeypatch.setattr(watchdog_module.time, "monotonic", lambda: 1000.0)
+    manager.watchdog._restore_ap(reservations, reservation, _restorable(device), False)
+    assert beats == [f"watchdog:{device}"] * 3
+
+    # The retry of the owed restore beats too.
+    beats.clear()
+    pending = manager.watchdog._pending[device]
+    manager.watchdog._retry_pending(reservations, pending)
+    assert beats == [f"watchdog:{device}"] * 3
+
+
 def _run_ticks(monkeypatch, manager, reservations, device, times):
     """One watch-loop tick at each time in `times`; the clock stays put within a tick."""
     pending_times = list(times)
@@ -730,7 +760,7 @@ def test_a_shorter_window_forgets_restores_sooner(monkeypatch, context):
 
 
 def test_a_failed_cleanup_is_retried_with_backoff_not_at_every_tick(monkeypatch, faulty):
-    """Fable FS-12: the network left by a failed cleanup does not cancel the owed restore.
+    """FS-12: the network left by a failed cleanup does not cancel the owed restore.
 
     Before, the next tick dropped the owed restore (the network was still in
     `active`) and restarted from the beginning: a teardown every 5 s, `restarts.ap`
@@ -753,3 +783,95 @@ def test_a_failed_cleanup_is_retried_with_backoff_not_at_every_tick(monkeypatch,
     start.assert_not_called()
     schedule.assert_not_called()
     assert reservations.get(reservation.reservation_id) is reservation
+
+
+# --------------------------------------------------------------------------- FS-17
+
+
+def test_polling_requests_do_not_keep_the_watchdog_out_of_the_lock(monkeypatch, context):
+    """FS-17: GET requests that hold the lock (slow `iw`) back to back; the watchdog still checks.
+
+    Before, the watchdog tried the lock without a wait: between two requests the lock is free
+    only for a moment, and the check of the antenna did not run.
+    """
+    import threading
+    import time as real_time
+
+    manager = context.manager
+    reservations = context.reservations
+    device = reservations.create(0).device_id
+    lock = manager.devices.lock(device)
+    checks: list[str] = []
+    monkeypatch.setattr(manager.watchdog, "_tick", lambda _r, watch, _res: checks.append(watch.device))
+    stop = threading.Event()
+
+    def poll() -> None:
+        # One GET each ~0.2 s, as an API client that polls with a slow driver.
+        while not stop.is_set():
+            with lock:
+                real_time.sleep(0.2)
+            real_time.sleep(0.005)
+
+    poller = threading.Thread(target=poll, daemon=True)
+    poller.start()
+    real_time.sleep(0.05)
+    try:
+        watch = watchdog_module.DeviceWatch(device)
+        for _ in range(5):
+            manager.watchdog.tick(reservations, watch)
+    finally:
+        stop.set()
+        poller.join(2)
+    assert checks == [device] * 5
+
+
+def test_status_reads_close_together_use_the_same_radio_reads(monkeypatch, context):
+    """FS-17: each GET ran `iw` two times under the lock; reads within 1.5 s reuse the answer."""
+    from wilab.models import NetworkTxPower
+
+    manager = context.manager
+    device = context.reservations.create(0).device_id
+    monkeypatch.setitem(manager.active, device, active_network(interface=device, channel=6, tx_power_level=4))
+    monkeypatch.setattr(manager.dhcp_server, "get_subnet_info", lambda _d: {})
+    monkeypatch.setattr(manager.clients, "connected", lambda _d: [])
+    width = Mock(return_value=20)
+    tx_power = Mock(return_value=NetworkTxPower(requested_level=4, reported_level=4, reported_dbm=20.0))
+    monkeypatch.setattr(manager, "_read_channel_width", width)
+    monkeypatch.setattr(manager.tx_power, "status", tx_power)
+    now = [100.0]
+    monkeypatch.setattr("wilab.wifi.manager.time.monotonic", lambda: now[0])
+
+    first = manager.get_status(device)
+    now[0] += 1.0
+    second = manager.get_status(device)
+    assert (width.call_count, tx_power.call_count) == (1, 1)
+    assert first.tx_power == second.tx_power and first.tx_power is not second.tx_power
+    assert second.reported_channel_width == 20
+
+    now[0] += 1.0                                       # 2 s after the first read
+    manager.get_status(device)
+    assert (width.call_count, tx_power.call_count) == (2, 2)
+
+
+def test_a_new_access_point_does_not_inherit_the_radar_wait(monkeypatch, context):
+    """The time of the radar check belongs to one access point: a new one starts its own.
+
+    Before, the old time made the check of the new access point end at once, and the
+    watchdog counted misses during a correct radar check.
+    """
+    manager = context.manager
+    reservations = context.reservations
+    device = reservations.create(0).device_id
+    monkeypatch.setitem(manager.active, device, active_network(interface=device))
+    monkeypatch.setattr(manager.hostapd_manager, "is_running", Mock(return_value=True))
+    monkeypatch.setattr(manager.hostapd_manager, "probe", Mock(return_value=Probe(False, state="DFS")))
+    restart = Mock()
+    monkeypatch.setattr(manager.watchdog, "_restart", restart)
+    now = 12.0 + watchdog_module.DFS_READY_TIMEOUT + 1
+    monkeypatch.setattr(watchdog_module.time, "monotonic", lambda: now)
+    watch = watchdog_module.DeviceWatch(device)
+    watch.current = active_network(interface=device)   # the access point before
+    watch.dfs_since = 12.0                             # its radar check started long ago
+    manager.watchdog.tick(reservations, watch)
+    assert watch.dfs_since == now and watch.misses == 0
+    restart.assert_not_called()

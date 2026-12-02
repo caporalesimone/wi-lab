@@ -41,5 +41,5 @@ def test_watchdog_table_covers_every_kind() -> None:
 @pytest.mark.parametrize("kind", list(FailureKind), ids=lambda kind: kind.name)
 def test_startup_failure_flags_derive_from_kind(kind) -> None:
     failure = StartupFailure("x", kind=kind)
-    assert failure.radio == (kind in (FailureKind.TRANSIENT_RADIO, FailureKind.RADIO_CLEANUP_FAILED))
-    assert failure.cleanup_failed == (kind in (FailureKind.CLEANUP_FAILED, FailureKind.RADIO_CLEANUP_FAILED))
+    assert failure.kind.radio == (kind in (FailureKind.TRANSIENT_RADIO, FailureKind.RADIO_CLEANUP_FAILED))
+    assert failure.kind.cleanup_failed == (kind in (FailureKind.CLEANUP_FAILED, FailureKind.RADIO_CLEANUP_FAILED))

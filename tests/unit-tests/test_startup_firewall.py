@@ -39,7 +39,7 @@ def manager(monkeypatch) -> NetworkManager:
 
 
 def test_nat_failure_fails_the_startup_and_rolls_back(monkeypatch, manager):
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setattr(
         manager.nat_manager, "enable_nat", Mock(side_effect=RuntimeError("Cannot enable NAT: no default route")),
     )
@@ -47,7 +47,7 @@ def test_nat_failure_fails_the_startup_and_rolls_back(monkeypatch, manager):
     monkeypatch.setattr(manager, "release_device", release)
     with pytest.raises(StartupFailure, match="enable Internet") as failure:
         manager.start_network(device, _request(internet_enabled=True))
-    assert not failure.value.radio and not failure.value.cleanup_failed
+    assert not failure.value.kind.radio and not failure.value.kind.cleanup_failed
     assert device not in manager.active
     # Once before the start, once for the rollback that tears the AP down.
     assert release.call_count == 2
@@ -56,7 +56,7 @@ def test_nat_failure_fails_the_startup_and_rolls_back(monkeypatch, manager):
 
 
 def test_isolation_failure_fails_the_startup_and_removes_nat(monkeypatch, manager):
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     # Another network is already isolated, so this one needs blocking rules.
     manager.isolation_manager._active_subnets.add("192.168.199.0/24")
     monkeypatch.setattr(
@@ -70,7 +70,7 @@ def test_isolation_failure_fails_the_startup_and_removes_nat(monkeypatch, manage
 
 
 def test_rollback_removes_isolation_of_a_network_that_never_became_active(monkeypatch, manager):
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     removed = []
     original = manager.isolation_manager.remove_network
     monkeypatch.setattr(
@@ -86,7 +86,7 @@ def test_rollback_removes_isolation_of_a_network_that_never_became_active(monkey
 
 
 def test_successful_start_logs_no_false_isolation_line(manager, caplog):
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     with caplog.at_level(logging.INFO):
         manager.start_network(device, _request(internet_enabled=True))
     assert "Isolation rules applied" in caplog.text
@@ -119,13 +119,13 @@ def test_api_reports_start_failed_and_keeps_the_reservation(monkeypatch, context
 
 
 def test_host_guard_and_isolation_are_in_place_before_hostapd_starts(monkeypatch):
-    """Fable FS-14: a client that associates at once never finds the host unprotected."""
+    """FS-14: a client that associates at once never finds the host unprotected."""
     from unittest.mock import Mock
 
     from wilab.wifi.hostapd import HostapdCancelled
 
     mgr = NetworkManager(load_config(), configured_devices())
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     events: list[str] = []
     monkeypatch.setattr(mgr.host_guard, "add", lambda *a, **k: events.append("guard"))
     monkeypatch.setattr(mgr.isolation_manager, "add_network", lambda *a, **k: events.append("isolation"))

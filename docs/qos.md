@@ -216,7 +216,8 @@ RES=<reservation_id>
 curl -X POST "$BASE/reservations/$RES/qos/profile" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"profile_id": "4g_urban_moving"}'
+  -d '{"profile_id": "4g_urban_moving", "download_speed_kbit": null, "upload_speed_kbit": null,
+       "download_quality": null, "upload_quality": null, "advanced": null}'
 ```
 
 Answer (`200`):
@@ -249,9 +250,12 @@ curl -X POST "$BASE/reservations/$RES/qos/profile" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
+    "profile_id": null,
     "download_speed_kbit": 8000,
     "upload_speed_kbit": 3000,
-    "download_quality": 80
+    "download_quality": 80,
+    "upload_quality": null,
+    "advanced": null
   }'
 ```
 
@@ -272,12 +276,16 @@ curl -X POST "$BASE/reservations/$RES/qos/profile" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
+    "profile_id": null,
     "download_speed_kbit": 15000,
     "upload_speed_kbit": 3000,
+    "download_quality": null,
+    "upload_quality": null,
     "advanced": {
+      "packet_loss_percent": 0.5,
       "delay_ms": 600,
       "jitter_ms": 30,
-      "packet_loss_percent": 0.5,
+      "corruption_percent": 0,
       "delay_distribution": "normal"
     }
   }'
@@ -362,7 +370,8 @@ curl -X DELETE "$BASE/reservations/$RES/qos/profile" \
 curl -X POST "$BASE/reservations/$RES/qos/profile" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"profile_id": "satellite_link"}'
+  -d '{"profile_id": "satellite_link", "download_speed_kbit": null, "upload_speed_kbit": null,
+       "download_quality": null, "upload_quality": null, "advanced": null}'
 ```
 
 ---

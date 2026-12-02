@@ -127,7 +127,7 @@ def test_partial_internet_block_never_reports_success_and_can_be_cleaned(monkeyp
     with pytest.raises(RuntimeError, match="Cannot block"):
         nat.block_internet("wlan0", "a")
     # The part that was inserted is removed at once: no lone DROP rule while the
-    # status still says that Internet is enabled (Fable Scan FS-1).
+    # status still says that Internet is enabled (FS-1).
     assert fw.calls[-1][:2] == ["-D", "FORWARD"]
     assert not nat._blocked_rules
     assert not fw.rules
@@ -578,7 +578,7 @@ def test_release_forgets_the_upstream(moving_route):
 
 
 def test_failed_enable_leaves_no_nat_rule_and_no_tracking(monkeypatch):
-    """Fable Scan FS-2: the watchdog must not complete, later, an enable that answered an error."""
+    """FS-2: the watchdog must not complete, later, an enable that answered an error."""
     fw = _Firewall()
     monkeypatch.setattr("wilab.network.nat.execute_iptables", fw)
     monkeypatch.setattr("wilab.network.nat.execute_sysctl", lambda *a, **k: "1")

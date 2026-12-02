@@ -17,6 +17,7 @@ from ..reservation import Reservation, ReservationManager
 from .failures import FailureKind
 from .hostapd import DFS_READY_TIMEOUT, Probe
 from .interface import interface_present
+from .startup import StartupFailure
 
 if TYPE_CHECKING:
     from ..devices import Device
@@ -36,6 +37,10 @@ VERIFY_EVERY = 6
 # ticks when the hostapd control monitor wakes the watchdog early (PERF-4).
 TICK = 5.0
 WAKE_GAP = 0.5
+# The wait of a check for the lock of the antenna (FS-17). The API clients poll
+# GET /access-point each 1 s to 2 s and each GET holds the lock while `iw` answers: without a
+# wait the lock is free only for a moment between two GETs, and the check never runs.
+LOCK_WAIT = 1.5
 # Probe misses that restart the AP, counted in half misses: hostapd answering
 # "not ENABLED" (or not running) counts 2, a probe that timed out counts 1. So
 # 3 real answers restart the AP, while only 6 slow probes in a row do (WD-10).
@@ -67,7 +72,7 @@ _ON_RESTORE_FAILURE: dict[FailureKind, Literal["isolate", "quarantine", "retry_l
 
 @dataclass
 class DeviceWatch:
-    """What the watchdog remembers about one antenna between two ticks (Fable 4.1).
+    """What the watchdog remembers about one antenna between two ticks .
 
     The restore budgets belong to the adapter, so they are not reset when the
     client recreates the network.
@@ -194,12 +199,12 @@ class NetworkWatchdog:
     def tick(self, reservations: ReservationManager, watch: "DeviceWatch") -> None:
         """One check of one antenna: everything the watchdog remembers is in *watch*.
 
-        Skipped when another operation holds the antenna. Never raises: the loop
-        must survive anything (WD-9); a repeated failure logs its traceback once.
+        Skipped when another operation holds the antenna for more than LOCK_WAIT. Never raises:
+        the loop must survive anything (WD-9); a repeated failure logs its traceback once.
         """
         device = watch.device
         lock = self.manager.devices.lock(device)
-        if not lock.acquire(blocking=False):
+        if not lock.acquire(timeout=LOCK_WAIT):
             return
         try:
             reservation = reservations.snapshot().get(device)
@@ -239,6 +244,7 @@ class NetworkWatchdog:
             self.states.pop(device, None)
             watch.current, watch.misses = status, 0
             watch.restart_network = watch.restart_reason = ""
+            watch.dfs_since = None   # the radar check of the network before is not this one's
         if status is None or reservation is None or self._cancelled(reservation):
             return
         if self.manager.stop_failed(device):
@@ -406,6 +412,16 @@ class NetworkWatchdog:
     def _cancelled(self, reservation: Reservation) -> bool:
         return self.stopping.is_set() or reservation.is_expired or reservation.release_requests > 0
 
+    def _restore_cancelled(self, device: str, reservation: Reservation) -> bool:
+        """`cancelled` of a restore: the start polls it, so the loop of the antenna is alive (FS-20).
+
+        A restore with internal retries on a DFS channel can take up to 3 x 75 s, more than
+        `heartbeat.STALE_AFTER`. Without a beat here, `/status` showed `loop_stalled` for a
+        correct restore.
+        """
+        heartbeat.beat(f"watchdog:{device}")
+        return self._cancelled(reservation)
+
     def forget(self, device: str) -> bool:
         """Stop retrying a failed restore; True if one was pending.
 
@@ -439,8 +455,6 @@ class NetworkWatchdog:
         )
 
     def _retry_pending(self, reservations: ReservationManager, pending: _Pending) -> None:
-        from .manager import StartupFailure
-
         reservation = pending.reservation
         device = reservation.device_id
         try:
@@ -460,7 +474,7 @@ class NetworkWatchdog:
             self.manager.start_network(
                 device, pending.request, reservation.expires_at, allow_internal_retry=True,
                 deadline=reservation.deadline,
-                cancelled=lambda: self._cancelled(reservation),
+                cancelled=lambda: self._restore_cancelled(device, reservation),
             )
         except StartupFailure as exc:
             if _ON_RESTORE_FAILURE[exc.kind] != "retry_later":
@@ -473,7 +487,7 @@ class NetworkWatchdog:
                 return
             self._fail_again(pending, exc)
             return
-        except Exception as exc:  # ValueError (unknown antenna, no subnet), or anything unexpected (REV-1)
+        except Exception as exc:  # ValueError (unknown antenna, a setting that the antenna refuses now), or anything unexpected (REV-1)
             if not isinstance(exc, ValueError):
                 logger.exception("AP restore retry failed unexpectedly on %s", device)
             self._fail_again(pending, exc)
@@ -502,8 +516,6 @@ class NetworkWatchdog:
         self, reservations: ReservationManager, reservation: Reservation,
         network: "ActiveNetwork", budget_exhausted: bool,
     ) -> None:
-        from .manager import StartupFailure
-
         device = reservation.device_id
         band, channel = network.band, network.channel
         if self._cancelled(reservation):
@@ -530,15 +542,15 @@ class NetworkWatchdog:
                 reservations, reservation, radio_fault=True, band=band, channel=channel,
             )
             return
-        # The create request as received, with the Internet access and TX power
-        # level of the moment: no settings to rebuild or to find missing (ARCH-3).
+        # The create request as received, with the Internet access of the moment:
+        # no settings to rebuild or to find missing (ARCH-3).
         request = network.restart_request()
         try:
             # Same internal retries as a create request (WD-2).
             self.manager.start_network(
                 device, request, reservation.expires_at, allow_internal_retry=True,
                 deadline=reservation.deadline,
-                cancelled=lambda: self._cancelled(reservation),
+                cancelled=lambda: self._restore_cancelled(device, reservation),
             )
         except StartupFailure as exc:
             logger.warning("AP restart failed on %s: %s", device, exc)
@@ -550,7 +562,7 @@ class NetworkWatchdog:
             elif not self._cancelled(reservation):
                 self._owe(reservation, request, band, channel, exc)
             return
-        except Exception as exc:  # ValueError (unknown antenna, no subnet), or anything unexpected (REV-1)
+        except Exception as exc:  # ValueError (unknown antenna, a setting that the antenna refuses now), or anything unexpected (REV-1)
             if isinstance(exc, ValueError):
                 logger.warning("AP restart failed on %s: %s", device, exc)
             else:

@@ -84,7 +84,7 @@ NetworkManager or `wpa_supplicant` can take an antenna back and stop its access 
 systemctl is-active NetworkManager wpa_supplicant
 nmcli device status          # NetworkManager must manage no interface of the host
 networkctl list              # the host interface must be "configured" by systemd-networkd
-ls /run/wpa_supplicant/      # a socket named like a Wi-Lab radio: wpa_supplicant holds it
+ls /run/wpa_supplicant/      # a socket with the name of a Wi-Lab antenna: wpa_supplicant holds it
 ```
 
 Make sure that NetworkManager manages no interface of the host (the installer also does this
@@ -109,7 +109,7 @@ Help:
 - For a blocked interface, do the
   [manual recovery procedure](architecture.md#82-manual-recovery) of the USB antenna.
 - For the meaning of each answer of the create, refer to
-  [AP creation procedure](ap-creation-procedure.md).
+  [API client guide](api-client-guide-4.1.0.md).
 
 ### Issue 3: Clients cannot connect
 
@@ -135,8 +135,10 @@ Scripts:
 
 ### Issue 5: The TX power is not applied
 
-The API has no operation to read or to change the TX power. The only setting is
-`radio.tx_power_level` in the body of the create. This field is not stable.
+The API has no operation to change the TX power of an access point that runs. The only setting
+is `radio.tx_power_level` in the body of the create. This field is not stable.
+`GET /access-point/{reservation_id}` shows the requested level and the reported value in
+`radio.tx_power`.
 
 On the MT7921U, the driver ignores the level in AP mode:
 
@@ -147,7 +149,7 @@ On the MT7921U, the driver ignores the level in AP mode:
   unit is 0.5 dBm. `user` is the requested limit. `tmac` is the value that the driver gives to
   the antenna.
 
-**WARNING: do not change the TX power of an access point that runs with `iw`.** On 2026-11-28
+**WARNING: do not use `iw` to change the TX power of an access point that runs.** On 2026-11-28
 this disconnected the antenna from USB and stopped the VM.
 
 Script:
@@ -311,5 +313,5 @@ For the networking model and its protections, refer to [Networking](networking.m
 2. Run [view_service_logs.sh](../diagnostics/troubleshooting/view_service_logs.sh) with `errors`.
 3. Run the script for your issue from this document.
 4. Read the API reference in Swagger UI (`http://localhost:8080/docs`) and the
-   [AP creation procedure](ap-creation-procedure.md).
+   [API client guide](api-client-guide-4.1.0.md).
 5. If the problem continues, open a GitHub issue and attach the output of the scripts.

@@ -13,6 +13,7 @@ Environment:
     WILAB_E2E_USB=1           allow simulated USB unplugs (sysfs `authorized`)
     WILAB_E2E_USB_ACTIVE_AP=1 also allow unplugs while an AP is running
     WILAB_E2E_SLOW=1          allow tests that take more than a few minutes
+    WILAB_E2E_RESTART=1       allow tests that kill and restart the service
     WILAB_E2E_CYCLES          create/delete cycles per antenna (default 10)
 """
 

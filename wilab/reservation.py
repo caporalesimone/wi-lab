@@ -172,7 +172,7 @@ class ReservationManager:
     `sequential` takes the first in the antenna order, `round_robin` the one not
     reserved for the longest time, `least_reserved` the one with the least real time
     reserved since the start (`reserved_seconds`), `random` any. The antenna order is the order
-    of *configured* (the `antennas` section), then the other interfaces by name.
+    of *configured* (the `customize_antennas` section), then the other interfaces by name.
     Cleanups are serialized with each device's lock.
     """
 
@@ -555,7 +555,7 @@ class ReservationManager:
     # ------------------------------------------------------------------
 
     def _order(self, device_id: str) -> tuple[int, int, str]:
-        """The antenna order: the `antennas` section first, then by interface name."""
+        """The antenna order: the `customize_antennas` section first, then by interface name."""
         index = self._configured.get(device_id)
         return (0, index, "") if index is not None else (1, 0, device_id)
 

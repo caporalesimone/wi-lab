@@ -1,0 +1,2121 @@
+{
+ "operations": {
+  "DELETE /api/v2/access-point/{reservation_id}": {
+   "operationId": "stop_access_point",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/Message"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "409": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "DELETE /api/v2/reservations/all": {
+   "operationId": "release_all_reservations",
+   "parameters": [
+    [
+     "header",
+     "X-Confirm-Password",
+     false
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/ReleaseAllResponse"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "403": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "DELETE /api/v2/reservations/{reservation_id}": {
+   "operationId": "release_reservation",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/Message"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "DELETE /api/v2/reservations/{reservation_id}/qos/profile": {
+   "operationId": "stop_qos_profile",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/Message"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "409": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "GET /api/v2/access-point/{reservation_id}": {
+   "operationId": "get_access_point",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/NetworkResponse"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "GET /api/v2/antennas": {
+   "operationId": "list_antennas",
+   "parameters": [],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/AntennaList"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "GET /api/v2/antennas/{interface}": {
+   "operationId": "get_antenna",
+   "parameters": [
+    [
+     "path",
+     "interface",
+     true
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/AntennaDetails"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "GET /api/v2/antennas/{interface}/capabilities": {
+   "operationId": "get_antenna_capabilities",
+   "parameters": [
+    [
+     "path",
+     "interface",
+     true
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/AntennaCapabilities"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "GET /api/v2/qos/profiles": {
+   "operationId": "list_qos_profiles",
+   "parameters": [],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "items": {
+      "$ref": "#/components/schemas/QosProfile"
+     },
+     "type": "array"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "GET /api/v2/reservations/{reservation_id}": {
+   "operationId": "get_reservation",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/ReservationResponse"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "GET /api/v2/reservations/{reservation_id}/qos/profile": {
+   "operationId": "get_qos_profile",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/QosProfileState"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "409": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "GET /api/v2/status": {
+   "operationId": "get_status",
+   "parameters": [],
+   "requestBody": null,
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/SystemStatus"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "POST /api/v2/access-point/{reservation_id}": {
+   "operationId": "create_access_point",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": {
+    "$ref": "#/components/schemas/NetworkCreateBody"
+   },
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/NetworkResponse"
+    },
+    "202": {
+     "$ref": "#/components/schemas/NetworkResponse"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "409": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "422": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "POST /api/v2/reservations": {
+   "operationId": "create_reservation",
+   "parameters": [
+    [
+     "header",
+     "Idempotency-Key",
+     true
+    ]
+   ],
+   "requestBody": {
+    "$ref": "#/components/schemas/ReservationCreateRequest"
+   },
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/ReservationResponse"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "409": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "422": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "POST /api/v2/reservations/{reservation_id}/qos/profile": {
+   "operationId": "start_qos_profile",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": {
+    "$ref": "#/components/schemas/QosProfileStartRequest"
+   },
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/QosProfileState"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "409": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "422": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  },
+  "PUT /api/v2/access-point/{reservation_id}/internet": {
+   "operationId": "set_internet",
+   "parameters": [
+    [
+     "path",
+     "reservation_id",
+     true
+    ]
+   ],
+   "requestBody": {
+    "$ref": "#/components/schemas/InternetRequest"
+   },
+   "responses": {
+    "200": {
+     "$ref": "#/components/schemas/InternetInfo"
+    },
+    "401": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "404": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "409": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "422": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "500": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    },
+    "503": {
+     "$ref": "#/components/schemas/ErrorResponse"
+    }
+   },
+   "security": true
+  }
+ },
+ "schemas": {
+  "AntennaCapabilities": {
+   "properties": {
+    "bands": {
+     "$ref": "#/components/schemas/Bands"
+    },
+    "encryptions": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "interface": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "bands",
+    "encryptions",
+    "interface"
+   ],
+   "type": "object"
+  },
+  "AntennaDetails": {
+   "properties": {
+    "device": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DeviceDetails"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "display_name": {
+     "type": "string"
+    },
+    "health": {
+     "$ref": "#/components/schemas/AntennaHealth"
+    },
+    "interface": {
+     "type": "string"
+    },
+    "reservation": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/AntennaReservationInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reserved_seconds": {
+     "type": "integer"
+    },
+    "state": {
+     "enum": [
+      "unavailable",
+      "recovering",
+      "cleaning_up",
+      "stop_failed",
+      "starting",
+      "start_failed",
+      "restoring_ap",
+      "restoring_dhcp",
+      "dhcp_failed",
+      "restore_failed",
+      "active",
+      "reserved",
+      "free"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "device",
+    "display_name",
+    "health",
+    "interface",
+    "reservation",
+    "reserved_seconds",
+    "state"
+   ],
+   "type": "object"
+  },
+  "AntennaHealth": {
+   "properties": {
+    "ap_restores": {
+     "$ref": "#/components/schemas/RepairBudgetUse"
+    },
+    "dhcp_restarts": {
+     "$ref": "#/components/schemas/RepairBudgetUse"
+    },
+    "last_usb_reset_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "quarantines": {
+     "$ref": "#/components/schemas/QuarantineInfo"
+    }
+   },
+   "required": [
+    "ap_restores",
+    "dhcp_restarts",
+    "quarantines"
+   ],
+   "type": "object"
+  },
+  "AntennaList": {
+   "properties": {
+    "antennas": {
+     "items": {
+      "$ref": "#/components/schemas/AntennaState"
+     },
+     "type": "array"
+    },
+    "free_antennas": {
+     "type": "integer"
+    },
+    "reservation_policy": {
+     "$ref": "#/components/schemas/ReservationPolicy"
+    }
+   },
+   "required": [
+    "antennas",
+    "free_antennas",
+    "reservation_policy"
+   ],
+   "type": "object"
+  },
+  "AntennaReservationInfo": {
+   "properties": {
+    "api_client_ip": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "expires_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "format": "date-time"
+    },
+    "expires_in": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reservation_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "reservation_id"
+   ],
+   "type": "object"
+  },
+  "AntennaState": {
+   "properties": {
+    "display_name": {
+     "type": "string"
+    },
+    "interface": {
+     "type": "string"
+    },
+    "reservation": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/AntennaReservationInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reserved_seconds": {
+     "type": "integer"
+    },
+    "state": {
+     "enum": [
+      "unavailable",
+      "recovering",
+      "cleaning_up",
+      "stop_failed",
+      "starting",
+      "start_failed",
+      "restoring_ap",
+      "restoring_dhcp",
+      "dhcp_failed",
+      "restore_failed",
+      "active",
+      "reserved",
+      "free"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "display_name",
+    "interface",
+    "reservation",
+    "reserved_seconds",
+    "state"
+   ],
+   "type": "object"
+  },
+  "BandOptions": {
+   "properties": {
+    "channels": {
+     "items": {
+      "$ref": "#/components/schemas/ChannelOption"
+     },
+     "type": "array"
+    },
+    "wifi_generations": {
+     "items": {
+      "$ref": "#/components/schemas/GenerationOption"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "channels",
+    "wifi_generations"
+   ],
+   "type": "object"
+  },
+  "Bands": {
+   "properties": {
+    "2.4ghz": {
+     "$ref": "#/components/schemas/BandOptions"
+    },
+    "5ghz": {
+     "$ref": "#/components/schemas/BandOptions"
+    }
+   },
+   "required": [
+    "2.4ghz",
+    "5ghz"
+   ],
+   "type": "object"
+  },
+  "CaptivePortalInfo": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "type": "object"
+  },
+  "CaptivePortalSettings": {
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "type": "object"
+  },
+  "ChannelOption": {
+   "properties": {
+    "channel": {
+     "type": "integer"
+    },
+    "channel_widths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "dfs": {
+     "type": "boolean"
+    },
+    "frequency_mhz": {
+     "type": "integer"
+    },
+    "max_power_dbm": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "channel",
+    "channel_widths",
+    "dfs",
+    "frequency_mhz",
+    "max_power_dbm"
+   ],
+   "type": "object"
+  },
+  "ChannelWidthInfo": {
+   "properties": {
+    "reported": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "requested": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "requested"
+   ],
+   "type": "object"
+  },
+  "ClientInfo": {
+   "properties": {
+    "captive_authorized": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ip": {
+     "type": "string"
+    },
+    "mac": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ip",
+    "mac"
+   ],
+   "type": "object"
+  },
+  "DegradedReason": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "interface": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "interface",
+    "message"
+   ],
+   "type": "object"
+  },
+  "DelayDistribution": {
+   "enum": [
+    "normal",
+    "pareto",
+    "paretonormal"
+   ],
+   "type": "string"
+  },
+  "DeviceDetails": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "bus": {
+     "type": "string"
+    },
+    "driver": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "address",
+    "bus",
+    "driver"
+   ],
+   "type": "object"
+  },
+  "DhcpRange": {
+   "properties": {
+    "end": {
+     "type": "string"
+    },
+    "start": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "end",
+    "start"
+   ],
+   "type": "object"
+  },
+  "ErrorDetail": {
+   "additionalProperties": true,
+   "properties": {
+    "code": {
+     "type": "integer"
+    },
+    "ended_reason": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "message": {
+     "type": "string"
+    },
+    "next_available_at": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "next_available_in": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "message",
+    "reason"
+   ],
+   "type": "object"
+  },
+  "ErrorResponse": {
+   "properties": {
+    "detail": {
+     "$ref": "#/components/schemas/ErrorDetail"
+    }
+   },
+   "required": [
+    "detail"
+   ],
+   "type": "object"
+  },
+  "GenerationOption": {
+   "properties": {
+    "channel_widths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "wifi_generation": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "channel_widths",
+    "wifi_generation"
+   ],
+   "type": "object"
+  },
+  "InternetInfo": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "type": "object"
+  },
+  "InternetRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "type": "object"
+  },
+  "InternetSettings": {
+   "additionalProperties": false,
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "type": "object"
+  },
+  "IpInfo": {
+   "properties": {
+    "dhcp_range": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DhcpRange"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dns_server": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "gateway": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "subnet": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "subnet"
+   ],
+   "type": "object"
+  },
+  "Message": {
+   "properties": {
+    "detail": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "detail"
+   ],
+   "type": "object"
+  },
+  "NetworkCreateBody": {
+   "additionalProperties": false,
+   "properties": {
+    "captive_portal": {
+     "$ref": "#/components/schemas/CaptivePortalSettings"
+    },
+    "internet": {
+     "$ref": "#/components/schemas/InternetSettings"
+    },
+    "radio": {
+     "$ref": "#/components/schemas/RadioSettings"
+    },
+    "wifi": {
+     "$ref": "#/components/schemas/WifiSettings"
+    }
+   },
+   "required": [
+    "captive_portal",
+    "internet",
+    "radio",
+    "wifi"
+   ],
+   "type": "object"
+  },
+  "NetworkResponse": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "captive_portal": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CaptivePortalInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "clients": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/ClientInfo"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "error": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/StartError"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "interface": {
+     "type": "string"
+    },
+    "internet": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/InternetInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ip": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/IpInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "radio": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/RadioInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reservation": {
+     "$ref": "#/components/schemas/ReservationInfo"
+    },
+    "restarts": {
+     "$ref": "#/components/schemas/RestartsInfo"
+    },
+    "state": {
+     "enum": [
+      "starting",
+      "start_failed",
+      "restoring_ap",
+      "restoring_dhcp",
+      "dhcp_failed",
+      "restore_failed",
+      "stop_failed",
+      "active",
+      "reserved"
+     ],
+     "type": "string"
+    },
+    "wifi": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/WifiInfo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "active",
+    "interface",
+    "reservation",
+    "state"
+   ],
+   "type": "object"
+  },
+  "NetworkTxPower": {
+   "properties": {
+    "reported_dbm": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reported_level": {
+     "anyOf": [
+      {
+       "maximum": 4.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "requested_level": {
+     "maximum": 4.0,
+     "minimum": 1.0,
+     "type": "integer"
+    }
+   },
+   "required": [
+    "requested_level"
+   ],
+   "type": "object"
+  },
+  "QosProfile": {
+   "properties": {
+    "description": {
+     "default": "",
+     "type": "string"
+    },
+    "id": {
+     "minLength": 1,
+     "type": "string"
+    },
+    "mode": {
+     "$ref": "#/components/schemas/QosProfileMode"
+    },
+    "source_file": {
+     "default": "",
+     "type": "string"
+    },
+    "steps": {
+     "items": {
+      "$ref": "#/components/schemas/QosProfileStep"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "mode",
+    "steps"
+   ],
+   "type": "object"
+  },
+  "QosProfileMode": {
+   "enum": [
+    "loop",
+    "bounce",
+    "once",
+    "once-hold-last"
+   ],
+   "type": "string"
+  },
+  "QosProfileStartRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "advanced": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/QosQualityAdvanced"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "download_quality": {
+     "anyOf": [
+      {
+       "maximum": 100.0,
+       "minimum": 0.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "download_speed_kbit": {
+     "anyOf": [
+      {
+       "maximum": 1000000.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "profile_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "upload_quality": {
+     "anyOf": [
+      {
+       "maximum": 100.0,
+       "minimum": 0.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "upload_speed_kbit": {
+     "anyOf": [
+      {
+       "maximum": 1000000.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "type": "object"
+  },
+  "QosProfileState": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "current_step": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/QosProfileStepState"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "description": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "interface": {
+     "type": "string"
+    },
+    "mode": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/QosProfileMode"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "profile_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "source_file": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "steps": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total_elapsed_sec": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "active",
+    "interface"
+   ],
+   "type": "object"
+  },
+  "QosProfileStep": {
+   "properties": {
+    "advanced": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/QosQualityAdvanced"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dl_speed_kbit": {
+     "anyOf": [
+      {
+       "maximum": 1000000.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "duration_sec": {
+     "minimum": 1.0,
+     "type": "integer"
+    },
+    "quality": {
+     "anyOf": [
+      {
+       "maximum": 100.0,
+       "minimum": 0.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ul_speed_kbit": {
+     "anyOf": [
+      {
+       "maximum": 1000000.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "duration_sec"
+   ],
+   "type": "object"
+  },
+  "QosProfileStepState": {
+   "properties": {
+    "duration_sec": {
+     "type": "integer"
+    },
+    "elapsed_sec": {
+     "type": "integer"
+    },
+    "index": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "duration_sec",
+    "elapsed_sec",
+    "index"
+   ],
+   "type": "object"
+  },
+  "QosQualityAdvanced": {
+   "additionalProperties": false,
+   "properties": {
+    "corruption_percent": {
+     "anyOf": [
+      {
+       "maximum": 5.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "delay_distribution": {
+     "$ref": "#/components/schemas/DelayDistribution",
+     "default": "normal"
+    },
+    "delay_ms": {
+     "anyOf": [
+      {
+       "maximum": 5000.0,
+       "minimum": 0.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "jitter_ms": {
+     "anyOf": [
+      {
+       "maximum": 1000.0,
+       "minimum": 0.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "packet_loss_percent": {
+     "anyOf": [
+      {
+       "maximum": 100.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "type": "object"
+  },
+  "QuarantineInfo": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "last_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_usb_recovery": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "count"
+   ],
+   "type": "object"
+  },
+  "RadioInfo": {
+   "properties": {
+    "band": {
+     "enum": [
+      "2.4ghz",
+      "5ghz"
+     ],
+     "type": "string"
+    },
+    "channel": {
+     "type": "integer"
+    },
+    "channel_width": {
+     "$ref": "#/components/schemas/ChannelWidthInfo"
+    },
+    "enable_generation_fallback": {
+     "default": true,
+     "type": "boolean"
+    },
+    "enable_ht_vht_capab": {
+     "default": true,
+     "type": "boolean"
+    },
+    "tx_power": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/NetworkTxPower"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "wifi_generation": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "band",
+    "channel",
+    "channel_width",
+    "wifi_generation"
+   ],
+   "type": "object"
+  },
+  "RadioSettings": {
+   "additionalProperties": false,
+   "properties": {
+    "band": {
+     "enum": [
+      "2.4ghz",
+      "5ghz"
+     ],
+     "pattern": "^(2\\.4ghz|5ghz)$",
+     "type": "string"
+    },
+    "channel": {
+     "type": "integer"
+    },
+    "channel_width": {
+     "default": 20,
+     "enum": [
+      20,
+      40,
+      80
+     ],
+     "type": "integer"
+    },
+    "enable_generation_fallback": {
+     "type": "boolean"
+    },
+    "enable_ht_vht_capab": {
+     "default": true,
+     "type": "boolean"
+    },
+    "tx_power_level": {
+     "maximum": 4.0,
+     "minimum": 1.0,
+     "type": "integer"
+    },
+    "wifi_generation": {
+     "default": 4,
+     "enum": [
+      4,
+      5,
+      6
+     ],
+     "type": "integer"
+    }
+   },
+   "required": [
+    "band",
+    "channel",
+    "enable_generation_fallback",
+    "tx_power_level"
+   ],
+   "type": "object"
+  },
+  "ReleaseAllResponse": {
+   "properties": {
+    "detail": {
+     "type": "string"
+    },
+    "released": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "detail",
+    "released"
+   ],
+   "type": "object"
+  },
+  "RepairBudgetUse": {
+   "properties": {
+    "frees_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "limit": {
+     "type": "integer"
+    },
+    "used": {
+     "type": "integer"
+    },
+    "window_minutes": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "limit",
+    "used",
+    "window_minutes"
+   ],
+   "type": "object"
+  },
+  "ReservationCreateRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "duration_seconds": {
+     "type": "integer"
+    },
+    "interface": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "duration_seconds"
+   ],
+   "type": "object"
+  },
+  "ReservationInfo": {
+   "properties": {
+    "expires_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "format": "date-time"
+    },
+    "expires_in": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "type": "object"
+  },
+  "ReservationPolicy": {
+   "properties": {
+    "allow_unlimited": {
+     "type": "boolean"
+    },
+    "max_seconds": {
+     "type": "integer"
+    },
+    "min_seconds": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "allow_unlimited",
+    "max_seconds",
+    "min_seconds"
+   ],
+   "type": "object"
+  },
+  "ReservationResponse": {
+   "properties": {
+    "display_name": {
+     "type": "string"
+    },
+    "expires_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "format": "date-time"
+    },
+    "expires_in": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "interface": {
+     "type": "string"
+    },
+    "reservation_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "display_name",
+    "interface",
+    "reservation_id"
+   ],
+   "type": "object"
+  },
+  "RestartRequired": {
+   "properties": {
+    "message": {
+     "type": "string"
+    },
+    "service": {
+     "type": "boolean"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "system": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "message",
+    "service",
+    "since",
+    "system"
+   ],
+   "type": "object"
+  },
+  "RestartsInfo": {
+   "properties": {
+    "ap": {
+     "default": 0,
+     "type": "integer"
+    },
+    "dhcp": {
+     "default": 0,
+     "type": "integer"
+    },
+    "last_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "format": "date-time"
+    },
+    "last_reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "type": "object"
+  },
+  "SecurityInfo": {
+   "properties": {
+    "encryption": {
+     "enum": [
+      "open",
+      "wpa1",
+      "wpa2",
+      "wpa3",
+      "wpa2-wpa3"
+     ],
+     "type": "string"
+    },
+    "password": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "encryption"
+   ],
+   "type": "object"
+  },
+  "SecuritySettings": {
+   "additionalProperties": false,
+   "properties": {
+    "encryption": {
+     "enum": [
+      "open",
+      "wpa1",
+      "wpa2",
+      "wpa3",
+      "wpa2-wpa3"
+     ],
+     "type": "string"
+    },
+    "password": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "encryption"
+   ],
+   "type": "object"
+  },
+  "ServiceState": {
+   "properties": {
+    "degraded_reasons": {
+     "items": {
+      "$ref": "#/components/schemas/DegradedReason"
+     },
+     "type": "array"
+    },
+    "free_antennas": {
+     "type": "integer"
+    },
+    "health": {
+     "enum": [
+      "good",
+      "degraded"
+     ],
+     "type": "string"
+    },
+    "restart_required": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/RestartRequired"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "degraded_reasons",
+    "free_antennas",
+    "health",
+    "restart_required"
+   ],
+   "type": "object"
+  },
+  "StartError": {
+   "properties": {
+    "code": {
+     "type": "integer"
+    },
+    "message": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "stage": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "code",
+    "message",
+    "reason"
+   ],
+   "type": "object"
+  },
+  "SystemStatus": {
+   "properties": {
+    "check_interval_seconds": {
+     "type": "integer"
+    },
+    "checked_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "checks": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "service": {
+     "$ref": "#/components/schemas/ServiceState"
+    },
+    "started_at": {
+     "type": "string"
+    },
+    "uptime_seconds": {
+     "type": "integer"
+    },
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "check_interval_seconds",
+    "checked_at",
+    "checks",
+    "service",
+    "started_at",
+    "uptime_seconds",
+    "version"
+   ],
+   "type": "object"
+  },
+  "WifiInfo": {
+   "properties": {
+    "hidden": {
+     "type": "boolean"
+    },
+    "security": {
+     "$ref": "#/components/schemas/SecurityInfo"
+    },
+    "ssid": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "hidden",
+    "security",
+    "ssid"
+   ],
+   "type": "object"
+  },
+  "WifiSettings": {
+   "additionalProperties": false,
+   "properties": {
+    "hidden": {
+     "default": false,
+     "type": "boolean"
+    },
+    "security": {
+     "$ref": "#/components/schemas/SecuritySettings"
+    },
+    "ssid": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "security",
+    "ssid"
+   ],
+   "type": "object"
+  }
+ }
+}

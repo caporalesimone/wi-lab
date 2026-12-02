@@ -106,8 +106,8 @@ lint: venv
 
 lint-fix: venv
 	@echo "Running ruff formatter and fixer..."
-	$(VENV)/bin/ruff check wilab/ tests/ --fix --color=always
-	$(VENV)/bin/ruff format wilab/ tests/
+	$(VENV)/bin/ruff check wilab/ tests/ main.py scripts/ --fix --color=always
+	$(VENV)/bin/ruff format wilab/ tests/ main.py scripts/
 	@echo "✓ Code formatted and issues fixed"
 
 type-check: venv

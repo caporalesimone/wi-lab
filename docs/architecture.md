@@ -8,9 +8,10 @@ This document describes the server only. The other topics have their own home do
 
 | Topic | Home document |
 |---|---|
-| What an API client does with each answer, and the retry rules | [AP creation procedure](ap-creation-procedure.md) |
+| What an API client does with each answer, and the retry rules | [API client guide](api-client-guide-4.1.0.md) |
 | Error codes | [Error codes](error-codes.md) |
 | API reference | Swagger UI at `/docs` |
+| Inputs and answer fields of each operation | [API reference](api-4.1.0.md) |
 | Changes that Wi-Lab makes on the host network | [Networking](networking.md) |
 
 Terms: an *antenna* is a Wi-Fi interface that Wi-Lab manages. A *client* is a Wi-Fi station.
@@ -103,9 +104,9 @@ commands. Only `wilab/network/commands.py` starts a process.
 | Path | Function |
 |---|---|
 | `main.py` | Entry point of the process: logging, startup prechecks, configuration, Uvicorn. Also the options `--validate-config` and `--reload-drivers`. |
-| `wilab/config.py` | YAML configuration. Its `antennas` are only the labels of `config.yaml` and never change at runtime. Selection of the new antennas for each scan (names, `disable`, order). |
+| `wilab/config.py` | YAML configuration. Its `customize_antennas` are only the labels of `config.yaml` and never change at runtime. Selection of the new antennas for each scan (names, `disable`, order). |
 | `wilab/config_validation.py` | Read-only check of a configuration file (`--validate-config`). |
-| `wilab/devices.py` | `Device` (interface, display name, USB port, kernel driver, `show_dfs_channels`, its lock) and `DeviceRegistry`: the one list of managed antennas, in the order of their addition, shared by every manager (Fable ARCH-4). |
+| `wilab/devices.py` | `Device` (interface, display name, USB port, kernel driver, `enable_dfs_channels`, its lock) and `DeviceRegistry`: the one list of managed antennas, in the order of their addition, shared by every manager (ARCH-4). |
 | `wilab/reservation.py` | Reservations in memory, expiry, quarantine state, reasons of ended reservation IDs, idempotency keys. |
 | `wilab/precheck.py` | Startup prechecks (root, commands, NetworkManager, `wpa_supplicant`, rules of a previous run). |
 | `wilab/runtime_cleanup.py` | Cleanup at the start of the service: processes, runtime files and `wilab-ifbN` devices of a previous run. |
@@ -116,7 +117,7 @@ commands. Only `wilab/network/commands.py` starts a process.
 | `wilab/paths.py` | The private runtime directories (`/run/wilab/hostapd`, `/run/wilab/dnsmasq`). |
 | `wilab/models.py` | Pydantic models of the requests and the answers. |
 | `wilab/api/__init__.py` | FastAPI application (`create_app(config)` builds its `AppContext`), lifespan (starts and stops the context), error handlers, static files of the frontend, OpenAPI. |
-| `wilab/api/context.py` | `AppContext`: configuration, device registry, channel cache, QoS managers, `NetworkManager`, `ReservationManager` and device discovery. It builds them one time and connects them explicitly. `start()` and `stop()` run the background work in a fixed order (Fable ARCH-5). |
+| `wilab/api/context.py` | `AppContext`: configuration, device registry, channel cache, QoS managers, `NetworkManager`, `ReservationManager` and device discovery. It builds them one time and connects them explicitly. `start()` and `stop()` run the background work in a fixed order (ARCH-5). |
 | `wilab/api/discovery.py` | `DeviceDiscovery`: the antenna scan and the discovery thread. It adds antennas to the registry and retires the antennas that are gone. |
 | `wilab/api/dependencies.py` | FastAPI dependencies that read `app.state.context` of the request; `resolve_reservation`, `hold_reservation`. |
 | `wilab/api/auth.py` | Bearer token and `X-Confirm-Password` checks. |
@@ -125,7 +126,7 @@ commands. Only `wilab/network/commands.py` starts a process.
 | `wilab/api/routes/*.py` | HTTP operations. `network.py` contains the asynchronous create (`StartJob` thread, paused retries, `StartOutcome`) and the stop. `recovery_responses.py` builds the answers that some routes share (`1002`, `1003`, `1006`, `1007`, `1012`). |
 | `wilab/wifi/manager.py` | `NetworkManager`: start and stop of an access point, expiry loop, create jobs, cleanup backoff, shutdown. It owns the parts below. |
 | `wilab/wifi/startup.py` | One start attempt through its stages (`StartAttempt`), the internal retry (`RetryPolicy`, `run_startup`) with rollback, `StartupFailure` and the stage names. |
-| `wilab/wifi/failures.py` | `FailureKind`: the kind of a failed start, decided one time where the error occurs (Fable ARCH-2). |
+| `wilab/wifi/failures.py` | `FailureKind`: the kind of a failed start, decided one time where the error occurs (ARCH-2). |
 | `wilab/wifi/active.py` | `ActiveNetwork`: what Wi-Lab knows about an access point that runs. |
 | `wilab/wifi/hostapd.py` | hostapd configuration, ownership of the process, readiness check, failure classes. |
 | `wilab/wifi/hostapd_ctrl.py` | `HostapdMonitor`: the permanent control connection to one hostapd. |
@@ -133,9 +134,9 @@ commands. Only `wilab/network/commands.py` starts a process.
 | `wilab/wifi/recovery.py` | Automatic USB reset, verification, and re-probe of quarantined antennas. |
 | `wilab/wifi/interface.py` | `interface_present`, `reset_interface`, `validate_interface_exists`. |
 | `wilab/wifi/discovery.py` | Finds Wi-Fi interfaces that support AP mode; udev readiness, USB port, driver, default routes. |
-| `wilab/wifi/channels.py` | Regulatory domain and channel cache for each interface. The API and `NetworkManager` share one instance. If the cache refuses a channel, the manager checks it again against a new `iw` reading. The cache of an antenna is discarded after a USB recovery, a re-probe and a failed start (Fable BUG-4). |
+| `wilab/wifi/channels.py` | Regulatory domain and channel cache for each interface. The API and `NetworkManager` share one instance. If the cache refuses a channel, the manager checks it again against a new `iw` reading. The cache of an antenna is discarded after a USB recovery, a re-probe and a failed start (BUG-4). |
 | `wilab/wifi/txpower.py` | `TxPowerControl`: the four TX power levels of a channel. `iw` applies the level one time after each start (`radio.tx_power_level`). The MT7921U ignores the level in AP mode. |
-| `wilab/wifi/clients.py` | `ClientLister`: associated stations that have a DHCP lease, the 1.5 s client cache, the MAC lookup of the captive portal. |
+| `wilab/wifi/clients.py` | `ClientLister`: associated stations that have a DHCP lease, the 1.5 s client cache (also used for the channel width and the TX power of the status), the MAC lookup of the captive portal. |
 | `wilab/wifi/drivers.py` | Reload of the kernel driver of the antennas (`--reload-drivers`, only with the service stopped). |
 | `wilab/network/commands.py` | Host commands with a time limit; ownership of foreground processes. |
 | `wilab/network/dhcp.py` | dnsmasq configuration and process. |
@@ -153,7 +154,7 @@ command can stay blocked. The table shows how the server finds each fault, what 
 what the API client sees. The sections after the table give the details.
 
 The rules for the API client (when to repeat a request) are in the
-[AP creation procedure](ap-creation-procedure.md). The codes are in
+[API client guide](api-client-guide-4.1.0.md). The codes are in
 [Error codes](error-codes.md).
 
 **During the start of an access point** (sections [5](#5-start-of-an-access-point) and
@@ -202,12 +203,56 @@ The rules for the API client (when to repeat a request) are in the
 | The interface of a free antenna is gone | Discovery does not find it for 4 scans (approximately 2 minutes). | Discovery retires the antenna. If the interface comes back, discovery adds it as a new antenna. | The antenna leaves `GET /antennas`. |
 | A host command does not end | Each command has a time limit (8 s by default, 1 s for a status probe, 15 s for `usbreset`). `iptables` waits a maximum of 5 s for the xtables lock. | `SIGKILL`. The operation fails as a command failure and its caller rolls back or tries again. | The result of the operation that failed (see the tables above). |
 | A host command stays blocked in the kernel | No exit 2 s after `SIGKILL` (`CommandStuck`). | The operation fails and releases the antenna lock. The server keeps a count of these processes. It does not restart itself ([section 12](#12-known-limitations)). | `GET /status` is `degraded` (`command_stuck`, `checks.commands.stuck`). |
-| A slow operation holds an antenna | An API request waits a maximum of 5 s for the antenna lock. Background loops do not wait. | The request ends without a change. The loop skips the antenna until its next pass. `GET /status` never waits. | `503 / 1006` with `Retry-After: 2`. |
-| A background loop stops | Each loop records a heartbeat. No heartbeat for 3 minutes. | The pings to systemd stop only when no reservation is valid and no USB recovery runs. Then systemd restarts the service. | `GET /status` is `degraded` (`loop_stalled`, `checks.loops.stale`). |
+| A slow operation holds an antenna | An API request waits a maximum of 5 s for the antenna lock. The watchdog waits a maximum of 1.5 s. The expiry loop does not wait. | The request ends without a change. The loop skips the antenna until its next pass. `GET /status` never waits. | `503 / 1006` with `Retry-After: 2`. |
+| A background loop stops | Each loop records a heartbeat. No heartbeat for 3 minutes. A restore of the watchdog records the heartbeat while it waits for hostapd: a long restore on a DFS channel is not a stopped loop. | The pings to systemd stop only when no reservation is valid and no USB recovery runs. Then systemd restarts the service. | `GET /status` is `degraded` (`loop_stalled`, `checks.loops.stale`). |
 | An exception occurs in a background loop | Each loop catches every exception. | The loop writes the traceback one time for a repeated error and continues. | Nothing. |
 | The service stops without a shutdown | systemd (`Restart=always`, `RestartSec=10s`). | The new process removes the rules, the processes, the files and the `wilab-ifbN` devices of the previous run ([section 2](#2-start-of-the-service-and-antenna-discovery)). Reservations and quarantine are lost. | `404` with `reservation_not_found` for an old reservation ID. |
-| The wall clock changes (NTP correction, a VM that continues after a pause) | Not applicable. | Expiry uses the monotonic clock (Fable STAB-5). No reservation expires early or late. | Nothing. |
+| The wall clock changes (NTP correction, a VM that continues after a pause) | Not applicable. | Expiry uses the monotonic clock (STAB-5). No reservation expires early or late. | Nothing. |
 | systemd-networkd, NetworkManager or `wpa_supplicant` takes an antenna | Startup prechecks; a check when discovery adds an antenna. | A rule in `/run` makes the antennas unmanaged for systemd-networkd. For NetworkManager and `wpa_supplicant` the server only writes a warning ([section 10](#10-host-state-and-files)). | Nothing. |
+
+### Times in the API
+
+This is a rule for all the code. Each time that the API sends obeys it.
+
+**The format.** A time is a string in UTC, in whole seconds, with a `Z` suffix:
+`YYYY-MM-DDTHH:MM:SSZ`, for example `2026-12-01T23:00:49Z`. The string always has 20
+characters. It has no fraction of a second and no offset such as `+00:00`. A time that is not
+known is `null`. The contract for the API client is in the
+[API reference, Rules for all the operations](api-4.1.0.md#rules-for-all-the-operations).
+
+**Two types of time.** The server keeps each time in Unix seconds, with a fraction. The
+conversion to the API string removes the fraction in one of two directions:
+
+| Type | Function in `wilab/timestamps.py` | Rounding | Fields |
+|---|---|---|---|
+| An event: something that occurred | `utc_timestamp` | Down to the second | `started_at`, `checked_at`, `restart_required.since`, `restarts.last_at`, `quarantines.last_at`, `last_usb_reset_at` |
+| A deadline: a time in the future that an API client can wait for | `utc_deadline` | Up to the next second | `expires_at`, `frees_at`, `next_available_at`, the expiry on the portal page |
+
+**Why.**
+
+- One format with one length: an API client can read it with a fixed format, also
+  `%Y-%m-%dT%H:%M:%SZ`. It can also compare two times as strings. Before 4.1.0 the time
+  had microseconds, but not when the fraction was exactly 0. Thus the length changed.
+- An event that is rounded down is never later than the event.
+- A deadline that is rounded up is never earlier than the deadline. If an API client waits
+  until `next_available_at` or `frees_at`, it does not arrive too early. If it arrives too
+  early, it gets the same refusal again.
+- The difference from the real time is less than 1 s. The durations (`expires_in`,
+  `next_available_in`, `Retry-After`) are whole seconds too.
+- The expiry itself does not use these strings. It uses the monotonic clock (STAB-5).
+
+**How to add a time to the API.**
+
+1. Keep the time in Unix seconds (`time.time()`) or as `None`.
+2. Select the type: an event or a deadline. Use the table above.
+3. Convert the time with `utc_timestamp` or `utc_deadline`. Do not format a time in other
+   code.
+4. Add the field to the table above.
+5. In the examples of Swagger and of `docs/api-<version>.md`, show whole seconds.
+
+`test_timestamps.py` checks the two functions. It also makes sure that no other module of
+`wilab/` formats a time (`isoformat`, `fromtimestamp`, `strftime`, `gmtime`). The name of a
+hostapd debug report is the only exception, because it is a file name and not an API time.
 
 ## 2. Start of the service and antenna discovery
 
@@ -224,7 +269,7 @@ result, the journal shows `Startup prechecks passed`.
 | Check | Level | When |
 |---|---|---|
 | `root` | fatal | The service does not run as root |
-| `commands` | fatal | A command that the service runs is missing (`hostapd`, `hostapd_cli`, `dnsmasq`, `iw`, `ip`, `tc`, `iptables`, `ip6tables`, `udevadm`, `usbreset`, `modprobe`, `networkctl`) |
+| `commands` | fatal | A command that the service runs is missing (`hostapd`, `hostapd_cli`, `dnsmasq`, `iw`, `ip`, `tc`, `iptables`, `ip6tables`, `udevadm`, `usbreset`, `modprobe`, `networkctl`, `sysctl`, `kill`) |
 | `network_manager` | warning | NetworkManager is active (not supported, see [section 10](#10-host-state-and-files)) |
 | `wpa_supplicant` | warning | `wpa_supplicant` manages a Wi-Lab antenna (`/run/wpa_supplicant/<interface>` exists). Discovery does this check when it adds the antenna, one time for each antenna |
 | `leftover_rules` | warning | Wi-Lab iptables rules of a previous run exist (the cleanup at the start removes them) |
@@ -269,7 +314,7 @@ sequenceDiagram
 Notes:
 
 - `main.py` loads the configuration one time and builds the application with it. The
-  `AppContext` and discovery use that same object (Fable ARCH-5).
+  `AppContext` and discovery use that same object (ARCH-5).
 - Until the first scan adds an antenna, a reservation request gets `503 / 1003`. The first scan
   runs when the API starts, thus this time is usually short.
 - `AppContext.build()` makes the `DeviceRegistry` and gives it to `NetworkManager`,
@@ -278,8 +323,8 @@ Notes:
   (before a release) and `forget_finished_start` (at expiry). No constructor starts a thread.
 - `start()` does the steps of the diagram in this fixed order. `stop()` stops them at shutdown
   ([section 9](#9-expiry-and-shutdown)).
-- The managed antennas exist in one place, the `DeviceRegistry` (Fable ARCH-4). Reservations
-  allocate in its order. The subnet allocator gives subnets in its order. `GET /status` lists
+- The managed antennas exist in one place, the `DeviceRegistry` (ARCH-4). Reservations
+  use its order for `antenna_selection`. The subnet allocator gives subnets in its order. `GET /status` lists
   it. Each `Device` has its lock. No other object keeps a list of antennas, and the
   configuration never changes at runtime.
 - The watchdog subscribes to the registry when it starts. The registry starts one watcher
@@ -294,7 +339,7 @@ flowchart TD
     S["device-discovery thread starts with the API"] --> SC["scan now<br/>(only the first scan logs configuration warnings)"]
     SC --> RT["retire antennas whose interface is gone<br/>for 4 scans, if nothing holds them"]
     RT --> A{"new antennas that support AP mode?"}
-    A -->|yes| ADD["add to the DeviceRegistry (the watchdog starts to monitor them),<br/>reset the interface, fill the channel cache"]
+    A -->|yes| ADD["reset the interface, add to the DeviceRegistry<br/>(the watchdog starts to monitor them), fill the channel cache"]
     A -->|no| N
     ADD --> N{"no antenna managed?"}
     N -->|yes| F["wait 5 s"]
@@ -310,17 +355,18 @@ Each scan (`DeviceDiscovery.scan()`) does these steps:
 1. It takes the scan lock, thus only one scan runs at a time.
 2. It retires each antenna whose interface was absent for 4 scans in sequence, if nothing holds
    the antenna ([section 12](#12-known-limitations)).
-3. It reads `antennas` from `config.yaml` again. Thus new display names and new `disable` and
-   `show_dfs_channels` values apply to antennas that it finds later.
+3. It reads `customize_antennas` from `config.yaml` again. Thus new display names and new `disable` and
+   `enable_dfs_channels` values apply to antennas that it finds later.
 4. It finds the Wi-Fi interfaces. It keeps only those that are not managed (by interface and by
    phy), not disabled and not the upstream interface.
 5. It writes the rule that keeps systemd-networkd away from the antennas
    ([section 10](#10-host-state-and-files)) and does the `wpa_supplicant` check.
-6. It adds the new antennas to the `DeviceRegistry`. The antennas already in the registry keep
-   their position and their subnet. The scan reads the labels from the file for this scan only
-   and does not change the loaded `AppConfig`.
-7. It resets the interface of each new antenna (below) and starts a `channel-cache-scan` thread
-   that fills the channel cache.
+6. It resets the interface of each new antenna (below). A reservation cannot get the antenna
+   before the reset. The scan reads the labels from the file for this scan only and does not
+   change the loaded `AppConfig`.
+7. It adds the new antennas to the `DeviceRegistry`. The antennas already in the registry keep
+   their position and their subnet. Then it starts a `channel-cache-scan` thread that fills the
+   channel cache.
 
 A scan never disables or renames a managed antenna. For that, restart the service. If a scan
 fails (for example because `config.yaml` is not valid), discovery writes the error one time and
@@ -332,13 +378,15 @@ of wall time and 20 ms of CPU time, with 7 short commands (`ip`, `iw`, `udevadm`
 not take the lock of a managed antenna and does not touch its interface. Thus it does not
 disturb the access points that run.
 
-**Cleanup after an unclean shutdown (Fable STAB-4).** At the start of the service, before
+**Cleanup after an unclean shutdown (STAB-4).** At the start of the service, before
 discovery, `cleanup_runtime()` (`wilab/runtime_cleanup.py`) does this:
 
 - It stops the hostapd and dnsmasq processes whose arguments point into `/run/wilab/hostapd` or
   `/run/wilab/dnsmasq`. It also looks in the `/tmp/wilab-*` directories that versions before
   4.0.0 used. Such processes stay only when systemd does not run the service.
-- It empties those directories and removes the old `/tmp` directories.
+- It empties those directories and removes the old `/tmp` directories. If one of these
+  directories is a symbolic link, it removes only the link and writes a warning. Each user can
+  write in `/tmp`, thus root does not delete the files of the target.
 - It deletes the `wilab-ifbN` devices. QoS gives its upload devices the name `wilab-ifbN` for
   this purpose. Other software can own `ifbN` devices, thus Wi-Lab does not touch them.
 
@@ -372,7 +420,7 @@ temporary kernel name. The next scan finds the interface with its final name.
 
 If only the name is different from the name that udev suggests (`ID_NET_NAME`) for 3 scans in
 sequence, udev will not rename it (a custom udev rule or a naming policy keeps the kernel
-name). Then discovery uses the interface as it is and writes one warning (Fable BUG-5). The
+name). Then discovery uses the interface as it is and writes one warning (BUG-5). The
 first scan logs the skipped interfaces at `INFO`.
 
 **Wi-Fi interfaces that the host uses.** `disable: true` excludes an interface on every scan,
@@ -386,6 +434,43 @@ of the registry. It skips a subnet that overlaps an IPv4 route of the host or th
 another antenna. It checks the routes before each start of an access point. It uses the
 previous subnet of the antenna again if that subnet is still safe. A new antenna goes at the
 end. An access point that runs keeps its subnet.
+
+### DFS channels
+
+The 5 GHz channels 52 to 144 are shared with radar (DFS). Before an access point transmits on
+one of them, the radio must listen for radar (CAC, about 60 s). It must also continue to listen
+while the access point runs. The driver of the antenna does this check, not hostapd and not
+Wi-Lab.
+
+The channel list of `iw phy <phy> channels` does not tell if the driver can do the check. The
+flag `radar detection` of a channel only says that the regulations require a check on this
+channel. A station can use the channel without a check, because the access point does it. Thus
+the driver lists the channel also when it cannot do the check.
+
+`ChannelManager` (`wilab/wifi/channels.py`) offers a DFS channel only when the two conditions
+that follow are true:
+
+1. The antenna has `enable_dfs_channels: true` in `config.yaml`. This field is optional. The
+   default is `false`, also for an antenna that is not in `config.yaml`.
+2. The driver can do the radar check of an access point. `parse_phy_capabilities` reads it from
+   `iw phy <phy> info`:
+   - an interface combination that contains `AP` has `radar detect widths`. Wi-Lab offers a DFS
+     channel only at these widths;
+   - or the driver has the extended feature `DFS_OFFLOAD` (the firmware does the check). Then
+     each width is permitted.
+
+If the first condition is true and the second is false, the log of the service gives a warning.
+`GET /antennas/{interface}/capabilities` does not list a channel that is not offered, and a
+create that asks for it gets `422`. The message of the `422` tells which condition is false.
+`band_options` and `validate_network` use the same rule, thus a choice from the list is never
+refused.
+
+If a driver gives the radar check but the kernel refuses it, hostapd writes `nl80211: Failed to
+start radar detection`. The start then fails without a retry, because each new attempt gets the
+same answer. The message of `start_failed` says that the driver refused the radar check.
+
+The antennas of the lab (`mt7921u` and `rtw89_8852be`) cannot do the radar check. On channel 52
+the kernel refused it with `-16` (EBUSY) on the three antennas (manual test of 2026-12-02).
 
 ## 3. Concurrency model
 
@@ -438,9 +523,9 @@ flowchart TB
     Background --> Children
 ```
 
-Other short-lived threads: `child-output-<pid>` reads the output of each hostapd,
-`shutdown-<interface>` releases one antenna at shutdown, and each captive portal has its web
-server thread.
+Other threads: `child-output-<pid>` reads the output of each hostapd, `shutdown-<interface>`
+releases one antenna at shutdown, `captive-portal-<interface>` is the web server of a captive
+portal, and `qos-profile-<interface>` runs a QoS profile.
 
 ### Locks
 
@@ -454,7 +539,7 @@ server thread.
 
 Every `iptables` call goes through `execute_iptables()`, which adds `-w 5`. With the legacy
 backend, iptables then waits a maximum of 5 s for the global xtables lock (Docker, ufw or
-fail2ban also take it) and does not fail immediately (Fable NET-1). The nf_tables backend
+fail2ban also take it) and does not fail immediately (NET-1). The nf_tables backend
 accepts `-w` and ignores it.
 
 Rules:
@@ -465,15 +550,21 @@ Rules:
   the current one. Thus a concurrent release cannot free the antenna in the middle of an
   operation.
 - An API request waits a maximum of `DEVICE_BUSY_TIMEOUT` (5 s) for the antenna lock. Then it
-  answers `503 / 1006` with `Retry-After: 2` (Fable RACE-1). Thus API clients that poll cannot
+  answers `503 / 1006` with `Retry-After: 2` (RACE-1). Thus API clients that poll cannot
   fill the worker threads behind a slow start.
 - The create job (`_run_start`, in its own thread) waits without a limit (`wait=True`). It
   holds the antenna lock for the full start, the pauses included. The `POST` itself never waits
   for the lock.
 - A release (`DELETE /reservations/{reservation_id}`) cancels a start that runs, then waits for
   the antenna lock without a limit. It never answers `1006`.
-- The background loops (expiry, watchdog) try the lock and do not wait. They skip a busy
-  antenna until their next pass.
+- The expiry loop tries the lock and does not wait. It skips a busy antenna until its next
+  pass.
+- The watchdog waits for the lock for a maximum of 1.5 s (`LOCK_WAIT`). If an operation holds
+  the lock for more time, the watchdog skips the antenna until its next pass. Without the wait,
+  API clients that poll `GET /access-point/{reservation_id}` kept the lock almost all the time,
+  and the watchdog did not check the antenna (FS-17).
+- `GET /access-point/{reservation_id}` runs `iw` under the lock for the clients, the channel
+  width and the TX power. Two reads in 1.5 s of the same antenna use the same answer.
 - `GET /api/v2/status` reads snapshots. It never waits for an antenna lock, never runs a
   cleanup and never runs a host command: the health checks come from the `health-checks`
   thread.
@@ -506,10 +597,11 @@ stateDiagram-v2
 - A reservation holds `reservation_id` (8 hexadecimal characters), `device_id`, its expiry
   (`None` when unlimited), a count of releases in progress, and the counts of the watchdog
   repairs. The server counts radio failures for each create request, not for each reservation.
-- **Expiry uses the monotonic clock** (Fable STAB-5). The `expires_at` that the API shows is a
+- **Expiry uses the monotonic clock** (STAB-5). The `expires_at` that the API shows is a
   wall-clock time, calculated one time. A change of the wall clock does not move the expiry.
-- **Allocation** takes the first antenna, in the order of the registry, that is not reserved
-  and not quarantined. A request can also name one antenna (`interface`). If no antenna is
+- **Allocation** selects one antenna that is not reserved and not quarantined. The setting
+  `antenna_selection` gives the rule: `sequential` (the first in the order of the registry),
+  `round_robin`, `least_reserved` or `random`. A request can also name one antenna (`interface`). If no antenna is
   free, the server first cleans the expired reservations. Then it answers:
 
   | State of the antennas | Answer |
@@ -545,7 +637,7 @@ stateDiagram-v2
   (`_pending_keys`). Thus two requests with the same key never reserve two antennas. The store
   forgets a key when its ended ID leaves the ended IDs (`ENDED_TTL`, one hour). Like the
   reservations, the keys are in memory only. The client procedure is in
-  [ap-creation-procedure.md, 3.3](ap-creation-procedure.md#33-what-to-do-after-a-lost-answer).
+  [API client guide, 12](api-client-guide-4.1.0.md#12-what-to-do-after-a-lost-answer).
 - **Backoff of a failed cleanup (WD-6).** When the cleanup of an antenna fails, the expiry loop
   tries again after 5, 15, 60 s, then every 300 s (`CLEANUP_BACKOFF`), not every 5 s. An
   explicit release by the API client always does a real cleanup attempt. The server writes the
@@ -562,7 +654,7 @@ stateDiagram-v2
 ## 5. Start of an access point
 
 What the API client sends and how it reads the result is in the
-[AP creation procedure](ap-creation-procedure.md). This section describes the server.
+[API client guide](api-client-guide-4.1.0.md). This section describes the server.
 
 ### 5.1 Request pipeline
 
@@ -624,6 +716,18 @@ sequenceDiagram
     NM-->>R: status (the job ends, GET /access-point/{reservation_id} shows the access point)
 ```
 
+Before the stages, `_start_network` selects the subnet and examines the interface. If they fail,
+`error.stage` is `subnet` or `interface`.
+
+- **`subnet`.** The selection reads the host routes (`ip -j -4 route show table all`, 5 s). A
+  driver that waits for its firmware can hold the kernel network lock (RTNL), and `ip route`
+  waits for the same lock. Thus a read that fails or times out is repeated: a maximum of 3
+  reads, 2 s apart (`SUBNET_ATTEMPTS`, `SUBNET_RETRY_DELAY`). Only the first start of a create
+  repeats the read (`allow_internal_retry`): the later rounds read one time. Thus the worst case of
+  a create on a channel that is not DFS stays at approximately 100 s. A cancel or the end of the
+  reservation stops the repetition. After the last read, or if no `/24` is free, the start ends
+  with `stage: subnet`. This is not a radio failure: the antenna is not quarantined (FS-25).
+
 The stage order is the order in `StartAttempt.run()` (`wilab/wifi/startup.py`). The names in
 `STARTUP_STAGES` are the values of `error.stage`:
 
@@ -640,18 +744,18 @@ The stage order is the order in `StartAttempt.run()` (`wilab/wifi/startup.py`). 
 
 The firewall rules that protect the host and the other access points (stages 1 to 3) are in
 place before hostapd starts. Thus a client that connects immediately never finds them missing
-(Fable FS-14). These rules do not need the interface to be up.
+(FS-14). These rules do not need the interface to be up.
 
 One more value, `interface`, comes from the checks before the first stage: the interface is
 not usable or `iw` cannot read its channels. NAT, isolation and host guard are part of the
-start (Fable NET-2, SEC-3). Thus an access point never reports success without its firewall.
+start (NET-2, SEC-3). Thus an access point never reports success without its firewall.
 
 Before these stages, the server validates the body, and no antenna is touched until then:
 
 - The server converts the body (sections `radio`, `wifi`, `internet`, `captive_portal`, model
   `NetworkCreateBody`) to the flat `NetworkCreateRequest` that the manager uses.
   `GET /access-point/{reservation_id}` builds the `NetworkResponse` with sections from the
-  internal `NetworkStatus` (Fable API-8).
+  internal `NetworkStatus` (API-8).
 - `ssid` must be 1 to 32 bytes in UTF-8. `password` must be 8 to 63 bytes for the WPA modes.
   No control character (CR and LF included) is permitted in them. `channel` must be a standard
   channel of `band`.
@@ -670,7 +774,7 @@ classifies each result:
 | What occurs | Exception | Kind |
 |---|---|---|
 | hostapd stops with `SIGSEGV` | `HostapdSegfault` | Radio failure |
-| hostapd stops after its output reported a failed beacon setup and a failed interface initialization | `HostapdInitFailure` (a subclass of `HostapdRadioFailure`) | Radio failure, on every attempt and request (Fable HAP-3) |
+| hostapd stops after its output reported a failed beacon setup and a failed interface initialization | `HostapdInitFailure` (a subclass of `HostapdRadioFailure`) | Radio failure, on every attempt and request (HAP-3) |
 | hostapd stops after its output reported `Failed to request a scan of neighboring BSSes` (the firmware did not answer the scan of neighbouring networks, state `HT_SCAN`, usually `ret=-110`) | `HostapdScanFailure` (a subclass of `HostapdRadioFailure`) | Radio failure: the server retries it (seen in the long run of 2026-11-28 at 80 MHz on 5 GHz) |
 | hostapd stops with another exit status | `HostapdError` | Not a radio failure |
 | `ip link down`, `iw set type managed` or `ip addr flush` reaches its time limit | `HostapdRadioFailure` ("radio preparation timed out") | Radio failure |
@@ -684,7 +788,7 @@ Details:
   because `hostapd_cli` continues to wait for an answer from a hostapd that stopped.
 - After `DISABLED`, Wi-Lab waits a maximum of 0.5 s (`DISABLED_SETTLE`) for hostapd to stop.
   Then it classifies from the exit status and the output. The result is the same if the probe
-  saw `DISABLED` first or the exit first (Fable HAP-2).
+  saw `DISABLED` first or the exit first (HAP-2).
 - The access point is ready only when `hostapd_cli` on the private control socket of the
   instance reports `state=ENABLED` and `bss[0]` equal to the interface.
 - The server does not compare the SSID. hostapd prints `ssid[0]` with escapes (`\xNN` for
@@ -706,7 +810,7 @@ known state, the result of the last probe, and the exit status if there is one.
   event labels from a fixed list and includes them in the failure record.
 - It also keeps the last 80 output lines. When a start fails, and when the watchdog finds that
   hostapd stopped on an active access point, it writes the last 40 lines to the journal as one
-  `WARNING` (Fable HAP-8).
+  `WARNING` (HAP-8).
 - It discards the lines that can contain keys or passwords (`PSK`, `PMK`, `key`,
   `passphrase`, ...) before it writes. The SSID can be in the lines.
 - It makes no file unless `hostapd_debug_dir` is set. With that setting, it also saves a report
@@ -736,11 +840,11 @@ flowchart LR
 
 - Each step runs even if an earlier step fails. The error lists all the failed steps.
 - Between two access points, the interface is always `managed` and `DOWN`.
-- **hostapd that does not stop (Fable REV-7).** The server sends `SIGTERM`, waits 2 s, sends
+- **hostapd that does not stop (REV-7).** The server sends `SIGTERM`, waits 2 s, sends
   `SIGKILL` and waits 2 s more. If hostapd is still there, it can still transmit. Thus NAT, the
   host guard and the isolation rules stay, to keep its clients away from the host and from the
   other access points. A later teardown removes them when hostapd is gone.
-- **Who repeats a failed teardown (Fable REV-9).** Only a stop that the API client requested
+- **Who repeats a failed teardown (REV-9).** Only a stop that the API client requested
   marks the access point `stop_failed`, for the API client to repeat. The server repeats a
   failed rollback, expiry or background cleanup itself, with the backoff of
   [section 4](#4-reservation-lifecycle).
@@ -809,7 +913,7 @@ sequenceDiagram
 
 Wi-Lab recovers from radio problems at three levels, from the fastest to the strongest. The API
 client sends one create and polls. It does not repeat a create because a start failed (see the
-[AP creation procedure](ap-creation-procedure.md)).
+[API client guide](api-client-guide-4.1.0.md)).
 
 ```mermaid
 flowchart TD
@@ -839,7 +943,7 @@ flowchart TD
 
 | Layer | Where | Cause | Limit |
 |---|---|---|---|
-| 1. Internal retry | In one round (`RetryPolicy` and `run_startup` in `wifi/startup.py`) | Radio failure of the `hostapd` stage, on the two bands: hostapd segfault, failed beacon setup and interface initialization (`HostapdInitFailure`), time limit of the radio preparation or of the readiness. First round of the create only. | A maximum of 3 starts (`STARTUP_ATTEMPTS`), 1 s apart (`STARTUP_RETRY_DELAY`), while the reservation is valid. There is no time budget (Fable REV-5): each start has its full readiness time limit. If the last start fails, the round counts as **one** radio failure. |
+| 1. Internal retry | In one round (`RetryPolicy` and `run_startup` in `wifi/startup.py`) | Radio failure of the `hostapd` stage, on the two bands: hostapd segfault, failed beacon setup and interface initialization (`HostapdInitFailure`), failed scan of the neighbour access points (`HostapdScanFailure`), time limit of the radio preparation or of the readiness. First round of the create only. | A maximum of 3 starts (`STARTUP_ATTEMPTS`), 1 s apart (`STARTUP_RETRY_DELAY`), while the reservation is valid. There is no time budget (REV-5): each start has its full readiness time limit. If the last start fails, the round counts as **one** radio failure. |
 | 2. Paused retry | Same create job (`_start_with_retries` in `api/routes/network.py`, `CREATE_RETRY_DELAYS`) | Radio failure of a round | 3 rounds for each create, with pauses of 5 s and 10 s. Each pause occurs only if the reservation has time for the pause and one start (`AP_READY_TIMEOUT` or `DFS_READY_TIMEOUT`, plus `START_MARGIN` of 5 s). The job holds the antenna lock during the pauses. |
 | 3. Quarantine and USB recovery | Background worker | Third radio failure of a create, a rollback that failed, or a failed watchdog restore | 10 rounds, a minimum of 60 s apart, USB antennas only. After that, and for each other quarantine, a periodic re-probe ([8.1](#81-re-probe-of-unavailable-antennas)). |
 
@@ -849,14 +953,17 @@ Notes:
   on an immediate new start.
 - **Durations.** A start without failures takes approximately 0.5 s. One internal retry adds
   approximately 2 to 3 s, two add approximately 5 to 6 s. With every round of layer 2, the
-  worst case is approximately 80 s on a channel that is not DFS. On a DFS channel each start
+  worst case is approximately 80 s on a channel that is not DFS (approximately 100 s if the read
+  of the host routes is repeated). On a DFS channel each start
   can wait 75 s for the radar check, thus the worst case is some minutes.
+- **The read of the host routes.** It is repeated inside one start (a maximum of 3 reads, see
+  the `subnet` step above), not with the rounds of layer 2.
 - **What is not retried.** Failures of the gateway, DHCP, captive portal, NAT, isolation and
   host guard stages, and a hostapd exit without a radio symptom, are not retried. If the
   rollback is successful, the job stays as `state: start_failed` with `error` (`1013`
   and the failed `stage`). This does not count as a radio failure. The reservation stays valid
   and keeps the antenna. A new create or a stop of the access point removes the failed job.
-- **The kind belongs to the exception, not to the attempt (Fable HAP-3, ARCH-2).** A radio
+- **The kind belongs to the exception, not to the attempt (HAP-3, ARCH-2).** A radio
   failure is a radio failure in each round and in a watchdog restore. If a create had a radio
   failure, a later hostapd exit without a radio symptom in the same round is also a radio
   failure. The create job and the watchdog each have one table from `FailureKind` to an action
@@ -869,10 +976,10 @@ Notes:
   recovery.
 - **Cancel.** If a stop or a release cancels the start, the job ends as `cancelled`, without a
   quarantine. If the rollback of a cancelled start fails, the operation that cancelled it does
-  the cleanup (Fable REV-2). A release gives it to the background cleanup. A stop answers
+  the cleanup (REV-2). A release gives it to the background cleanup. A stop answers
   `503 / 1012`.
 - **After each failed start** the job discards the channel cache of the antenna. The next
-  start reads the channel list again (Fable BUG-4).
+  start reads the channel list again (BUG-4).
 - **Design rule.** Do not classify a hostapd exit status `1` as a radio failure from the exit
   status alone. That change makes permanent failures that are not radio failures cause a
   quarantine after three attempts. A more specific signal is necessary first.
@@ -880,7 +987,7 @@ Notes:
 ### 6.1 End-to-end sequence (server view)
 
 This is the flow of the diagram in
-[AP creation procedure, 3](ap-creation-procedure.md#3-sequence-diagram), seen from the server:
+[API client guide, 9](api-client-guide-4.1.0.md#9-sequence-diagram), seen from the server:
 which component decides each answer, which lock is held, and which background loop acts by
 itself.
 
@@ -916,7 +1023,7 @@ sequenceDiagram
     A->>RM: create(duration)
     RM->>RM: clean expired reservations (their cleanup runs here, with the antenna lock)
     Note over RM: a failed cleanup keeps its antenna held (repeated with backoff),<br/>it counts as reserved below
-    alt first antenna of the registry that is free and not quarantined
+    alt a free antenna that is not quarantined (selected by antenna_selection)
         RM-->>A: Reservation(id, device, expiry)
         A-->>C: 200 reservation_id, interface, expires_at, expires_in
     else an antenna is in USB recovery
@@ -932,12 +1039,12 @@ sequenceDiagram
     Note over C,EX: Antenna options (no reservation)
     C->>A: GET /antennas/{interface}/capabilities
     A->>CM: get_channels(interface)
-    CM->>CM: cached, else iw phy channels and iw phy info (6 GHz ignored,<br/>DFS disabled when antennas[].show_dfs_channels is false)
+    CM->>CM: cached, else iw phy channels and iw phy info (6 GHz ignored,<br/>DFS only with enable_dfs_channels and the radar check of the driver)
     alt the reading fails
         A-->>C: 503
     else
         A->>A: band_options(): same rules as validate_network
-        A-->>C: 200 device, encryptions, bands
+        A-->>C: 200 interface, encryptions, bands
     end
     end
 
@@ -976,8 +1083,8 @@ sequenceDiagram
         NM->>RM: quarantine the antenna, invalidate the reservation
         Note over J: job removed, GET answers 404 reservation_invalidated
     end
+    NM->>NM: subnet (a maximum of 3 reads in round 1), interface check
     loop Layer 1: a maximum of 3 starts, no time budget (round 1 only)
-        NM->>NM: subnet, interface check
         NM->>H: ip link down, iw set type managed, hostapd -d hostapd.conf
         H-->>NM: output events, control socket, state ENABLED (time limit 10 s, 75 s on DFS)
         alt radio failure (segfault, beacon or init failure, readiness time limit)
@@ -1022,7 +1129,7 @@ sequenceDiagram
 
     rect rgba(128,128,128,0.08)
     Note over C,EX: While the access point runs
-    loop Every 5 s, only when the antenna lock is free
+    loop Every 5 s (a maximum wait of 1.5 s for the antenna lock)
         WD->>NM: active access point? stop_failed? reservation valid?
         alt stop_failed (a stop did not complete)
             WD->>WD: no action (a repair cancels the stop of the API client)
@@ -1105,8 +1212,9 @@ Each antenna has a watcher thread (`ap-watchdog-<interface>`). It runs every 5 s
 - All that the watchdog remembers about the antenna between two passes (probe misses, restore
   times, a pending restore) is in its `DeviceWatch`. Thus a test can run thousands of ticks
   with a simulated clock and no thread.
-- A tick runs only if the antenna lock is free. It never waits.
-- A tick never raises an exception (Fable WD-9). For a repeated error it writes the traceback
+- A tick waits a maximum of 1.5 s (`LOCK_WAIT`) for the antenna lock. If the lock is not free
+  then, the tick does nothing.
+- A tick never raises an exception (WD-9). For a repeated error it writes the traceback
   one time.
 
 ### Control connection to hostapd (PERF-4)
@@ -1141,7 +1249,7 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
-    T["tick every 5 s, or after a wake-up"] --> L{"antenna lock free?"}
+    T["tick every 5 s, or after a wake-up"] --> L{"antenna lock free in 1.5 s?"}
     L -->|no| T
     L -->|yes| A{"active access point with a current reservation,<br/>not expired, no release in progress?"}
     A -->|no| CLR["clear the repair state"] --> T
@@ -1179,7 +1287,7 @@ flowchart TD
     RD -->|"cleanup of dnsmasq not safe"| Q2["teardown, quarantine without USB reset"]
 ```
 
-**Probe misses (Fable WD-10).** A probe that gets no answer in 1 s counts as half a miss. On a
+**Probe misses (WD-10).** A probe that gets no answer in 1 s counts as half a miss. On a
 host with a high load, three slow probes in 15 s can otherwise restart a healthy access point,
 disconnect each client and use one of the restores of the budget. Six probes in sequence
 without an answer (30 s) still cause a restore, because a hostapd that hangs never answers.
@@ -1229,7 +1337,7 @@ Rules:
   If the captive portal server, its rules or the host guard are gone, the watchdog restores the
   full access point on the next tick, through the restore budget. If a check command fails
   (for example because another tool holds the xtables lock), the watchdog skips this check and
-  does not restore the access point (Fable REV-3). The watchdog does not check that the
+  does not restore the access point (REV-3). The watchdog does not check that the
   antenna really transmits beacons.
 - **DHCP repair (WD-3).** The watchdog starts a stopped dnsmasq again alone and keeps the
   access point up and the leases. If a DHCP restart fails, or dnsmasq stops again after the
@@ -1259,7 +1367,7 @@ Rules:
   during the reservation. The repairs in place (gateway address, rules) do not interrupt the
   access point and are not counted.
 - A release, an expiry or the shutdown cancels a pending restore, and stops a restore that
-  runs in less than one second (Fable REV-6). If a restore completed after the cancel, the
+  runs in less than one second (REV-6). If a restore completed after the cancel, the
   watchdog removes its result with the antenna lock before the antenna can be used again.
 - While `restoring_ap`, `restoring_dhcp` or `dhcp_failed` is set, a create answers
   `409 / 1009`.
@@ -1316,7 +1424,7 @@ sequenceDiagram
 - The probe is a check on the server only. It does not prove that a real client can associate
   and get a lease.
 - The probe discards the channel cache of the antenna, because a reset antenna reports its
-  channels again (Fable BUG-4).
+  channels again (BUG-4).
 - The other antennas stay fully available during the recovery.
 - If the 10 rounds fail, the journal shows an `ERROR` (`USB recovery exhausted`).
 - For hardware that does not recover, use the [manual recovery](#82-manual-recovery).
@@ -1438,11 +1546,11 @@ sequenceDiagram
 ```
 
 A failed stop of an expired access point never raises an error in a request. It goes to the
-cleanup backoff of [section 4](#4-reservation-lifecycle) (Fable REV-12).
+cleanup backoff of [section 4](#4-reservation-lifecycle) (REV-12).
 
 **Shutdown.** The unit has `KillMode=mixed`: systemd sends `SIGTERM` only to Wi-Lab, not to
 hostapd and dnsmasq, and sends `SIGKILL` to the processes that are left after Wi-Lab exits
-(Fable FS-13). On `SIGTERM`, Uvicorn gives the requests that run 10 s
+(FS-13). On `SIGTERM`, Uvicorn gives the requests that run 10 s
 (`timeout_graceful_shutdown`). Then the lifespan calls `AppContext.stop()`, which does these
 steps in this order:
 
@@ -1458,7 +1566,7 @@ steps in this order:
 
 `shutdown_all()` takes a maximum of 20 s (`SHUTDOWN_TIMEOUT`) and writes the antennas that it
 did not release. The full stop stays in the `TimeoutStopSec=60s` of the unit, thus systemd
-never kills the service in the middle of the cleanup (Fable STAB-8). A failure of the cleanup
+never kills the service in the middle of the cleanup (STAB-8). A failure of the cleanup
 goes to the journal with its traceback.
 
 ## 10. Host state and files
@@ -1466,8 +1574,8 @@ goes to the journal with its traceback.
 | State | Location | Life |
 |---|---|---|
 | Reservations, quarantine, active access points, watchdog states | Process memory | Lost at a restart. |
-| hostapd configuration and control socket | `/run/wilab/hostapd/ap-*/` (private: `RuntimeDirectory=wilab`, mode 0700; Fable STAB-2) | Removed at teardown. Contains the WPA password. |
-| dnsmasq configuration and leases | `/run/wilab/dnsmasq/` | Removed at teardown, the leases included. Thus the next user of the antenna never gets the previous clients. A watchdog restart of dnsmasq alone keeps the leases (Fable NET-7). |
+| hostapd configuration and control socket | `/run/wilab/hostapd/ap-*/` (private: `RuntimeDirectory=wilab`, mode 0700; STAB-2) | Removed at teardown. Contains the WPA password. |
+| dnsmasq configuration and leases | `/run/wilab/dnsmasq/` | Removed at teardown, the leases included. Thus the next user of the antenna never gets the previous clients. A watchdog restart of dnsmasq alone keeps the leases (NET-7). |
 | NAT and isolation rules | iptables `nat` and `FORWARD` | Removed at teardown. The prechecks report the rules of a previous run and the start of the service removes them. |
 | Captive portal chains and sign-ins | iptables `wilab-cp-<interface>` chains; sign-ins in process memory | Removed at teardown and at the start of the service. |
 | Host guard | iptables and ip6tables `wilab-in-<interface>` chains, reached from `INPUT` | Removed at teardown and at the start of the service. |
@@ -1476,7 +1584,7 @@ goes to the journal with its traceback.
 
 dnsmasq runs as a foreground child of the service (`--keep-in-foreground`), as hostapd does,
 without a PID file. The teardown stops the child that it owns and reads its exit status
-(Fable ARCH-6).
+(ARCH-6).
 
 When discovery adds antennas, Wi-Lab keeps systemd-networkd away from **those interfaces
 only**: a rule that matches only the names of the antennas sets `Unmanaged=yes`.
@@ -1494,7 +1602,7 @@ every Wi-Fi interface of the host to Wi-Lab. Keep each other Wi-Fi interface out
 `disable: true` (see [Antenna detection](#antenna-detection)).
 
 **Upstream interface.** With `upstream_interface: auto`, the server finds the upstream
-interface from the default route on each use (Fable STAB-6). Thus it follows a route that moves
+interface from the default route on each use (STAB-6). Thus it follows a route that moves
 (cable on another port, VPN, failover): a new access point uses the new interface. Before 30 s
 are gone, the check of the access point (WD-7) moves the NAT rules of the access points that
 run, and writes "NAT upstream <old> -> <new>". A change of the default route goes to the
@@ -1523,7 +1631,7 @@ journal one time as a warning. Set `upstream_interface` to force an interface.
   Wi-Fi driver that hangs can leave `ip`, `iw` or `usbreset` in a kernel call that no signal
   interrupts, not even `SIGKILL`.
   - Wi-Lab kills each command at its time limit and stops the wait `KILL_GRACE` (2 s) after
-    the `SIGKILL` (Fable STAB-1). The caller gets `CommandStuck` (a `CommandTimeout`). Thus the
+    the `SIGKILL` (STAB-1). The caller gets `CommandStuck` (a `CommandTimeout`). Thus the
     operation fails and releases the antenna lock, and the thread, the lock and the API are
     not blocked.
   - The server writes a `WARNING` for the process and counts it in `GET /api/v2/status` →
@@ -1547,7 +1655,7 @@ journal one time as a warning. Set `upstream_interface` to force an interface.
   - With a valid reservation the service continues to run and restarts when it is idle.
   - Only the Wi-Lab service restarts, never the host. The restarts count for the start limit
     of the unit.
-- **Antennas are added and retired at runtime (Fable WD-5).** Discovery retires an antenna
+- **Antennas are added and retired at runtime (WD-5).** Discovery retires an antenna
   when its interface was absent for 4 scans (approximately 2 minutes) while nothing holds it:
   no reservation, no USB recovery in progress, no access point, no process and no failed
   cleanup.
@@ -1557,5 +1665,5 @@ journal one time as a warning. Set `upstream_interface` to force an interface.
   - An antenna that comes back with a different name is added as a new antenna, and discovery
     retires the old entry.
 - **A scan does not apply changes of `config.yaml` to a managed antenna.** A new display name,
-  `disable` or `show_dfs_channels` value for a managed antenna needs a restart of the service.
+  `disable` or `enable_dfs_channels` value for a managed antenna needs a restart of the service.
 - All coordination state is in memory. Wi-Lab assumes one Wi-Lab process for each host.

@@ -18,8 +18,8 @@ class TestConfigLoading:
         cfg = load_config(path)
         assert isinstance(cfg, AppConfig)
         assert cfg.api_port == 8080
-        assert cfg.antennas[0].device_id == 'wlxbc071dc527d6'
-        assert cfg.antennas[0].interface == 'wlxbc071dc527d6'
+        assert cfg.customize_antennas[0].device_id == 'wlxbc071dc527d6'
+        assert cfg.customize_antennas[0].interface == 'wlxbc071dc527d6'
 
     def test_load_config_default_path(self):
         """Test loading config from default location."""
@@ -35,13 +35,12 @@ class TestConfigLoading:
         assert hasattr(cfg, 'dhcp_base_network')
         assert hasattr(cfg, 'upstream_interface')
         assert hasattr(cfg, 'dns_server')
-        assert hasattr(cfg, 'antennas')
+        assert hasattr(cfg, 'customize_antennas')
 
     def test_config_defaults(self):
         """Test that config has correct default values."""
         cfg = load_config()
         assert cfg.api_port == 8080
-        assert cfg.internet_enabled_by_default is True
         assert cfg.min_timeout == 60
         assert cfg.max_timeout == 86400  # 24 hours
 
@@ -92,7 +91,7 @@ class TestNetworkEntryValidation:
     def test_each_interface_has_unique_device_id(self):
         """Test that each configured interface has unique device_id."""
         cfg = load_config()
-        device_ids = [n.device_id for n in cfg.antennas]
+        device_ids = [n.device_id for n in cfg.customize_antennas]
         assert len(device_ids) == len(set(device_ids))
 
 
@@ -118,10 +117,10 @@ class TestMinTimeoutConstraint:
             "dhcp_base_network: '192.168.120.0/24'\n"
             "dns_server: '8.8.8.8'\n" + REQUIRED_YAML + ""
             "min_timeout: 5\n"
-            "antennas:\n"
+            "customize_antennas:\n"
             "  - interface: wlan0\n"
             "    display_name: test\n"
-            "    show_dfs_channels: false\n"
+            "    enable_dfs_channels: false\n"
         )
         with pytest.raises(SystemExit, match="min_timeout"):
             load_config(str(cfg_file))
@@ -134,10 +133,10 @@ class TestMinTimeoutConstraint:
             "dhcp_base_network: '192.168.120.0/24'\n"
             "dns_server: '8.8.8.8'\n" + REQUIRED_YAML + ""
             "min_timeout: 10\n"
-            "antennas:\n"
+            "customize_antennas:\n"
             "  - interface: wlan0\n"
             "    display_name: test\n"
-            "    show_dfs_channels: false\n"
+            "    enable_dfs_channels: false\n"
         )
         cfg = load_config(str(cfg_file))
         assert cfg.min_timeout == 10
@@ -182,7 +181,7 @@ def test_the_api_can_use_80_with_the_portal_elsewhere():
 
 @pytest.mark.parametrize("key", [
     "api_port", "captive_portal_port", "max_timeout", "min_timeout", "allow_unlimited_reservation",
-    "upstream_interface", "country_code", "protected_commands_password", "internet_enabled_by_default",
+    "upstream_interface", "country_code", "protected_commands_password",
     "cors_origins", "antenna_selection",
 ])
 def test_every_setting_is_required(key):
@@ -197,7 +196,7 @@ def test_every_setting_is_required(key):
 
 def test_only_hostapd_debug_dir_and_antennas_may_be_omitted():
     config = make_config(auth_token="t", dhcp_base_network="192.168.120.0/24", dns_server="8.8.8.8")
-    assert config.hostapd_debug_dir is None and config.antennas == []
+    assert config.hostapd_debug_dir is None and config.customize_antennas == []
 
 
 # --------------------------------------------------------------------------- watchdog budgets
@@ -282,7 +281,7 @@ def test_log_level_is_the_first_setting_of_the_example():
 
 
 def test_a_yaml_syntax_error_is_a_clear_exit_not_a_traceback(tmp_path):
-    """Fable Scan FS-6."""
+    """FS-6."""
     cfg_file = tmp_path / "config.yaml"
     cfg_file.write_text("auth_token: [unclosed\n")
     with pytest.raises(SystemExit, match="not valid YAML"):
@@ -292,3 +291,10 @@ def test_a_yaml_syntax_error_is_a_clear_exit_not_a_traceback(tmp_path):
 def test_an_unreadable_config_is_a_clear_exit(tmp_path):
     with pytest.raises(SystemExit, match="cannot be read"):
         load_config(str(tmp_path))   # a directory
+
+
+def test_the_removed_internet_enabled_by_default_is_ignored():
+    """RV-02: an old config.yaml with `internet_enabled_by_default` still loads."""
+    config = make_config(auth_token="t", dhcp_base_network="192.168.120.0/24", dns_server="8.8.8.8",
+                         internet_enabled_by_default=True)
+    assert not hasattr(config, "internet_enabled_by_default")

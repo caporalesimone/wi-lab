@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class NatManager:
     """Manages NAT rules and IP forwarding for Internet access."""
 
-    def __init__(self, upstream_interface: str = "auto"):
+    def __init__(self, upstream_interface: str = "auto") -> None:
         """
         Initialize NAT manager.
 

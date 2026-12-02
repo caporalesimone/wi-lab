@@ -142,6 +142,24 @@ def test_the_pre_4_1_directories_in_tmp_are_removed(runtime, tmp_path):
     assert not (tmp_path / "tmp-wilab-hostapd").exists()
 
 
+def test_a_runtime_directory_that_is_a_link_is_not_followed(runtime, tmp_path, monkeypatch, caplog):
+    """FS-23a: /tmp/wilab-* can be a link made by any user; root must not empty its target."""
+    target = tmp_path / "files-of-a-user"
+    target.mkdir()
+    (target / "keep.txt").write_text("keep")
+    (target / "subdir").mkdir()
+    link = tmp_path / "tmp-wilab-link"
+    link.symlink_to(target)
+    hostapd_dir = runtime[0]
+    monkeypatch.setattr(runtime_cleanup, "RUNTIME_DIRS", (str(hostapd_dir), str(link)))
+    monkeypatch.setattr(runtime_cleanup, "LEGACY_RUNTIME_DIRS", (str(link),))
+    runtime_cleanup.cleanup_runtime()
+    assert sorted(p.name for p in target.iterdir()) == ["keep.txt", "subdir"]
+    assert not link.is_symlink()                      # the link itself goes
+    assert "is a symbolic link" in caplog.text
+    assert list(hostapd_dir.iterdir()) == []          # the real directories are still emptied
+
+
 def test_runtime_files_live_in_the_private_directory_systemd_creates():
     from pathlib import Path
 

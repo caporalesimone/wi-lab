@@ -7,7 +7,7 @@
 ## Description
 
 Show in the API what the last startup cleaned up and what it could not. The
-cleanup itself is done (`wilab/runtime_cleanup.py`, Fable STAB-4): orphan hostapd
+cleanup itself is done (`wilab/runtime_cleanup.py`, STAB-4): orphan hostapd
 and dnsmasq processes, stale firewall rules and captive portal chains, runtime
 files and QoS devices are removed and logged, but only the journal shows it.
 

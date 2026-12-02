@@ -41,7 +41,7 @@ def test_init_failure_is_radio_on_every_request(monkeypatch, manager, allow_inte
     """The second and third create of a sequence (no internal retry) and the
     watchdog restart got a generic 500 for the same failure the first create
     reported as 409 / 1001."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     start = Mock(side_effect=_init_failure())
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     with pytest.raises(StartupFailure) as failure:
@@ -51,7 +51,7 @@ def test_init_failure_is_radio_on_every_request(monkeypatch, manager, allow_inte
 
 
 def test_unclassified_hostapd_error_is_not_radio(monkeypatch, manager) -> None:
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     start = Mock(side_effect=HostapdError("hostapd exited with code 1 on wlan0"))
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     with pytest.raises(StartupFailure) as failure:
@@ -62,12 +62,12 @@ def test_unclassified_hostapd_error_is_not_radio(monkeypatch, manager) -> None:
 
 def test_retry_after_a_radio_failure_keeps_the_classification(monkeypatch, manager) -> None:
     """An unclassified exit on the retry still follows a radio failure of this request."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     start = Mock(side_effect=[_init_failure(), HostapdError("hostapd exited with code 1 on wlan0")])
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     with pytest.raises(StartupFailure) as failure:
         manager.start_network(device, _request(), allow_internal_retry=True)
-    assert failure.value.radio
+    assert failure.value.kind.radio
     assert start.call_count == 2
 
 
@@ -75,12 +75,12 @@ def test_non_ap_stage_after_a_radio_retry_is_not_radio(monkeypatch, manager) -> 
     """A DHCP failure after the AP came up on the retry is not a radio failure."""
     from wilab.network.dhcp import DhcpServerError
 
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setattr(manager.hostapd_manager, "start", Mock(side_effect=[_init_failure(), None]))
     monkeypatch.setattr(manager.dhcp_server, "start", Mock(side_effect=DhcpServerError("port 67 in use")))
     with pytest.raises(StartupFailure, match="configure DHCP") as failure:
         manager.start_network(device, _request(), allow_internal_retry=True)
-    assert not failure.value.radio
+    assert not failure.value.kind.radio
 
 
 # --------------------------------------------------------------------------- REV-5
@@ -110,7 +110,7 @@ def _timed_start(clock, outcomes, attempts):
 
 def test_internal_retries_have_no_time_budget(monkeypatch, manager, clock):
     """REV-5: the three attempts all run, however long each one takes."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setattr(startup_module, "STARTUP_RETRY_DELAY", 1.0)
     budgets: list[float | None] = []
     monkeypatch.setattr(
@@ -118,14 +118,14 @@ def test_internal_retries_have_no_time_budget(monkeypatch, manager, clock):
     )
     with pytest.raises(StartupFailure) as failure:
         manager.start_network(device, _request(), allow_internal_retry=True)
-    assert failure.value.radio
+    assert failure.value.kind.radio
     assert len(budgets) == 3
 
 
 def test_a_retry_that_succeeds_late_stays_active(monkeypatch, manager, clock):
     """REV-5 (unit-test-4): a retry that brings the AP up after 20 s is not torn down,
     and the later phases (DHCP) still run."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setattr(startup_module, "STARTUP_RETRY_DELAY", 1.0)
     budgets: list[float | None] = []
     dhcp_budgets: list[float | None] = []
@@ -146,7 +146,7 @@ def test_a_retry_that_succeeds_late_stays_active(monkeypatch, manager, clock):
 
 def test_no_retry_after_the_reservation_expires(monkeypatch, manager, clock):
     """The reservation expiry still stops the retries."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     budgets: list[float | None] = []
     expires_at = manager_module.time.time() + 5.0
 
@@ -158,7 +158,7 @@ def test_no_retry_after_the_reservation_expires(monkeypatch, manager, clock):
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     with pytest.raises(StartupFailure) as failure:
         manager.start_network(device, _request(), expires_at, allow_internal_retry=True)
-    assert failure.value.radio
+    assert failure.value.kind.radio
     assert len(budgets) == 1
 
 
@@ -169,7 +169,7 @@ def test_start_runs_no_redundant_commands(monkeypatch, manager):
     """PERF-1 and NM-1: no iw capability checks, no dnsmasq --version, no nmcli on each start."""
     from wilab.wifi import interface as interface_module
 
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setattr(manager.hostapd_manager, "start", Mock())
     seen: list[list[str]] = []
     real = interface_module.execute_command

@@ -4,7 +4,7 @@ This guide is for a developer who changes Wi-Lab. It shows how to set up a devel
 which rules the code must obey, and which checks to do before a commit.
 
 An API client developer does not need this guide. The API client procedure is in
-[ap-creation-procedure.md](ap-creation-procedure.md). The API reference is Swagger UI at `/docs`.
+[api-client-guide-4.1.0.md](api-client-guide-4.1.0.md). The API reference is Swagger UI at `/docs`.
 
 ---
 
@@ -14,7 +14,7 @@ An API client developer does not need this guide. The API client procedure is in
 
 - **OS:** Ubuntu 25 or newer for the installer and the service (`install.sh` checks it). The unit
   tests run on any Linux.
-- **Python:** 3.10 or newer. The service and the checks of the project use Python 3.14.
+- **Python:** 3.11 or newer. The service and the checks of the project use Python 3.14.
 - **RAM:** 2 GB minimum (4 GB recommended).
 - **Disk:** 2 GB of free space.
 
@@ -23,8 +23,8 @@ An API client developer does not need this guide. The API client procedure is in
 The unit tests do not need the Wi-Fi tools. The service needs them.
 
 ```bash
-# WiFi and network management tools
-sudo apt-get install -y hostapd dnsmasq iptables iw
+# Wi-Fi tools and host tools (the list is in install/01-preconditions/04-tools.sh)
+sudo apt-get install -y hostapd dnsmasq iptables iw iproute2 udev usbutils kmod procps
 
 # Development tools
 sudo apt-get install -y git build-essential python3-dev python3-pip python3-venv
@@ -64,6 +64,7 @@ source .venv/bin/activate
 | `ruff` | Linter and code formatter |
 | `mypy` | Static type checker |
 | `types-PyYAML`, `types-jsonschema` | Type stubs for `mypy` |
+| `packaging` | Read of the requirement files in `test_requirements_lock.py` |
 
 `requirements.lock` pins each runtime dependency of `requirements.txt` to one version. Use
 `make lock` to make it again. Then run the tests before you commit the file.
@@ -86,7 +87,7 @@ cp config.example.yaml config.yaml
 nano config.yaml
 ```
 
-Every setting of `config.example.yaml` is necessary, except `antennas` and `hostapd_debug_dir`.
+Every setting of `config.example.yaml` is necessary, except `customize_antennas` and `hostapd_debug_dir`.
 Do a check of the file without a start of the service:
 
 ```bash
@@ -125,14 +126,14 @@ When the service runs, these pages are available (the port is `api_port` of `con
 - **ReDoc:** `http://localhost:8080/redoc`
 
 The sequence of calls for an API client is in
-[ap-creation-procedure.md](ap-creation-procedure.md).
+[api-client-guide-4.1.0.md](api-client-guide-4.1.0.md).
 
 ---
 
 ## Make Targets
 
 `make help` shows the full list. The [Makefile](../Makefile) is the only entry point for the
-checks. The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci-cd/ci.md](../TODOs/infrastructure/ci-cd/ci.md)).
+checks. The repository has no CI until 5.0.0. The CI needs a refactoring first.
 
 | Target | Function |
 |---|---|
@@ -145,7 +146,7 @@ checks. The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/inf
 | `make test-e2e` | E2E tests without a USB disconnection (changes a live system) |
 | `make test-e2e-usb` | E2E tests with simulated USB disconnections (changes a live system) |
 | `make lint` | `ruff check` on `wilab/`, `tests/`, `main.py`, `scripts/` |
-| `make lint-fix` | `ruff check --fix` and `ruff format` on `wilab/` and `tests/` |
+| `make lint-fix` | `ruff check --fix` and `ruff format` on the same paths as `make lint` |
 | `make type-check` | `mypy` on `wilab/`, `tests/unit-tests` and `tests/e2e-tests` |
 | `make frontend-check` | Compile the frontend in Docker; publish nothing |
 | `make frontend-test` | Run the frontend specs in Docker |
@@ -237,11 +238,13 @@ reads the OpenAPI schema and makes sure that each operation obeys these rules:
    `API_DESCRIPTION`.
 6. Write the texts that Swagger shows (descriptions, summaries, examples, error messages) in
    ASD-STE100.
-7. Add unit tests for each status that the operation can answer.
-8. If an API client can see the change, add one short line to the open version in `CHANGELOG.md`.
+7. Add a section for the operation to [api-4.1.0.md](api-4.1.0.md): one row for each input and
+   one row for each field of the successful answer. `test_api_md.py` checks it.
+8. Add unit tests for each status that the operation can answer.
+9. If an API client can see the change, add one short line to the open version in `CHANGELOG.md`.
    Do not write the API details there. If the change touches the API client procedure, update
-   [ap-creation-procedure.md](ap-creation-procedure.md).
-9. Do the [checks before a commit](#before-a-commit).
+   [api-client-guide-4.1.0.md](api-client-guide-4.1.0.md).
+10. Do the [checks before a commit](#before-a-commit).
 
 ---
 
@@ -338,28 +341,16 @@ service. The lines that the service writes before it loads the configuration alw
 
 ### Use the Python Debugger
 
-```python
-# Add a breakpoint in the code
-def my_function():
-    result = something()
-    breakpoint()  # The program stops here
-    return result
-```
-
-```bash
-# Run the test with -s, so that the debugger can read the terminal
-.venv/bin/pytest tests/unit-tests/test_api.py -v -s
-```
+The procedure is in [unit-testing.md](unit-testing.md#use-the-python-debugger).
 
 ### Read the Service Logs
 
 ```bash
 # Follow the journal of the service
 sudo journalctl -u wi-lab.service -f
-
-# Events that need a person (ERROR and above, by journal priority)
-sudo journalctl -u wi-lab.service -p err
 ```
+
+The commands that filter by priority are in [Logging rules](#logging-rules).
 
 More procedures are in [troubleshooting.md](troubleshooting.md).
 
@@ -370,15 +361,17 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 - Write each document in ASD-STE100 Simplified Technical English. The rules and the fixed terms
   ("antenna", "access point", "reservation", "client", "API client") are in
   [CLAUDE.md](../CLAUDE.md). This applies to `docs/`, `README.md`, `CHANGELOG.md`, `TODOs/` and the
-  texts that Swagger shows. `Fable-Notes.md` is the only exception: it stays in Italian.
+  texts that Swagger shows.
 - A document must agree with the code. Change the document in the same commit as the code.
 - Do not repeat content. Each fact has one home document, and the other documents link to it:
 
   | Content | Home |
   |---|---|
-  | API client procedure and retry rules | [ap-creation-procedure.md](ap-creation-procedure.md) |
+  | API client procedure and retry rules | [api-client-guide-4.1.0.md](api-client-guide-4.1.0.md) |
   | Error codes | [error-codes.md](error-codes.md) |
   | API reference | Swagger UI at `/docs`, generated from the code in `wilab/api/` |
+  | Inputs and answer fields of each operation | [api-4.1.0.md](api-4.1.0.md) |
+  | What entered each release | [4.x/4.x-implemented.md](4.x/4.x-implemented.md) |
 
 - `scripts/export_api_docs.py --out <directory>` builds the offline API documentation.
 
@@ -388,7 +381,7 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 
 ### Before a Commit
 
-Do these checks. All must be clean. No CI does them for you: the repository has no CI until 5.0.0, it needs a refactoring.
+Do these checks. All must be clean. No CI does them for you ([Make Targets](#make-targets)).
 
 1. `make test-local-quick` (`make test-local` adds the coverage report).
 2. `make lint` (`make lint-fix` corrects the style problems that it can).
@@ -399,7 +392,10 @@ Do these checks. All must be clean. No CI does them for you: the repository has 
    last released version has. A defect made during development gets no line.
 
 To change the version, use `scripts/update_version.sh`. The file `VERSION` is the only source of
-the version.
+the version. The script updates `VERSION`, `frontend/package.json`, the root package of
+`frontend/package-lock.json`, and the versioned API documents. Before it writes, the
+script examines that the two frontend files have the current version. If they do not, it stops
+with an error and changes nothing.
 
 ### Commit Messages
 

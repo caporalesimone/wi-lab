@@ -11,7 +11,9 @@ from wilab.models import NetworkCreateRequest
 from wilab.network.commands import CommandError, CommandTimeout
 from wilab.network.dhcp import DhcpServerError
 from wilab.wifi import hostapd
+from wilab.wifi.failures import FailureKind
 from wilab.wifi.manager import NetworkManager, NetworkNotActive
+from wilab.wifi.startup import StartupFailure
 
 
 class TestNetworkManagerInit:
@@ -52,7 +54,7 @@ class TestSubnetResolution:
     def test_get_subnet_fallback_calculation(self):
         """Test sequential allocation increments third octet."""
         cfg = load_config()
-        cfg.antennas.append(NetworkEntry(interface='wlan1', display_name='extra'))
+        cfg.customize_antennas.append(NetworkEntry(interface='wlan1', display_name='extra'))
         mgr = NetworkManager(cfg, configured_devices(cfg))
         first = mgr._get_subnet('wls16')
         second = mgr._get_subnet('wlan1')
@@ -64,7 +66,7 @@ class TestSubnetResolution:
 
         cfg = load_config()
         cfg.dhcp_base_network = "192.168.9.0/24"
-        cfg.antennas.append(NetworkEntry(interface="wlan1", display_name="extra"))
+        cfg.customize_antennas.append(NetworkEntry(interface="wlan1", display_name="extra"))
         host_routes = {IPv4Network("192.168.10.0/24")}
         monkeypatch.setattr("wilab.network.subnet_allocator.host_ipv4_networks", lambda: host_routes)
         mgr = NetworkManager(cfg, configured_devices(cfg))
@@ -87,9 +89,78 @@ class TestSubnetResolution:
         start = Mock()
         monkeypatch.setattr(mgr.hostapd_manager, "start", start)
         req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
-        with pytest.raises(ValueError, match="No available /24 AP subnet"):
+        with pytest.raises(StartupFailure, match="No available /24 AP subnet") as failed:
             mgr.start_network("wls16", req)
         start.assert_not_called()
+        assert (failed.value.stage, failed.value.kind) == ("subnet", FailureKind.CONFIGURATION)
+
+    @staticmethod
+    def _routes_that_time_out(monkeypatch, failures: int):
+        """host_ipv4_networks times out `failures` times, then answers (FS-25)."""
+        from ipaddress import IPv4Network
+
+        from wilab.network.subnet import HostRoutesUnavailable
+
+        reads = []
+
+        def routes():
+            reads.append(1)
+            if len(reads) <= failures:
+                raise HostRoutesUnavailable(
+                    "Cannot read the IPv4 routes of the host: Command timed out: ip -j -4 route show table all",
+                )
+            return {IPv4Network("10.0.0.0/8")}
+
+        monkeypatch.setattr("wilab.network.subnet_allocator.host_ipv4_networks", routes)
+        monkeypatch.setattr("wilab.wifi.manager.SUBNET_RETRY_DELAY", 0.0)
+        return reads
+
+    def test_a_route_read_that_times_out_is_repeated(self, monkeypatch):
+        """FS-25: a driver can hold the kernel network lock; a new read some seconds later works."""
+        from unittest.mock import Mock
+
+        mgr = NetworkManager(load_config(), configured_devices())
+        reads = self._routes_that_time_out(monkeypatch, failures=2)
+        monkeypatch.setattr(mgr.hostapd_manager, "start", Mock())
+        monkeypatch.setattr("wilab.wifi.startup.execute_ip", Mock(return_value=""))
+        monkeypatch.setattr(mgr.dhcp_server, "start", Mock(return_value={}))
+        monkeypatch.setattr(mgr.nat_manager, "enable_nat", Mock())
+        req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+        status = mgr.start_network("wls16", req)
+        assert status.active is True and len(reads) == 3
+
+    def test_routes_that_stay_unreadable_end_the_start_with_the_stage_subnet(self, monkeypatch):
+        """FS-25: after SUBNET_ATTEMPTS reads, start_failed (not a radio failure) with `stage: subnet`."""
+        from unittest.mock import Mock
+
+        mgr = NetworkManager(load_config(), configured_devices())
+        reads = self._routes_that_time_out(monkeypatch, failures=99)
+        start = Mock()
+        monkeypatch.setattr(mgr.hostapd_manager, "start", start)
+        req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+        with pytest.raises(StartupFailure) as failed:
+            mgr.start_network("wls16", req)
+        assert len(reads) == 3
+        start.assert_not_called()
+        assert (failed.value.stage, failed.value.kind) == ("subnet", FailureKind.CONFIGURATION)
+        assert str(failed.value).startswith("Failed to select the subnet: Cannot read the IPv4 routes")
+
+    def test_a_later_round_of_a_create_reads_the_routes_one_time(self, monkeypatch):
+        """FS-25: only the first start of a create repeats the read, so a create stays inside 120 s."""
+        mgr = NetworkManager(load_config(), configured_devices())
+        reads = self._routes_that_time_out(monkeypatch, failures=99)
+        req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+        with pytest.raises(StartupFailure) as failed:
+            mgr.start_network("wls16", req, allow_internal_retry=False)
+        assert len(reads) == 1 and failed.value.stage == "subnet"
+
+    def test_a_cancel_stops_the_repetition_of_the_route_read(self, monkeypatch):
+        mgr = NetworkManager(load_config(), configured_devices())
+        reads = self._routes_that_time_out(monkeypatch, failures=99)
+        req = NetworkCreateRequest(ssid="TestAP", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
+        with pytest.raises(StartupFailure):
+            mgr.start_network("wls16", req, cancelled=lambda: True)
+        assert len(reads) == 1
 
 
 class TestNetworkLifecycle:
@@ -141,7 +212,8 @@ class TestNetworkLifecycle:
             encryption='wpa2',
             password='testpass123',
             band='2.4ghz',
-            tx_power_level=4
+            tx_power_level=4,
+            internet_enabled=True,
         )
 
         status = mgr.start_network('wls16', req)
@@ -152,7 +224,7 @@ class TestNetworkLifecycle:
         assert status.encryption == 'wpa2'
         assert status.band == '2.4ghz'
         assert status.subnet == '192.168.120.0/24'
-        assert status.internet_enabled is True  # Default from config
+        assert status.internet_enabled is True  # From the request
 
     @pytest.mark.parametrize("failure", ["ap", "readiness_timeout", "gateway", "dhcp"])
     def test_partial_start_is_rolled_back(self, monkeypatch, tmp_path, failure):
@@ -320,7 +392,7 @@ class TestNetworkLifecycle:
                 mgr.start_network(device, req, expires_at)
             if scenario == "second_crash":
                 # Three failed starts in one request count as a single radio failure for the client.
-                assert failure.value.radio and not failure.value.cleanup_failed
+                assert failure.value.kind.radio and not failure.value.kind.cleanup_failed
             assert not mgr.active
             assert "gateway" not in events and "dhcp" not in events
             assert (device in mgr.hostapd_manager._instances) == (scenario == "cleanup_failed")
@@ -737,7 +809,7 @@ class TestTxPower:
         status = mgr.start_network('wls16', req)
         assert status.tx_power_level == 3
         # Hardware-independent: verify interface from config, not hardcoded
-        cfg_interface = cfg.antennas[0].interface
+        cfg_interface = cfg.customize_antennas[0].interface
         assert calls[-1] == (cfg_interface, 3, 6)
 
 
@@ -1035,3 +1107,20 @@ def test_a_driver_timeout_on_the_neighbour_scan_is_a_radio_failure():
 
     assert error.value.kind is FailureKind.TRANSIENT_RADIO
     assert isinstance(error.value, hostapd.HostapdRadioFailure)   # the report file is named after the class
+
+
+def test_a_refused_radar_check_says_so_and_is_not_retried():
+    """e2e run of 2026-12-02: the kernel refused the radar check of channel 52 (`-16`, EBUSY)
+    because the driver cannot do it. The same request always fails: no internal retry,
+    and the message of start_failed names the cause instead of only an exit code."""
+    line = b"nl80211: Failed to start radar detection: -16 (Device or resource busy)"
+    assert hostapd._classify_output(line) == "radar_detection_failed"
+    events = ("state_country_update", "state_dfs", "dfs_cac_start", "radar_detection_failed",
+              "interface_init_failed", "state_disabled", "ap_disabled")
+    process = SimpleNamespace(poll=lambda: 1, output_events=lambda **kwargs: events)
+    with pytest.raises(hostapd.HostapdError, match="refused the radar check \\(DFS\\)") as error:
+        hostapd.HostapdManager._check_process(process, "wlan0")
+    from wilab.wifi.failures import FailureKind
+
+    assert error.value.kind is FailureKind.CONFIGURATION
+    assert not isinstance(error.value, hostapd.HostapdRadioFailure)

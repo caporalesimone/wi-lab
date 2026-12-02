@@ -1,4 +1,4 @@
-"""Fable FS-11: at the service stop the watchdog stops first.
+"""FS-11: at the service stop the watchdog stops first.
 
 systemd can stop hostapd and dnsmasq at the same time as Wi-Lab (and does, without
 KillMode=mixed). The watchdog must not restore an access point that the shutdown

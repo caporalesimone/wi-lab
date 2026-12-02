@@ -13,7 +13,7 @@ from ...api.dependencies import get_manager, get_reservation_manager
 from ...devices import Device
 from ...network.commands import stuck_commands
 from ...reservation import ReservationManager
-from ...timestamps import format_utc_timestamp
+from ...timestamps import utc_deadline, utc_timestamp
 from ...version import __version__
 from ...wifi.manager import NetworkManager
 
@@ -105,7 +105,7 @@ class SystemStatus(BaseModel):
                 "all_free": {
                     "summary": "good - both antennas free",
                     "value": {
-                        "version": "4.0.0",
+                        "version": __version__,
                         "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "good", "free_antennas": 2, "degraded_reasons": [], "restart_required": None},
                         **_CHECKS_FIELDS_EXAMPLE,
@@ -114,7 +114,7 @@ class SystemStatus(BaseModel):
                 "one_reserved": {
                     "summary": "good - one antenna reserved with an access point, one free",
                     "value": {
-                        "version": "4.0.0",
+                        "version": __version__,
                         "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "good", "free_antennas": 1, "degraded_reasons": [], "restart_required": None},
                         **_CHECKS_FIELDS_EXAMPLE,
@@ -123,7 +123,7 @@ class SystemStatus(BaseModel):
                 "degraded_quarantine": {
                     "summary": "degraded - one antenna quarantined, an access point in repair",
                     "value": {
-                        "version": "4.0.0",
+                        "version": __version__,
                         "started_at": "2026-11-28T08:00:00Z", "uptime_seconds": 3600,
                         "service": {"health": "degraded", "free_antennas": 0, "degraded_reasons": [
                             {"code": "antenna_quarantined", "interface": "wlan0",
@@ -146,7 +146,7 @@ def system_status(
     manager: NetworkManager = Depends(get_manager),
     reservation_mgr: ReservationManager = Depends(get_reservation_manager),
     _: bool = Depends(require_token)
-):
+) -> dict[str, Any]:
     """
     Version, service health and the detail of the health checks: the call clients poll. The antennas, the
     reservation limits and the same `free_antennas` are in `GET /antennas`.
@@ -189,8 +189,8 @@ def system_status(
 
     `checks` is the detail behind `service`, for operators and a monitoring view.
     Checks that run host commands are refreshed every `check_interval_seconds`
-    (10 s) in the background, `checked_at` is their last run: this call runs no
-    command and answers at once. `commands` and `loops` are read live. A network
+    (10 s) in the background, `checked_at` is their last run: this call usually runs no
+    command and answers at once (it runs the checks only if the background run is late). `commands` and `loops` are read live. A network
     with a start, stop or restore in progress is not judged, so a create or
     delete never makes the status flap.
 
@@ -212,7 +212,7 @@ def system_status(
     view = assess(manager, reservation_mgr)
     return {
         "version": __version__,
-        "started_at": format_utc_timestamp(int(uptime.started_at())),
+        "started_at": utc_timestamp(uptime.started_at()),
         "uptime_seconds": uptime.uptime_seconds(),
         "service": view["service"],
         "checked_at": view["checked_at"],
@@ -257,7 +257,7 @@ def antenna_state(
     # API-1: the same reservation object as the reservation and network answers.
     entry["reservation"] = None if reservation is None else {
         "reservation_id": reservation.reservation_id,
-        "expires_at": format_utc_timestamp(reservation.expires_at),
+        "expires_at": utc_deadline(reservation.expires_at),
         "expires_in": reservation.expires_in,
         "api_client_ip": reservation.api_client_ip,
     }

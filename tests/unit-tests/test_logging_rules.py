@@ -76,6 +76,36 @@ def test_journal_lines_carry_their_priority(captured):
     assert [line[:3] for line in lines] == ["<3>", "<4>", "<6>"]
 
 
+def test_each_line_of_a_traceback_carries_the_priority(captured):
+    """journald splits a record at each newline: without the prefix, `-p err` hides the traceback (FS-21)."""
+    logger = logging.getLogger("wilab.test")
+    try:
+        raise RuntimeError("boom")
+    except RuntimeError:
+        logger.exception("failed")
+    logger.warning("first\nsecond")
+    lines = captured.getvalue().splitlines()
+    traceback_lines = [line for line in lines if "boom" in line or "Traceback" in line or "raise" in line]
+    assert len(traceback_lines) >= 3
+    assert all(line.startswith("<3>") for line in lines[:-2])
+    assert [line[:3] for line in lines[-2:]] == ["<4>", "<4>"]
+    assert lines[-1] == "<4>second"
+
+
+def test_without_the_journal_lines_have_no_prefix():
+    stream = io.StringIO()
+    root = logging.getLogger()
+    saved = root.handlers[:], root.level
+    try:
+        log.setup(stream=stream, journal=False)
+        logging.getLogger("wilab.test").error("plain\nline")
+    finally:
+        root.handlers[:], level = saved
+        root.setLevel(level)
+    lines = stream.getvalue().splitlines()
+    assert not lines[0].startswith("<") and lines[1] == "line"
+
+
 def test_context_is_added_without_touching_the_call(captured):
     logger = logging.getLogger("wilab.test")
     with log.context(antenna="wlan0", reservation="1a2b3c4d"):
@@ -183,7 +213,7 @@ def _errors(caplog) -> list[str]:
 
 def test_a_start_the_retry_recovers_logs_no_error(monkeypatch, manager, caplog):
     """The long run: 43 recovered segfaults were 43 ERROR lines with no failure behind them."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     start = Mock(side_effect=[HostapdSegfault(f"hostapd segfault on {device}"), None])
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     with caplog.at_level(logging.INFO):
@@ -195,7 +225,7 @@ def test_a_start_the_retry_recovers_logs_no_error(monkeypatch, manager, caplog):
 
 def test_a_cancelled_start_logs_neither_error_nor_warning(monkeypatch, manager, caplog):
     """The long run: 74 cancels by the user were 74 ERROR lines."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setattr(
         manager.hostapd_manager, "start", Mock(side_effect=HostapdCancelled(f"AP start on {device} cancelled")),
     )
@@ -205,3 +235,19 @@ def test_a_cancelled_start_logs_neither_error_nor_warning(monkeypatch, manager, 
     # Isolation and host guard come before hostapd (FS-14): their INFO lines are there too.
     assert all(r.levelno == logging.INFO for r in startup)
     assert any("cancelled" in r.getMessage() for r in startup)
+
+
+@pytest.mark.parametrize(("path", "reservation"), [
+    ("/api/v2/reservations/1a2b3c4d", "1a2b3c4d"),
+    ("/api/v2/access-point/1a2b3c4d", "1a2b3c4d"),
+    ("/api/v2/access-point/1a2b3c4d/internet", "1a2b3c4d"),
+    ("/api/v2/reservations/1a2b3c4d/qos/profile", "1a2b3c4d"),
+    ("/api/v2/reservations", None),
+    ("/api/v2/antennas/wlan0", None),
+])
+def test_the_request_path_gives_the_reservation_of_the_log_context(path, reservation):
+    """The access point paths moved to /access-point/{reservation_id}: their records need the context too."""
+    from wilab.api import _RESERVATION_PATH
+
+    match = _RESERVATION_PATH.match(path)
+    assert (match[1] if match else None) == reservation

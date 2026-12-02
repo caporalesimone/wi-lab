@@ -14,7 +14,7 @@ operators and for the new UI. The records already carry `ant=` and `res=`.
 - [ ] Ring buffer of structured records (time, level, logger, antenna, reservation, message)
 - [ ] `GET /api/v2/logs?level=&antenna=&reservation=&since=` and a stream
 - [ ] Mask reservation IDs and secrets before exposing records
-- [ ] Who may read them depends on [accounts.md](../frontend/accounts.md): logs contain SSIDs, MACs and other testers' reservations
+- [ ] Who may read them depends on [accounts.md](../5.x/activities/frontend/accounts.md): logs contain SSIDs, MACs and other testers' reservations
 
 ## API Proposal
 

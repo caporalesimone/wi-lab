@@ -22,7 +22,7 @@ def running(monkeypatch, context, app):
     with TestClient(app) as client:
         headers = {"Authorization": f"Bearer {load_config().auth_token}"}
         manager = context.manager
-        device = manager.config.antennas[0].device_id
+        device = manager.config.customize_antennas[0].device_id
         state = {"internet": False, "nat": "-P POSTROUTING ACCEPT", "link": _link("UP", ["UP", "LOWER_UP"])}
 
         def network():
@@ -119,7 +119,7 @@ def test_degraded_reasons_name_the_problem_and_the_antenna(monkeypatch, context,
 
     config = context.config
     manager = context.manager
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setitem(manager.active, device, active_network(interface=device))
     monkeypatch.setattr(manager.hostapd_manager, "is_running", lambda _d: False)
     monkeypatch.setattr(status_route, "stuck_commands", lambda: 1)
@@ -181,7 +181,7 @@ def test_every_reason_message_formats():
 
 
 def test_a_reader_never_queues_behind_a_slow_refresh(monkeypatch, context):
-    """Fable FS-4: while a refresh runs (slow host commands), current() answers the last result at once."""
+    """FS-4: while a refresh runs (slow host commands), current() answers the last result at once."""
     import threading
     import time as real_time
 
@@ -212,7 +212,7 @@ def test_a_reader_never_queues_behind_a_slow_refresh(monkeypatch, context):
 
 
 def test_a_result_is_stamped_after_its_commands(monkeypatch, context):
-    """Fable FS-4: a refresh that took 15 s is fresh when stored, not 15 s old."""
+    """FS-4: a refresh that took 15 s is fresh when stored, not 15 s old."""
     from wilab import health
 
     manager = context.manager

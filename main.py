@@ -16,7 +16,7 @@ log.setup()
 logger = logging.getLogger(__name__)
 
 
-def main():
+def main() -> None:
     logger.info("Wi-Lab v%s starting...", __version__)
 
     # What the host must offer (NM-1). A fatal finding stops here with 78:
@@ -24,7 +24,7 @@ def main():
     if log_findings(run_prechecks()):
         raise SystemExit(EXIT_PRECHECK_FAILED)
 
-    # ⚠️ WARNING: Running with network_mode=host impacts the host system
+    # Say what Wi-Lab changes on the host (ARCH-9).
     log_host_impact_warning()
 
     # A wrong config.yaml is fixed by a person, not by a restart: exit 78 like a
@@ -54,6 +54,7 @@ def main():
     uvicorn.run(
         app, host="0.0.0.0", port=config.api_port, server_header=False,
         headers=[("x-app-version", __version__)], timeout_graceful_shutdown=10,
+        timeout_keep_alive=KEEP_ALIVE_SECONDS,
         log_config=None,   # uvicorn's loggers go through log.setup() (ARCH-10)
     )
 
@@ -61,10 +62,14 @@ def main():
 # --reload-drivers refused because the service is running (ARCH-11 D1).
 EXIT_SERVICE_RUNNING = 3
 
+# Seconds an idle HTTP connection stays open. The default of uvicorn (5 s) was the
+# polling interval of API clients: a request that reused a connection at the moment
+# the server closed it failed with a network error (KEEPALIVE).
+KEEP_ALIVE_SECONDS = 60
+
 
 def reload_drivers_only(path: str | None) -> int:
     """Reload the driver of the adapters Wi-Lab would manage; the service must be stopped."""
-    from wilab.config import load_config
     from wilab.wifi.discovery import default_route_interfaces, discover_radios
     from wilab.wifi.drivers import reload_drivers, service_is_running
 
@@ -78,7 +83,7 @@ def reload_drivers_only(path: str | None) -> int:
     host = default_route_interfaces()
     if config.upstream_interface != "auto":
         host.add(config.upstream_interface)
-    disabled = {a.interface for a in config.antennas if a.disable}
+    disabled = {a.interface for a in config.customize_antennas if a.disable}
     radios = [r.interface for r in discover_radios(quiet=True) if r.interface not in host | disabled]
     if not radios:
         print("No Wi-Fi adapter to reload.")

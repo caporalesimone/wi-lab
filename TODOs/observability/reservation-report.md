@@ -14,7 +14,7 @@ repairs and failures. Attachable to a test ticket.
 
 - [ ] Collect per reservation: access point settings, client statistics, events, repairs, start attempts
 - [ ] `GET /reservations/{reservation_id}/report` (JSON, optional HTML), available for a while after the end
-- [ ] Built on [statistics.md](../clients/statistics.md) and [client-events.md](../events/client-events.md)
+- [ ] Built on [statistics.md](../5.x/activities/client-statistics.md) and [client-events.md](../5.x/activities/client-events.md)
 
 ## API Proposal
 

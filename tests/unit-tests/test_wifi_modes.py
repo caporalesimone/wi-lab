@@ -7,6 +7,8 @@ from unittest.mock import Mock
 import pytest
 from conftest import (
     MOCK_PHY_INFO,
+    MOCK_PHY_INFO_RADAR,
+    PHY_INFO,
     active_network,
     configured_devices,
     create_network,
@@ -23,6 +25,7 @@ from wilab.reservation import ReservationManager
 from wilab.wifi.channels import (
     ChannelManager,
     RadioCapabilities,
+    band_options,
     channel_layouts,
     parse_phy_capabilities,
 )
@@ -62,7 +65,51 @@ class TestPhyCapabilities:
             "encryptions": ["open", "wpa1", "wpa2", "wpa3", "wpa2-wpa3"],
             "channel_widths": {"2.4ghz": [20, 40], "5ghz": [20, 40, 80]},
             "wifi_generations": {"2.4ghz": [4, 6], "5ghz": [4, 5, 6]},
+            "dfs_widths": [],
         }
+
+    # `iw phy phy1 info` of the lab's rtw89_8852be (2026-12-02): AP, but no radar check.
+    RTW89_COMBINATIONS = (
+        "\tvalid interface combinations:\n"
+        "\t\t * #{ managed } <= 1, #{ AP, P2P-client, P2P-GO } <= 1,\n"
+        "\t\t   total <= 2, #channels <= 1\n"
+        "\t\t * #{ managed } <= 1, #{ P2P-client, P2P-GO } <= 1,\n"
+        "\t\t   total <= 2, #channels <= 2\n"
+        "\tHT Capability overrides:\n"
+    )
+
+    def test_the_lab_drivers_cannot_do_the_radar_check(self):
+        """e2e run of 2026-12-02: mt7921u and rtw89_8852be got EBUSY from the kernel on channel 52."""
+        for output in (MOCK_PHY_INFO, self.RTW89_COMBINATIONS):
+            caps = parse_phy_capabilities(output)
+            assert (caps.radar_detect_widths, caps.dfs_offload) == (frozenset(), False)
+            assert caps.dfs_widths("5ghz") == []
+
+    def test_radar_detect_widths_of_a_combination_with_ap(self):
+        caps = parse_phy_capabilities(MOCK_PHY_INFO_RADAR)
+        assert caps.radar_detect_widths == {20, 40, 80}
+        assert caps.dfs_widths("5ghz") == [20, 40, 80]
+
+    def test_only_the_widths_that_the_driver_gives(self):
+        output = MOCK_PHY_INFO_RADAR.replace("{ 20 MHz (no HT), 20 MHz, 40 MHz, 80 MHz }", "{ 20 MHz (no HT), 20 MHz }")
+        assert parse_phy_capabilities(output).dfs_widths("5ghz") == [20]
+
+    def test_80_plus_80_and_160_are_not_80(self):
+        output = MOCK_PHY_INFO_RADAR.replace("{ 20 MHz (no HT), 20 MHz, 40 MHz, 80 MHz }", "{ 80+80 MHz, 160 MHz }")
+        assert parse_phy_capabilities(output).dfs_widths("5ghz") == []
+
+    def test_a_radar_check_without_ap_does_not_count(self):
+        output = (
+            "\tvalid interface combinations:\n"
+            "\t\t * #{ managed } <= 1, #{ mesh point, AP/VLAN } <= 1,\n"
+            "\t\t   total <= 2, #channels <= 1, radar detect widths: { 20 MHz }\n"
+            "\tHT Capability overrides:\n"
+        )
+        assert parse_phy_capabilities(output).radar_detect_widths == frozenset()
+
+    def test_dfs_offload_means_every_width(self):
+        output = MOCK_PHY_INFO + "\tSupported extended features:\n\t\t* [ DFS_OFFLOAD ]: DFS offload\n"
+        assert parse_phy_capabilities(output).dfs_widths("5ghz") == [20, 40, 80]
 
     def test_raw_ht_and_vht_capabilities_are_kept(self):
         """The words hostapd ht_capab and vht_capab are built from (enable_ht_vht_capab)."""
@@ -125,17 +172,33 @@ class TestChannelLayouts:
 class TestValidateNetwork:
     def test_80mhz_needs_every_channel_of_the_block(self):
         # The mock lists 100 but not 104-112.
+        PHY_INFO["text"] = MOCK_PHY_INFO_RADAR
         with pytest.raises(ValueError, match="80 MHz on channel 100 is not available"):
-            ChannelManager(show_dfs_channels=lambda interface: True).validate_network("wls16", "5ghz", 100, 80, 5, "wpa2")
+            ChannelManager(enable_dfs_channels=lambda interface: True).validate_network("wls16", "5ghz", 100, 80, 5, "wpa2")
 
     def test_165_at_80mhz_needs_169_to_177(self):
         # The mock lists 169 as disabled, as most regulatory domains do.
         with pytest.raises(ValueError, match="80 MHz on channel 165 is not available: Channel 169 is disabled"):
             ChannelManager().validate_network("wls16", "5ghz", 165, 80, 5, "wpa2")
 
+    def test_a_dfs_channel_at_a_width_without_radar_check_is_refused(self):
+        """52 at 40 MHz when the driver does the radar check only at 20 MHz."""
+        PHY_INFO["text"] = MOCK_PHY_INFO_RADAR.replace(
+            "{ 20 MHz (no HT), 20 MHz, 40 MHz, 80 MHz }", "{ 20 MHz }",
+        )
+        mgr = ChannelManager(enable_dfs_channels=lambda interface: True)
+        assert mgr.validate_network("wls16", "5ghz", 52, 20, 4, "wpa2").channels == (52,)
+        with pytest.raises(ValueError, match="cannot do the radar check \\(DFS\\) at 40 MHz"):
+            mgr.validate_network("wls16", "5ghz", 52, 40, 4, "wpa2")
+        # A non-DFS block keeps 40 MHz.
+        assert mgr.validate_network("wls16", "5ghz", 36, 40, 4, "wpa2").channels == (36, 40)
+        # The list of the capabilities agrees with the create.
+        widths = {o.info.channel: o.channel_widths for o in band_options(mgr.get_channels("wls16"), "5ghz").channels}
+        assert widths[52] == (20,) and widths[36] == (20, 40, 80)
+
     def test_dfs_channels_inside_a_wide_channel_follow_the_policy(self):
-        with pytest.raises(ValueError, match="show_dfs_channels: false"):
-            ChannelManager(show_dfs_channels=lambda interface: False).validate_network("wls16", "5ghz", 56, 40, 4, "wpa2")
+        with pytest.raises(ValueError, match="enable_dfs_channels is not true"):
+            ChannelManager(enable_dfs_channels=lambda interface: False).validate_network("wls16", "5ghz", 56, 40, 4, "wpa2")
 
     def test_24ghz_40mhz_falls_back_to_secondary_below(self):
         # Channel 12 is No IR in the mock: channel 8 uses 4 below it.
@@ -371,7 +434,7 @@ class TestManagerAndWatchdog:
         start = Mock()
         monkeypatch.setattr(clean_manager.hostapd_manager, "start", start)
         monkeypatch.setattr(clean_manager.hostapd_manager, "is_running", Mock(return_value=True))
-        device = clean_manager.config.antennas[0].device_id
+        device = clean_manager.config.customize_antennas[0].device_id
         req = _request(band="5ghz", channel=44, channel_width=80, wifi_generation=6)
         status = clean_manager.start_network(device, req)
         kwargs = start.call_args.kwargs
@@ -384,7 +447,7 @@ class TestManagerAndWatchdog:
         start = Mock()
         monkeypatch.setattr(clean_manager.hostapd_manager, "start", start)
         monkeypatch.setattr(clean_manager.hostapd_manager, "is_running", Mock(return_value=True))
-        device = clean_manager.config.antennas[0].device_id
+        device = clean_manager.config.customize_antennas[0].device_id
         req = _request(band="5ghz", channel=44, wifi_generation=5)
         status = clean_manager.start_network(device, req)
         caps = start.call_args.kwargs["capabilities"]
@@ -402,7 +465,7 @@ class TestManagerAndWatchdog:
         start = Mock()
         monkeypatch.setattr(clean_manager.hostapd_manager, "start", start)
         monkeypatch.setattr(clean_manager.hostapd_manager, "is_running", Mock(return_value=True))
-        device = clean_manager.config.antennas[0].device_id
+        device = clean_manager.config.customize_antennas[0].device_id
         req = _request(band="5ghz", channel=44, wifi_generation=6, enable_generation_fallback=False)
         status = clean_manager.start_network(device, req)
         assert start.call_args.kwargs["generation_fallback"] is False

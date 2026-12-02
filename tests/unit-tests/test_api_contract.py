@@ -1,7 +1,7 @@
-"""The API contract of 4.0 is frozen: a change of it must be deliberate and visible.
+"""The API contract of 4.1 is frozen: a change of it must be deliberate and visible.
 
 The test compares the contract part of the OpenAPI schema with the snapshot in
-`data/api-contract-4.0.json`: paths, methods, operation IDs, parameters, status
+`data/api-contract-4.1.json`: paths, methods, operation IDs, parameters, status
 codes, and for each schema its fields, types, enums and required fields. Texts
 (descriptions, summaries, examples) are not part of it: a documentation fix
 never breaks this test.
@@ -19,7 +19,7 @@ from typing import Any
 
 from wilab.api import create_app
 
-SNAPSHOT = Path(__file__).parent / "data" / "api-contract-4.0.json"
+SNAPSHOT = Path(__file__).parent / "data" / "api-contract-4.1.json"
 
 # Keys of a JSON schema that are part of the contract; all others are texts.
 _SCHEMA_KEYS = {

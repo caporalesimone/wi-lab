@@ -222,7 +222,7 @@ class TestAnyPrivateRange:
 
 
 class TestRemoveIsStrict:
-    """Fable Scan FS-5: a removal that fails is repeated, not forgotten."""
+    """FS-5: a removal that fails is repeated, not forgotten."""
 
     @patch('wilab.network.isolation.execute_iptables')
     def test_a_lock_failure_keeps_the_subnet_tracked(self, mock_iptables):

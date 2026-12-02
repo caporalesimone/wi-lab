@@ -97,6 +97,10 @@ class ControlSocket:
             raise ControlError(f"receive failed: {exc}") from exc
 
     def close(self) -> None:
+        # On Linux a close from a different thread does not wake a recv() that waits on the
+        # socket; a shutdown does. Without it the monitor thread waits for its timeout (FS-18).
+        with contextlib.suppress(OSError):
+            self._sock.shutdown(socket.SHUT_RDWR)
         self._sock.close()
         with contextlib.suppress(OSError):
             os.unlink(self.path)

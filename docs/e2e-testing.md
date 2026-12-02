@@ -33,7 +33,7 @@ what the unit tests model.
 - The tests reserve antennas, create access points and release all reservations at the end.
 - The test session always connects a disconnected antenna again at its end, also when a test
   fails.
-- No CI runs these tests. (The CI is disabled until 5.0.0.)
+- No CI runs these tests ([readme-dev.md](readme-dev.md#make-targets)).
 
 ## How to enable the suite
 
@@ -85,7 +85,7 @@ The tests use the sudo password with `sudo -k -S` and never print it. These acti
 
 In this table, "AP" in a quoted journal line or in a field name is the access point.
 
-| File | Test | Fable IDs | Server actions |
+| File | Test | IDs | Server actions |
 |---|---|---|---|
 | `test_e2e_create_validation.py` | The server refuses invalid create requests with `422` and they do not get to `hostapd`. Valid requests, also with an SSID that has UTF-8, quotes, backslashes or `hidden: true`, return `200` on the first attempt, and `iw` shows the expected SSID on the radio. | BUG-1, HAP-1 | `iw dev <if> info` |
 | `test_e2e_stability.py` | Create/delete cycles on every antenna in parallel: all `200`, no quarantine, no traceback in the journal. | HAP-1 | journal |
@@ -115,7 +115,7 @@ In this table, "AP" in a quoted journal line or in a field name is the access po
 | `test_e2e_unclean_restart.py` (service_restart) | Two access points run. `systemctl stop`: the journal shows "Shutting down all networks" and "All networks shut down", no "timed out" and no SIGKILL, no hostapd or dnsmasq stays, and after the start no rule of Wi-Lab stays. Then the same with `systemctl kill --signal=SIGKILL`: after the restart no hostapd, no dnsmasq, no rule, and the health is `good`. | FS-13 | `systemctl stop`, `start`, `kill` (root), journal, `iptables` |
 | `test_e2e_unclean_restart.py` (service_restart) | An access point runs a QoS profile. The main process of the service gets `SIGKILL` and systemd restarts it: no netem/HTB qdisc and no IPv4 address stay on the radio, no `wilab-ifb` device, no "Existing dnsmasq PID file", and a new create returns `200`. | STAB-4 | `systemctl kill`, `tc`, `ip`, journal |
 | `test_e2e_firewall.py` | Parallel create/delete on every antenna while the test reads `/status` each 0.2 s: all `200`, no quarantine, no "xtables lock" error in the journal. | NET-1 | journal |
-| `test_e2e_firewall.py` | Host guard, with and without the captive portal: the `wilab-in-<if>` jump is first in IPv4 and IPv6 `INPUT`. The chain accepts DHCP and ICMP (and DNS with the portal), never the API or SSH, ends with `REJECT`, and goes away with the access point. A real client is necessary to test the connection itself (phone test in Fable-Notes.md, 5.4). | SEC-3 | `iptables -S`, `ip6tables -S` (root) |
+| `test_e2e_firewall.py` | Host guard, with and without the captive portal: the `wilab-in-<if>` jump is first in IPv4 and IPv6 `INPUT`. The chain accepts DHCP and ICMP (and DNS with the portal), never the API or SSH, ends with `REJECT`, and goes away with the access point. A real client is necessary to test the connection itself (a phone test on the machine). | SEC-3 | `iptables -S`, `ip6tables -S` (root) |
 | `test_e2e_firewall.py` | From the first moment that hostapd runs during a create, the host guard chain of the interface is already in `iptables`. | FS-14 | `iptables -S` (root), `pgrep` |
 | `test_e2e_firewall.py` | Legacy backend only: a different process holds the xtables lock for 2 s. A create waits and returns `200`. Skipped on nf_tables. | NET-1 | `flock /run/xtables.lock` |
 | `test_e2e_firewall.py` | A create that returns `200` has the firewall that it reports: with `internet_enabled: true` the MASQUERADE and FORWARD rules are in `iptables`, with `false` there is no MASQUERADE rule. The journal shows "Isolation rules applied" and never "Isolation disabled for testing". The delete removes the rules. The failure path has no safe trigger on a live system; the unit tests cover it. | NET-2, NET-4 | `iptables -S` (root), journal |
@@ -125,7 +125,7 @@ The checks of `test_e2e_api.py`:
 
 - Static files: a path traversal does not leave the frontend directory (SEC-1).
 - `/debug` is removed and `/status` has no reservation ID (SEC-2).
-- The running service answers the operations of the 4.0 contract snapshot (`tests/unit-tests/data/api-contract-4.0.json`), with the same operation IDs, and `/docs` opens.
+- The running service answers the operations of the 4.1 contract snapshot (`tests/unit-tests/data/api-contract-4.1.json`), with the same operation IDs, and `/docs` opens.
 - The server refuses an unknown create field (API-10).
 - The create answers with the state of the access point (API-5).
 - Asynchronous create: `202` immediately with the schema of `GET /access-point/{reservation_id}`,
@@ -148,7 +148,8 @@ The checks of `test_e2e_api.py`:
 - Each encryption is examined with `hostapd_cli get_config`, and `wpa` is refused with `422`
   (HAP-10).
 - The channel width and the Wi-Fi generation are read back from `iw` and from
-  `GET /access-point/{reservation_id}` (HAP-11).
+  `GET /access-point/{reservation_id}` (HAP-11). A width of 40 MHz on 2.4 GHz is accepted, and the
+  answer shows the width that hostapd got (20 or 40).
 - `/status` with an access point that has no Internet is not `degraded` (BUG-2).
 - `/status` is read in a tight loop during create/delete and never changes to `degraded`
   (RACE-2).
@@ -166,7 +167,7 @@ Most tests in `test_e2e_api.py` use only the public API, so they give the same r
 external machine. The exceptions read the host (`iw` for HAP-11, `hostapd_cli` for HAP-10,
 `pgrep`, `ip` and `iptables -S` for e2e-test-3).
 
-To add a test for a Fable ID that has no fix, mark it with `pending("<ID>")` (`xfail`, not
+To add a test for an ID that has no fix, mark it with `pending("<ID>")` (`xfail`, not
 strict). `pytest` reports the test as `XFAIL` until the fix, and as `XPASS` after the fix. Then
 remove the mark. No test has this mark now.
 
@@ -185,8 +186,9 @@ skip themselves. To run them, wait one hour or restart the service.
 
 ### Antenna selection
 
-The tests use the first antenna of `GET /antennas` and find its USB port from sysfs. No port is
-fixed in the code.
+The USB tests (`test_e2e_device_loss.py`) use the first antenna of `GET /antennas` and find its
+USB port from sysfs. The other tests reserve without `interface`, thus the server selects the
+antenna. No port is fixed in the code.
 
 ## Warning: USB disconnection with an active access point
 

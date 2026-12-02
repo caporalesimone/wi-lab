@@ -24,26 +24,55 @@ def spec():
 
 def _body(**sections):
     body = {
-        "radio": {"band": "2.4ghz", "channel": 6, "tx_power_level": 4},
+        "radio": {"band": "2.4ghz", "channel": 6, "enable_generation_fallback": True, "tx_power_level": 4},
         "wifi": {"ssid": "net", "security": {"encryption": "wpa2", "password": "testpass123"}},
+        "internet": {"enabled": True},
+        "captive_portal": {"enabled": False},
     }
     body.update(sections)
     return body
 
 
 class TestCreateBody:
-    def test_only_radio_and_wifi_are_required(self):
+    def test_optional_radio_and_wifi_fields_get_their_defaults(self):
         req = NetworkCreateBody(**_body()).to_request()
         assert (req.channel_width, req.wifi_generation, req.hidden) == (20, 4, False)
-        assert req.internet_enabled is None and req.captive_portal is False
+        assert req.internet_enabled is True and req.captive_portal is False
+
+    @pytest.mark.parametrize("section", ["internet", "captive_portal"])
+    def test_internet_and_captive_portal_are_required_and_explicit(self, section):
+        """RV-02: no default and no null for the two sections and for their `enabled`."""
+        app = create_app()
+
+        @app.post("/probe")
+        def probe(body: NetworkCreateBody) -> None:
+            return None
+
+        client = TestClient(app)
+        missing = _body()
+        del missing[section]
+        for body, message in (
+            (missing, f"{section}: Field required"),
+            (_body(**{section: None}), f"{section}: Input should be a valid dictionary"),
+            (_body(**{section: {}}), f"{section}.enabled: Field required"),
+            (_body(**{section: {"enabled": None}}), f"{section}.enabled: Input should be a valid boolean"),
+        ):
+            answer = client.post("/probe", json=body)
+            assert answer.status_code == 422, body
+            assert answer.json()["detail"]["message"].startswith(message), answer.json()
+        for value in (True, False):
+            req = NetworkCreateBody(**_body(**{section: {"enabled": value}})).to_request()
+            assert (req.internet_enabled if section == "internet" else req.captive_portal) is value
 
     def test_sections_map_to_the_settings(self):
         req = NetworkCreateBody(**_body(
-            radio={"band": "5ghz", "channel": 36, "channel_width": 80, "wifi_generation": 6, "tx_power_level": 2},
+            radio={"band": "5ghz", "channel": 36, "channel_width": 80, "wifi_generation": 6,
+                   "enable_generation_fallback": False, "tx_power_level": 2},
             internet={"enabled": False}, captive_portal={"enabled": True},
         )).to_request()
         assert (req.band, req.channel, req.channel_width, req.wifi_generation) == ("5ghz", 36, 80, 6)
         assert (req.internet_enabled, req.captive_portal, req.tx_power_level) == (False, True, 2)
+        assert req.enable_generation_fallback is False
 
     def test_errors_name_the_field_in_the_body(self):
         with pytest.raises(ValidationError, match=r"wifi.security.encryption: 'wpa' is no longer accepted"):
@@ -84,6 +113,25 @@ class TestCreateBody:
         short["wifi"]["security"]["password"] = "short"
         assert client.post("/probe", json=short).json()["detail"]["message"] == (
             "wifi.security.password: wpa2 requires a password of 8 to 63 bytes (got 5)")
+
+    def test_generation_fallback_is_required(self):
+        """4.1.0: `radio.enable_generation_fallback` has no default; a body without it is a 422."""
+        app = create_app()
+
+        @app.post("/probe")
+        def probe(body: NetworkCreateBody) -> None:
+            return None
+
+        client = TestClient(app)
+        missing = _body()
+        del missing["radio"]["enable_generation_fallback"]
+        answer = client.post("/probe", json=missing)
+        assert answer.status_code == 422
+        assert answer.json()["detail"]["message"] == "radio.enable_generation_fallback: Field required"
+        for value in (True, False):
+            sent = _body()
+            sent["radio"]["enable_generation_fallback"] = value
+            assert NetworkCreateBody(**sent).to_request().enable_generation_fallback is value
 
     def test_flat_body_is_refused(self):
         with pytest.raises(ValidationError):
@@ -159,7 +207,7 @@ class TestUnknownFields:
         (lambda b: b.update({"captive-portal": {"enabled": True}}), "captive-portal"),
         (lambda b: b["radio"].update({"chanel": 6}), "radio.chanel"),
         (lambda b: b["wifi"]["security"].update({"passwd": "x"}), "wifi.security.passwd"),
-        (lambda b: b.update({"internet": {"enable": True}}), "internet.enable"),
+        (lambda b: b["internet"].update({"enable": True}), "internet.enable"),
     ])
     def test_unknown_field_in_the_create_body_is_422_with_its_path(self, change, path):
         app = create_app()

@@ -294,17 +294,6 @@ class Server:
         return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
     @staticmethod
-    def iw_txpower_dbm(interface: str) -> float | None:
-        out = subprocess.run(
-            ["iw", "dev", interface, "info"], check=False, capture_output=True, text=True,
-        ).stdout
-        for line in out.splitlines():
-            parts = line.split()
-            if parts[:1] == ["txpower"] and len(parts) >= 2:
-                return float(parts[1])
-        return None
-
-    @staticmethod
     def iw_info(interface: str) -> dict[str, str]:
         out = subprocess.run(["iw", "dev", interface, "info"], check=False, capture_output=True, text=True).stdout
         info: dict[str, str] = {}
@@ -317,16 +306,26 @@ class Server:
 
 # --------------------------------------------------------------------------- API
 
-_RADIO_FIELDS = ("band", "channel", "channel_width", "wifi_generation", "tx_power_level")
+_RADIO_FIELDS = (
+    "band", "channel", "channel_width", "wifi_generation", "enable_generation_fallback",
+    "enable_ht_vht_capab", "tx_power_level",
+)
 
 
 def network_body(**flat: Any) -> dict[str, Any]:
     """The sectioned create body (radio, wifi, internet, captive_portal) from flat fields.
 
     Tests pass flat overrides; unknown keys stay at the top level so invalid
-    bodies can still be sent.
+    bodies can still be sent. The required fields `radio.enable_generation_fallback`,
+    `internet.enabled` and `captive_portal.enabled` get `True`, `True` and `False` when the
+    test does not set them; `None` leaves the field out.
     """
     body: dict[str, Any] = {}
+    for key, default in (("enable_generation_fallback", True), ("internet_enabled", True),
+                         ("captive_portal", False)):
+        flat.setdefault(key, default)
+        if flat[key] is None:
+            del flat[key]
     radio = {key: flat.pop(key) for key in _RADIO_FIELDS if key in flat}
     security = {key: flat.pop(key) for key in ("encryption", "password") if key in flat}
     wifi: dict[str, Any] = {key: flat.pop(key) for key in ("ssid", "hidden") if key in flat}
@@ -358,8 +357,9 @@ class WiLab:
         self.http = httpx.Client(
             base_url=base_url.rstrip("/") + "/api/v2",
             headers={"Authorization": f"Bearer {token}"}, timeout=120,
-            # uvicorn closes an idle connection after 5 s; a client that reuses one at
-            # that instant gets "Server disconnected". Drop idle connections sooner.
+            # The server closes an idle connection after KEEP_ALIVE_SECONDS (main.py); a
+            # client that reuses one at that instant gets "Server disconnected". Drop idle
+            # connections sooner.
             limits=httpx.Limits(keepalive_expiry=2),
         )
         self.reserved: list[str] = []

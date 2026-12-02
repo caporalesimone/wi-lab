@@ -1,4 +1,4 @@
-"""Fable chapter 4: a create/stop cycle logs no ERROR (T-13, ARCH-10) and leaves nothing behind (T-21, PERF-7).
+"""A create/stop cycle logs no ERROR (T-13, ARCH-10) and leaves nothing behind (T-21, PERF-7).
 
 The real start and stop run; hostapd and dnsmasq are fakes that only track their state,
 and every system command is answered by the conftest fakes.

@@ -9,6 +9,52 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
+## [4.1.0] - 2026-12-02
+
+### ⚠️ Breaking Changes
+
+**API** (the details are in [API documentation](#-api-documentation-410))
+
+- `radio.enable_generation_fallback` is required in the create body.
+- `internet.enabled` and `captive_portal.enabled` are required in the create body, with `true` or `false`.
+
+**Configuration**
+
+- `internet_enabled_by_default` is removed. The server ignores it in an old `config.yaml`.
+- The section `antennas` is renamed `customize_antennas`. The server does not start with the old name.
+- `antennas[].show_dfs_channels` is renamed `customize_antennas[].enable_dfs_channels`. It is optional, with the default `false`. The server does not start with the old name.
+
+### 🐛 Bug Fixes
+
+- Each time in the API is in whole seconds, as the documents show. A deadline is rounded up.
+- A DFS channel is offered only if the driver of the antenna can do the radar check. Before, a create on it failed with `start_failed`.
+- `journalctl -p err` shows the full traceback of an error, not only its first line.
+- The precheck and the installer examine `sysctl` and `kill`.
+- The cleanup at the start does not empty the target of a symbolic link `/tmp/wilab-*`.
+- Each stop of an access point is approximately 1 s faster: it does not wait for the timeout of the hostapd monitor.
+- A long restore of the watchdog on a DFS channel does not make `GET /status` `degraded` with `loop_stalled`.
+- The watchdog checks an access point also while an API client polls it and the driver is slow.
+- A create does not fail at once when the host routes cannot be read for some seconds; if it fails, `error.stage` is `subnet`.
+- An API client that polls each 5 s does not get network errors: the server keeps an idle connection for 60 s.
+- The journal lines of the requests on an access point have `[ant=… res=…]`.
+- A poll never reads `start_failed` without its `error`.
+- The watchdog does not count the radar check of a new access point as a failure.
+- The installer does not print the API token, and its API tests repeat while the service starts.
+
+### 🔧 Maintenance
+
+- `scripts/update_version.sh` updates `frontend/package-lock.json`, and stops if a file does not have the new version.
+
+### 🔌 API documentation (4.1.0)
+
+| Document | Content |
+|---|---|
+| [docs/api-client-guide-4.1.0.md](docs/api-client-guide-4.1.0.md) | **New.** One guide for API clients: a simple path for a simple API client, then all the rules and the retry rules. It replaces `docs/ap-creation-procedure.md` and `docs/api-getting-started-4.0.1.md`. |
+| [docs/api-4.1.0.md](docs/api-4.1.0.md) | **New.** Every input of each operation (requirement, default, values and rules), and every field of its answer. |
+| Swagger (`/docs` on the server) | The reference of every operation. |
+
+---
+
 ## [4.0.1] - 2026-11-30
 
 ### ⚠️ Breaking Changes
@@ -26,8 +72,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 | Document | Content |
 |---|---|
-| [docs/ap-creation-procedure.md](docs/ap-creation-procedure.md) | How to create an access point, and the retry rules (a lost answer of the reserve: 3.3). |
-| [docs/api-getting-started-4.0.1.md](docs/api-getting-started-4.0.1.md) | Short guide for a simple API client. |
+| `docs/ap-creation-procedure.md` | How to create an access point, and the retry rules (a lost answer of the reserve: 3.3). |
 | [docs/error-codes.md](docs/error-codes.md) | The new code `1014 idempotency_key_conflict`. |
 | Swagger (`/docs` on the server) | The reference of every operation. |
 
@@ -171,7 +216,7 @@ Only defects that 3.0.0 had. Defects made and corrected during the development o
 ### 🔧 Maintenance
 
 - Documentation rewritten in ASD-STE100 Simplified Technical English and checked against the code. `CLAUDE.md` holds the project rules.
-- New [AP creation procedure](docs/ap-creation-procedure.md) for API client developers: the sequence from reservation to release, each answer, and the complete retry rules.
+- New AP creation procedure (`docs/ap-creation-procedure.md`) for API client developers: the sequence from reservation to release, each answer, and the complete retry rules.
 - New [docs/error-codes.md](docs/error-codes.md): every `detail.code`, its HTTP status, `Retry-After` and the client action.
 - New [architecture](docs/architecture.md) guide: startup, threads, creation, retries, watchdog and recovery.
 - Swagger: new introduction (quick start, conventions, error tables, retry rules), a stable `operationId` and a schema for every answer, so a client can be generated from `/openapi.json`.
@@ -218,11 +263,11 @@ these documents:
 
 | Document | Content |
 |---|---|
-| [docs/ap-creation-procedure.md](docs/ap-creation-procedure.md) | **Start here.** How to create an access point: reservation, create, polling, stop, release, and the retry rules. |
+| `docs/ap-creation-procedure.md` | **Start here.** How to create an access point: reservation, create, polling, stop, release, and the retry rules. |
 | Swagger (`/docs` on the server) | The reference of every operation, with schemas, examples and error tables. A client can be generated from `/openapi.json`. |
 | [docs/error-codes.md](docs/error-codes.md) | Every error code and the client action. |
 
-**Not stable in 4.0:** `radio.tx_power_level` (no effect on the MT7921U). The rest of the API is frozen for the series 4, except QoS.
+**Not stable in 4.0:** `radio.tx_power_level` (no effect on the MT7921U). The API of the series 4 is being stabilized: each change is small, and it is agreed before it is made.
 
 **QoS is experimental.** All of QoS (the API, the profiles and the behavior) will change in a future version. Do not use it in a stable test setup.
 

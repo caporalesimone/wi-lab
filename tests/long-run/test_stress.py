@@ -235,7 +235,7 @@ def test_burst_on_every_antenna_with_fault_injection(idle: WiLab, server, base_u
     assert kills >= 5, f"the monkey struck only {kills} times"
 
 
-# Fable PERF-7: after hours of networks, the service is back where it started.
+# PERF-7: after hours of networks, the service is back where it started.
 RSS_GROWTH_KB = 40_000      # Python's allocator keeps some freed memory; a leak grows without bound
 FD_GROWTH = 8
 THREAD_GROWTH = 4

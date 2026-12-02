@@ -32,6 +32,13 @@ STARTUP_ATTEMPTS = 3
 # so only the number of attempts and the reservation expiry limit them.
 STARTUP_RETRY_DELAY = 1.0
 
+# The selection of the subnet reads the host routes; a read that fails or times out is
+# repeated (FS-25): a driver can hold the kernel network lock for some seconds.
+SUBNET_ATTEMPTS = 3
+SUBNET_RETRY_DELAY = 2.0
+# `error.stage` when no subnet can be selected (routes not readable, no free /24).
+SUBNET_STAGE = "subnet"
+
 # Stable names of the startup stages, shown as `error.stage` with start_failed (1013).
 STARTUP_STAGES = {
     "start AP": "hostapd",
@@ -51,19 +58,10 @@ class StartupFailure(ValueError):
     def __init__(
         self, message: str, *, kind: FailureKind = FailureKind.CONFIGURATION,
         stage: str | None = None,
-    ):
+    ) -> None:
         super().__init__(message)
         self.kind = kind
-        self.stage = stage   # one of STARTUP_STAGES' values, or "interface"
-
-    # Derived from kind for existing readers; new code reads kind.
-    @property
-    def radio(self) -> bool:
-        return self.kind.radio
-
-    @property
-    def cleanup_failed(self) -> bool:
-        return self.kind.cleanup_failed
+        self.stage = stage   # one of STARTUP_STAGES' values, "interface" or SUBNET_STAGE
 
 
 def _cleanup_failed(radio: bool) -> FailureKind:

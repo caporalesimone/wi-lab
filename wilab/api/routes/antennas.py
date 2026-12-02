@@ -4,7 +4,7 @@ An antenna is the physical radio; a network is the AP a reservation runs on it.
 `GET /antennas` lists them with how many are free and the reservation limits;
 `GET /antennas/{interface}` is one antenna now (attachment, state, health);
 `GET /antennas/{interface}/capabilities` what a create on it can ask, which does
-not change while the adapter stays the same. Both need only the token.
+not change while the adapter stays the same. All three need only the token.
 `interface` is the first field of every antenna object.
 """
 
@@ -25,7 +25,7 @@ from ...devices import Device, DeviceRegistry
 from ...models import AntennaReservationInfo, AntennaStatus
 from ...network.commands import CommandError
 from ...reservation import ReservationManager
-from ...timestamps import format_utc_timestamp
+from ...timestamps import utc_deadline, utc_timestamp
 from ...wifi.channels import ChannelManager, band_options
 from ...wifi.discovery import detect_device
 from ...wifi.manager import NetworkManager
@@ -135,8 +135,9 @@ class ChannelOption(BaseModel):
 class BandOptions(BaseModel):
     wifi_generations: list[GenerationOption]
     channels: list[ChannelOption] = Field(
-        description="Only channels a create can use: disabled ones, and DFS ones when "
-        "`show_dfs_channels` is false, are not listed",
+        description="Only the channels that a create can use. A disabled channel is not listed. "
+        "A DFS channel is listed only when the antenna has `enable_dfs_channels: true` and its "
+        "driver can do the radar check",
     )
 
 
@@ -175,7 +176,7 @@ class AntennaHealth(BaseModel):
 
 class AntennaDetails(BaseModel):
     interface: str = Field(description="Linux interface name; identifies the antenna in this API")
-    display_name: str = Field(description="Name from `antennas` in the configuration, else the interface")
+    display_name: str = Field(description="Name from `customize_antennas` in the configuration, else the interface")
     device: DeviceDetails | None = Field(description="Where the antenna is attached; null if sysfs does not show it")
     state: AntennaStatus = Field(description=_STATE_DESCRIPTION)
     reservation: AntennaReservationInfo | None = Field(description="null when the antenna is not reserved")
@@ -426,7 +427,8 @@ def get_capabilities(
     `wpa1` is the exception: only 802.11n (`wifi_generation` 4) at 20 MHz.
 
     DFS channels (5 GHz 52-144) are listed, with `dfs: true`, only when the
-    antenna has `show_dfs_channels: true` in the configuration. The data comes from the
+    antenna has `enable_dfs_channels: true` in the configuration and its driver can do the
+    radar check of an access point, at the widths that the driver gives. The data comes from the
     radio and is cached; it does not change while the adapter stays the same,
     so a client can read it once per antenna. No reservation is needed.
     """
@@ -461,7 +463,7 @@ def _health(manager: NetworkManager, interface: str) -> AntennaHealth:
     def use(kind: str) -> RepairBudgetUse:
         used, limit, window, frees_at = manager.watchdog.budget_use(interface, kind)
         return RepairBudgetUse(
-            used=used, limit=limit, window_minutes=window, frees_at=format_utc_timestamp(frees_at),
+            used=used, limit=limit, window_minutes=window, frees_at=utc_deadline(frees_at),
         )
 
     count, last_at, usb = manager.quarantines.get(interface, (0, None, None))
@@ -469,7 +471,7 @@ def _health(manager: NetworkManager, interface: str) -> AntennaHealth:
     return AntennaHealth(
         ap_restores=use("ap_restores"), dhcp_restarts=use("dhcp_restarts"),
         quarantines=QuarantineInfo(
-            count=count, last_at=format_utc_timestamp(last_at), last_usb_recovery=usb,
+            count=count, last_at=utc_timestamp(last_at), last_usb_recovery=usb,
         ),
-        last_usb_reset_at=format_utc_timestamp(reset_at),
+        last_usb_reset_at=utc_timestamp(reset_at),
     )

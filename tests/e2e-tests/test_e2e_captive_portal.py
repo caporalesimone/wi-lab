@@ -4,7 +4,7 @@ The portal page is served on the gateway at `captive_portal_port` (8081 by
 default, which this test expects); the nat chain `wilab-cp-<if>` sends the
 clients' HTTP (port 80) there, and the host guard `wilab-in-<if>` accepts the
 portal port but never the API port. Whether a real client can open the API is
-the phone test in Fable-Notes.md, 5.4; here the rules are read with
+a phone test on the machine; here the rules are read with
 `iptables -S` (root) and the page is fetched from the host itself.
 """
 

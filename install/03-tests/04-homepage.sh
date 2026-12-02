@@ -25,7 +25,8 @@ HOMEPAGE_URL="${BASE_URL}/"
 RETRY_COUNT=5
 RETRY_DELAY=2
 for ((i=1; i<=RETRY_COUNT; i++)); do
-    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -L "$HOMEPAGE_URL" 2>&1)
+    # `|| true`: a refused connection (curl exit 7) must not end the script: the loop repeats.
+    HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -L "$HOMEPAGE_URL" 2>&1 || true)
     if [[ "$HTTP_CODE" =~ ^(200|301|302|304)$ ]]; then
         state_set TEST_HOMEPAGE_OK "1"
         state_set TEST_HOMEPAGE_HTTP_CODE "$HTTP_CODE"

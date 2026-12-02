@@ -36,7 +36,7 @@ from ...models import (
 )
 from ...network.commands import CommandError
 from ...reservation import EXPIRED, Reservation, ReservationManager
-from ...timestamps import format_utc_timestamp
+from ...timestamps import utc_deadline, utc_timestamp
 from ...wifi.channels import ChannelManager, FieldError, is_dfs_channel
 from ...wifi.failures import FailureKind
 from ...wifi.hostapd import AP_READY_TIMEOUT, DFS_READY_TIMEOUT
@@ -91,6 +91,13 @@ _STOP_RESPONSE_503 = {
         "`state: stop_failed` and the watchdog leaves it alone. Repeat the DELETE after "
         "`Retry-After` (5 s)."
     ),
+    "headers": {
+        "Retry-After": {
+            "description": "Seconds to wait before the repeat: 2 with `1006`, 5 with `1012`.",
+            "schema": {"type": "integer", "minimum": 1},
+            "example": 2,
+        },
+    },
     "content": {"application/json": {"examples": {
         **DEVICE_BUSY_RESPONSE["content"]["application/json"]["examples"],  # type: ignore[index]
         "stop_incomplete": {"summary": "1012 - stop not completed, repeat after Retry-After", "value": {"detail": {
@@ -137,11 +144,19 @@ _ACTIVE_EXAMPLE = {
 }
 
 
+# Every example shows every field of the answer. Without a running access point, and while
+# the watchdog holds the antenna (`restoring_ap`, `restoring_dhcp`), the sections are null;
+# with one (also in `dhcp_failed`), they have the access point data.
+_AP_SECTIONS = {key: _ACTIVE_EXAMPLE[key] for key in ("radio", "wifi", "ip", "internet", "captive_portal", "clients")}
+_NO_AP = dict.fromkeys(_AP_SECTIONS)
+
+
 _STARTING_EXAMPLE = {
     "interface": "wlx7419f8176286", "active": False, "state": "starting",
     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3599},
     "restarts": {"ap": 0, "dhcp": 0, "last_at": None, "last_reason": None},
     "error": None,
+    **_NO_AP,
 }
 
 
@@ -154,6 +169,7 @@ _START_FAILED_EXAMPLE = {
         "code": 1013, "reason": "startup_failed",
         "message": "DHCP server failed to start: address already in use", "stage": "dhcp",
     },
+    **_NO_AP,
 }
 
 
@@ -280,15 +296,16 @@ _CREATE_RESPONSES: dict = {
 _CREATE_BODY_EXAMPLES: dict = {
     "wpa2_network": {
         "summary": "2.4 GHz WPA2 access point, every optional field at its default",
-        "description": "Required: radio.band, radio.channel, radio.tx_power_level, "
-        "wifi.ssid, wifi.security.encryption, and wifi.security.password unless the "
-        "encryption is open. Optional, shown with their defaults: radio.channel_width, "
-        "radio.wifi_generation, wifi.hidden, internet.enabled (default from the server "
-        "configuration), captive_portal.enabled.",
+        "description": "Required: radio.band, radio.channel, radio.enable_generation_fallback, "
+        "radio.tx_power_level, wifi.ssid, wifi.security.encryption, wifi.security.password "
+        "unless the encryption is open, internet.enabled and captive_portal.enabled. Optional, "
+        "shown with their defaults: radio.channel_width, radio.wifi_generation, "
+        "radio.enable_ht_vht_capab (keep the default), wifi.hidden.",
         "value": {
         "radio": {
             "band": "2.4ghz", "channel": 5, "channel_width": 20,
-            "wifi_generation": 4, "tx_power_level": 4,
+            "wifi_generation": 4, "enable_generation_fallback": True,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "TestNetwork", "hidden": False,
@@ -305,7 +322,8 @@ _CREATE_BODY_EXAMPLES: dict = {
         "value": {
         "radio": {
             "band": "5ghz", "channel": 36, "channel_width": 80,
-            "wifi_generation": 5, "tx_power_level": 4,
+            "wifi_generation": 5, "enable_generation_fallback": True,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "Wifi5Test", "hidden": False,
@@ -323,7 +341,8 @@ _CREATE_BODY_EXAMPLES: dict = {
         "value": {
         "radio": {
             "band": "5ghz", "channel": 36, "channel_width": 20,
-            "wifi_generation": 6, "enable_generation_fallback": False, "tx_power_level": 4,
+            "wifi_generation": 6, "enable_generation_fallback": False,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "Wifi6Only", "hidden": False,
@@ -340,7 +359,8 @@ _CREATE_BODY_EXAMPLES: dict = {
         "value": {
         "radio": {
             "band": "2.4ghz", "channel": 6, "channel_width": 20,
-            "wifi_generation": 4, "tx_power_level": 4,
+            "wifi_generation": 4, "enable_generation_fallback": True,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "LegacyWpa", "hidden": False,
@@ -358,7 +378,8 @@ _CREATE_BODY_EXAMPLES: dict = {
         "value": {
         "radio": {
             "band": "2.4ghz", "channel": 6, "channel_width": 20,
-            "wifi_generation": 4, "tx_power_level": 4,
+            "wifi_generation": 4, "enable_generation_fallback": True,
+            "enable_ht_vht_capab": True, "tx_power_level": 4,
         },
         "wifi": {
             "ssid": "CaptiveTest", "hidden": False,
@@ -389,7 +410,7 @@ def start_network(
     ),
     manager: NetworkManager = Depends(get_manager),
     channel_mgr: ChannelManager = Depends(get_channel_manager),
-):
+) -> JSONResponse:
     """
     Create and start the access point of the reservation, **asynchronously**.
 
@@ -426,10 +447,10 @@ def start_network(
 
     **Body:** settings are grouped in `radio`, `wifi` (with `security`),
     `internet` and `captive_portal`, the same sections as `GET /access-point/{reservation_id}`.
-    Only `radio` and `wifi` are required.
+    All four sections are required. `internet.enabled` and `captive_portal.enabled`
+    are required too: send `true` or `false`. `null` is not accepted.
 
-    **Captive portal** (optional `captive_portal.enabled`, default `false`; omitted means
-    no portal): each client that joins is held behind a simple portal page on the
+    **Captive portal** (`captive_portal.enabled: true`): each client that joins is held behind a simple portal page on the
     gateway (`http://<gateway>:8081/`, the port being `captive_portal_port` in the
     configuration; reported as `captive_portal.url`). Until it
     presses **Sign in**, its DNS queries resolve to the gateway, its HTTP requests
@@ -450,7 +471,7 @@ def start_network(
     40 MHz on 2.4 GHz may fall back to 20 MHz when neighbouring networks are
     present: `GET /access-point/{reservation_id}` reports the actual `radio.channel_width.reported`.
 
-    **Generation fallback** (`radio.enable_generation_fallback`, default `true`): a client
+    **Generation fallback** (`radio.enable_generation_fallback`, required): with `true`, a client
     connects with the highest generation it shares with the AP, so a Wi-Fi 5 phone on a
     Wi-Fi 6 AP gets a Wi-Fi 5 link. `false` accepts only clients of `wifi_generation` or
     newer; the AP also tells it in its beacons, so other clients do not even try.
@@ -655,7 +676,9 @@ def _run_job(
             logger.warning("AP start on %s ended its reservation (%s)", device_id, outcome.reason)
         else:
             logger.warning("AP start on %s failed: %s", device_id, (outcome.error or {}).get("message"))
-            job.state, job.error = "start_failed", outcome.error
+            # The error first: a poll that reads `start_failed` must find it.
+            job.error = outcome.error
+            job.state = "start_failed"
     finally:
         if job.state != "start_failed":   # start_failed stays readable until a new create or a stop
             with manager.start_jobs_lock:
@@ -672,7 +695,7 @@ def _state_response(
         interface=reservation.device_id, active=active,
         state=cast(AccessPointState, state),   # validated by the model
         reservation=ReservationInfo(
-            expires_at=format_utc_timestamp(reservation.expires_at),
+            expires_at=utc_deadline(reservation.expires_at),
             expires_in=reservation.expires_in,
         ),
         restarts=_restarts(reservation),
@@ -692,7 +715,7 @@ def _time_left(reservation: Reservation) -> float:
     return reservation.deadline - monotonic()
 
 
-def _start_time(req) -> float:
+def _start_time(req: NetworkCreateRequest) -> float:
     """Longest wait for one AP start on this channel, plus a margin for the rest."""
     dfs = is_dfs_channel(req.band, req.channel)
     return (DFS_READY_TIMEOUT if dfs else AP_READY_TIMEOUT) + START_MARGIN
@@ -731,7 +754,7 @@ def stop_network(
     _auth: bool = Depends(require_token),
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),
-):
+) -> dict[str, str]:
     """
     Stop the access point and remove all its resources. The reservation stays valid.
 
@@ -819,8 +842,8 @@ _GET_RESPONSES: dict = {
     200: {
         "description": (
             "Access point state in sections: `reservation`, `radio`, `wifi`, `ip`, `internet`, "
-            "`captive_portal` and `clients`. While the access point is not up, or while the "
-            "watchdog restores it, only `interface`, `active`, `state`, "
+            "`captive_portal` and `clients`. While the access point is not up, and during "
+            "`restoring_dhcp`, only `interface`, `active`, `state`, "
             "`reservation`, `restarts` and `error` are set and the sections are null. "
             "`error` is an object only with `state: start_failed`."
         ),
@@ -835,6 +858,7 @@ _GET_RESPONSES: dict = {
                     "interface": "wlan0", "active": False, "state": "reserved", "error": None,
                     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3590},
                     "restarts": {"ap": 0, "dhcp": 0, "last_at": None, "last_reason": None},
+                    **_NO_AP,
                 },
             },
             "starting": {"summary": "A create runs: poll", "value": _STARTING_EXAMPLE},
@@ -846,22 +870,27 @@ _GET_RESPONSES: dict = {
                 "interface": "wlan0", "active": False, "state": "restoring_ap", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 54},
                 "restarts": {"ap": 1, "dhcp": 0, "last_at": "2026-11-19T22:59:02Z", "last_reason": "hostapd_not_running"},
+                **_NO_AP,
             }},
             "restoring_dhcp": {"value": {
                 "interface": "wlan0", "active": True, "state": "restoring_dhcp", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 53},
                 "restarts": {"ap": 0, "dhcp": 1, "last_at": "2026-11-19T22:59:02Z", "last_reason": "dnsmasq_not_running"},
+                **_NO_AP,
             }},
             "dhcp_failed": {"value": {
                 "interface": "wlan0", "active": True, "state": "dhcp_failed", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 51},
                 "restarts": {"ap": 0, "dhcp": 1, "last_at": "2026-11-19T22:59:02Z", "last_reason": "dnsmasq_not_running"},
+                **_AP_SECTIONS,
             }},
             "restore_failed": {
                 "summary": "AP restart failed; the watchdog retries with backoff",
                 "value": {
                 "interface": "wlan0", "active": False, "state": "restore_failed", "error": None,
                 "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3300},
+                "restarts": {"ap": 3, "dhcp": 0, "last_at": "2026-11-19T22:54:10Z", "last_reason": "hostapd_not_running"},
+                **_NO_AP,
             },
             },
             "captive_portal": {
@@ -869,10 +898,11 @@ _GET_RESPONSES: dict = {
                 "value": {
                     "interface": "wlan0", "active": True, "state": "active", "error": None,
                     "reservation": {"expires_at": "2026-11-19T23:00:00Z", "expires_in": 3540},
+                    "restarts": {"ap": 0, "dhcp": 0, "last_at": None, "last_reason": None},
                     "radio": {
                         "band": "2.4ghz", "channel": 6,
                         "channel_width": {"requested": 20, "reported": 20},
-                        "wifi_generation": 4,
+                        "wifi_generation": 4, "enable_generation_fallback": True, "enable_ht_vht_capab": True,
                         "tx_power": {"requested_level": 4, "reported_level": 4, "reported_dbm": 20.0},
                     },
                     "wifi": {
@@ -911,7 +941,7 @@ def get_network(
     _auth: bool = Depends(require_token),
     reservation: Reservation = Depends(resolve_reservation),
     manager: NetworkManager = Depends(get_manager),
-):
+) -> NetworkResponse:
     """
     Read the state of the access point, its settings and its clients. This is the call to poll.
 
@@ -941,9 +971,9 @@ def get_network(
     answer of the create: this read gives it. `error` is an object only with
     `state: start_failed`, else `null`. It has the fields of the error envelope:
     `code` (always `1013`), `reason` (always `startup_failed`), `message` (for
-    display) and `stage` (the step that failed: `hostapd`, `interface`,
-    `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`, `isolation` or
-    `host_guard`; `null` after an unexpected error). The start was rolled back
+    display) and `stage` (the step that failed: `subnet`, `interface`,
+    `hostapd`, `gateway`, `dhcp`, `captive_portal`, `nat`, `internet_block`,
+    `isolation` or `host_guard`; `null` after an unexpected error). The start was rolled back
     and the reservation is valid. Show the error and do not retry automatically:
     a new create starts again, `DELETE /access-point/{reservation_id}` clears it.
     A radio failure never gives `error`: the server repeats the start, then
@@ -967,7 +997,7 @@ def _network_response(manager: NetworkManager, reservation: Reservation) -> Netw
     st = manager.get_status(device_id)
     if not st:
         raise HTTPException(status_code=500, detail=UNKNOWN_ANTENNA)   # valid reservation: never a 404 (REV-11)
-    st.expires_at = format_utc_timestamp(reservation.expires_at)
+    st.expires_at = utc_deadline(reservation.expires_at)
     st.expires_in = reservation.expires_in
     runtime_state = manager.watchdog.state(reservation) or (
         "stop_failed" if manager.stop_failed(device_id) else None
@@ -981,6 +1011,6 @@ def _network_response(manager: NetworkManager, reservation: Reservation) -> Netw
 def _restarts(reservation: Reservation) -> RestartsInfo:
     return RestartsInfo(
         ap=reservation.ap_restarts, dhcp=reservation.dhcp_restarts,
-        last_at=format_utc_timestamp(reservation.last_restart_at),
+        last_at=utc_timestamp(reservation.last_restart_at),
         last_reason=reservation.last_restart_reason,
     )

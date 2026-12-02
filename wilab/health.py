@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import heartbeat, updates
 from .network.commands import CommandError, execute_command
-from .timestamps import format_utc_timestamp
+from .timestamps import utc_timestamp
 
 if TYPE_CHECKING:
     from .wifi.manager import NetworkManager
@@ -139,7 +139,7 @@ class HealthChecks:
             pending = updates.check()
             needed = pending["service_restart_required"] or pending["system_reboot_required"]
             if needed and self._restart_since is None:
-                self._restart_since = format_utc_timestamp(time.time())
+                self._restart_since = utc_timestamp(time.time())
                 logger.warning(
                     "Security updates need a restart: service=%s (%s), system reboot=%s (%s)",
                     pending["service_restart_required"], ", ".join(pending["replaced_libraries"]) or "-",
@@ -158,7 +158,7 @@ class HealthChecks:
             # Stamped after the commands: with a slow host the result must not be
             # born old, or every reader would recompute it.
             result = HealthResult(
-                checked_at=format_utc_timestamp(time.time()) or "",
+                checked_at=utc_timestamp(time.time()) or "",
                 taken=time.monotonic(),
                 settled=frozenset(settled),
                 internet=frozenset(internet),

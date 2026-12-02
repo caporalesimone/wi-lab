@@ -25,6 +25,7 @@ Typical use-cases: automated wireless testing, RF/antenna benchmarking, classroo
 | **wpa_supplicant** | Not used by Wi-Lab. The installer offers to disable and mask it when the host does not use it as a Wi-Fi client. |
 | **Hardware** | One or more USB WiFi adapters with AP-mode support (`iw list \| grep AP`) |
 | **Network** | Ethernet interface with Internet access (for NAT uplink) |
+| **Docker** | Docker must be installed and its daemon must run. The installer uses it to build the frontend. The installer does not install it. |
 | **RAM** | 2 GB+ |
 
 All system packages (hostapd, dnsmasq, iptables, iw, python3 …) are installed automatically by the installer.
@@ -46,7 +47,7 @@ cd wi-lab
 
 # 2. Copy and edit configuration
 cp config.example.yaml config.yaml
-nano config.yaml          # set auth_token, antennas[] (interface, display_name, show_dfs_channels), dhcp_base_network, dns_server
+nano config.yaml          # set auth_token, customize_antennas[] (interface, display_name, enable_dfs_channels), dhcp_base_network, dns_server
 
 # 3. Install (creates venv, installs deps, builds frontend, enables systemd service)
 sudo bash install.sh
@@ -56,7 +57,7 @@ After installation Wi-Lab is running on port **8080** and will autostart on rebo
 Open `http://<host>:8080` for the web UI or `http://<host>:8080/docs` for the Swagger API.
 
 For retry behavior and automatic USB reset, see
-[AP creation procedure](docs/ap-creation-procedure.md) and [Architecture](docs/architecture.md).
+[API client guide](docs/api-client-guide-4.1.0.md) and [Architecture](docs/architecture.md).
 
 To **uninstall** and remove the systemd service:
 
@@ -79,12 +80,12 @@ To share the current API documentation offline, run
 `python scripts/export_api_docs.py --out api-docs`. The resulting ZIP contains
 OpenAPI JSON, Swagger UI and ReDoc. Pinned renderer assets are downloaded when
 building the bundle; the pages themselves do not require a running service.
-The repository has no CI until 5.0.0: it needs a refactoring ([TODOs/infrastructure/ci-cd/ci.md](TODOs/infrastructure/ci-cd/ci.md)).
+The repository has no CI until 5.0.0: it needs a refactoring.
 Run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 Every setting is required: the service does not start if one is missing, so each value is a
-deliberate choice. Only `hostapd_debug_dir` (diagnostics) and the `antennas` section may be left
-out; `protected_commands_password` and `cors_origins` may be `null` to turn their feature off.
+deliberate choice. Only `hostapd_debug_dir` (diagnostics), the `customize_antennas` section and
+`watchdog.drivers` may be left out; `protected_commands_password` and `cors_origins` may be `null` to turn their feature off.
 `config.example.yaml` documents each one.
 
 `log_level` sets what the journal keeps. `INFO` (recommended) keeps the history: networks,
@@ -94,7 +95,7 @@ failures Wi-Lab repaired by itself, `ERROR` only what needs someone to act. What
 `journalctl -u wi-lab -p err` (or `-p warning`) shows only the most important lines.
 
 ```yaml
-log_level: "INFO"                       # DEBUG, INFO (recommended), WARNING or ERROR: see below
+log_level: "INFO"                       # DEBUG, INFO (recommended), WARNING or ERROR: see above
 auth_token: "change-me"                 # Bearer token for API authentication
 protected_commands_password: "change-me" # Maintenance endpoints; null disables them
 api_port: 8080
@@ -111,23 +112,27 @@ antenna_selection: least_reserved      # sequential | round_robin | least_reserv
 dhcp_base_network: "192.168.120.0/24"   # Starting subnet for AP allocation
 upstream_interface: "auto"
 dns_server: "208.67.222.222"            # DNS handed to Wi-Fi clients
-internet_enabled_by_default: true
 country_code: "IT"                      # WiFi regulatory domain
 # hostapd_debug_dir: "/var/log/wilab/hostapd"   # optional: reports of failed hostapd starts
 
+# Watchdog: how many repairs of an antenna before its quarantine
+watchdog:
+  ap_restores:   {limit: 3, window_minutes: 60}
+  dhcp_restarts: {limit: 3, window_minutes: 60}
+
 # Optional names and DFS choice; every AP-capable Wi-Fi interface is discovered automatically
-antennas:
+customize_antennas:
   - interface: "wlxbc071dc527d6"
     display_name: "bench-antenna-1"
-    show_dfs_channels: false            # required in each entry: offer the DFS channels (5 GHz 52-144)?
   - interface: "wlx7820512451b4"
     display_name: "bench-antenna-2"
-    show_dfs_channels: false
+    enable_dfs_channels: true           # optional, default false: offer the DFS channels (5 GHz 52-144)
+                                        # if the driver can do the radar check (docs/architecture.md)
 ```
 
-Wi-Lab discovers Wi-Fi interfaces automatically (USB or built-in) and manages every radio that supports AP mode, except the upstream interface and any interface carrying a default route. `antennas` assigns display names and, with the required `show_dfs_channels`, whether the antenna offers DFS channels (5 GHz 52–144, which need about a minute of radar listening before the AP starts); unlisted interfaces are shown by interface name and offer DFS channels, and a listed interface that is missing does not stop the service. Set `disable: true` on an entry (`display_name` is then optional) to keep that radio out of Wi-Lab. USB adapters are detected automatically and are eligible for automatic port reset after repeated radio faults (see [Architecture](docs/architecture.md#8-quarantine-and-automatic-usb-recovery)).
+Wi-Lab discovers Wi-Fi interfaces automatically (USB or built-in) and manages every radio that supports AP mode, except the upstream interface and any interface carrying a default route. `customize_antennas` assigns display names and, with the optional `enable_dfs_channels` (default false), whether the antenna offers DFS channels (5 GHz 52–144, which need about a minute of radar listening before the AP starts) if its driver can do the radar check; unlisted interfaces are shown by interface name and offer no DFS channel, and a listed interface that is missing does not stop the service. Set `disable: true` on an entry (`display_name` is then optional) to keep that radio out of Wi-Lab. USB adapters are detected automatically and are eligible for automatic port reset after repeated radio faults (see [Architecture](docs/architecture.md#8-quarantine-and-automatic-usb-recovery)).
 
-Wi-Lab starts without antennas and a discovery service adds them: the first scan runs as soon as the API starts, then it repeats every 5 seconds while no antenna is available and every 30 seconds afterwards, for the whole life of the service. Antennas plugged in later are therefore added automatically within about 30 seconds, without a restart. Each scan re-reads `antennas` from `config.yaml` (display names, `disable` and `show_dfs_channels`) and only adds new AP-capable radios; antennas already in the pool are never renamed and their reservations are not affected. An antenna whose interface has been gone for about 2 minutes (4 scans) is removed from the pool, unless it is reserved, being recovered or still has a network or a cleanup pending; it is added again when it comes back. Disabling or renaming an antenna that is already in use requires a service restart.
+Wi-Lab starts without antennas and a discovery service adds them: the first scan runs as soon as the API starts, then it repeats every 5 seconds while no antenna is available and every 30 seconds afterwards, for the whole life of the service. Antennas plugged in later are therefore added automatically within about 30 seconds, without a restart. Each scan re-reads `customize_antennas` from `config.yaml` (display names, `disable` and `enable_dfs_channels`) and only adds new AP-capable radios; antennas already in the pool are never renamed and their reservations are not affected. An antenna whose interface has been gone for about 2 minutes (4 scans) is removed from the pool, unless it is reserved, being recovered or still has a network or a cleanup pending; it is added again when it comes back. Disabling or renaming an antenna that is already in use requires a service restart.
 
 Wi-Lab skips `/24` subnets that overlap the host network when starting an AP.
 
@@ -135,38 +140,8 @@ Wi-Lab skips `/24` subnets that overlap the host network when starting an AP.
 
 ## Service Management
 
-Everything is managed through the **Makefile**. Run `make` (no arguments) to see all targets:
-
-```
-Wi-Lab Development Targets
-
-Virtual Environment:
-  make venv              Create local Python virtual environment
-  make clean-venv        Remove virtual environment
-
-Testing (Local - uses venv):
-  make test-local        Run unit tests with verbose output
-  make test-local-quick  Run unit tests with minimal output
-  make test-local-cov    Run unit tests with coverage report (HTML)
-
-Testing (E2E - on the Wi-Lab machine, against the running service):
-  make test-e2e          API + server checks, no USB unplug
-  make test-e2e-usb      Also simulate USB unplugs (WD-4/WD-5)
-  Add WILAB_E2E_SLOW=1 for long tests; see docs/e2e-testing.md
-
-Code Quality:
-  make lint              Run ruff linter
-  make lint-fix          Fix code style issues with ruff
-  make type-check        Run mypy type checker
-
-Frontend:
-  make build-frontend    Build minified production frontend (via Docker)
-
-Service Management (requires root):
-  make stop              Stop Wi-Lab systemd service
-  make start             Start Wi-Lab systemd service
-  make restart           Restart Wi-Lab systemd service
-```
+Everything is managed through the **Makefile**. Run `make` (no arguments) to see all targets.
+The table of the targets is in [docs/readme-dev.md](docs/readme-dev.md#make-targets).
 
 ---
 
@@ -198,8 +173,12 @@ curl -X POST http://localhost:8080/api/v2/reservations \
 curl -X POST http://localhost:8080/api/v2/access-point/a1b2c3d4 \
   -H "Authorization: Bearer change-me" \
   -H "Content-Type: application/json" \
-  -d '{"radio": {"band": "2.4ghz", "channel": 6, "tx_power_level": 4},
-       "wifi": {"ssid": "TestNetwork", "security": {"encryption": "wpa2", "password": "mypassword"}}}'
+  -d '{"radio": {"band": "2.4ghz", "channel": 6, "channel_width": 20, "wifi_generation": 4,
+                 "enable_generation_fallback": true, "enable_ht_vht_capab": true, "tx_power_level": 4},
+       "wifi": {"ssid": "TestNetwork", "hidden": false,
+                "security": {"encryption": "wpa2", "password": "mypassword"}},
+       "internet": {"enabled": true},
+       "captive_portal": {"enabled": false}}'
 
 # 3. Poll every 1-2 s until "state" is no longer "starting" ("state": "active": the AP is up)
 curl http://localhost:8080/api/v2/access-point/a1b2c3d4 \
@@ -220,10 +199,11 @@ Detailed guides live in the `docs/` folder:
 
 | Document | Topic |
 |----------|-------|
-| [api-getting-started-4.0.1.md](docs/api-getting-started-4.0.1.md) | Short guide for a simple API client: reserve, create an access point, Internet on and off, error scenarios |
-| [ap-creation-procedure.md](docs/ap-creation-procedure.md) | API client guide: reservation, access point creation, retry rules, Swagger UI |
+| [4.x/4.x-implemented.md](docs/4.x/4.x-implemented.md) | What entered each 4.x release, one document for each activity |
+| [api-4.1.0.md](docs/api-4.1.0.md) | API reference: every parameter and body field of each operation, with its requirement, default, values and rules, and every field of its answer |
+| [api-client-guide-4.1.0.md](docs/api-client-guide-4.1.0.md) | API client guide: the simple path (reserve, create an access point, Internet on and off), then all the rules: retry rules, error scenarios, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
-| Swagger UI (`/docs`) | API reference, generated from the code. See [section 6 of the procedure](docs/ap-creation-procedure.md#6-swagger-ui-and-the-openapi-schema) |
+| Swagger UI (`/docs`) | API reference, generated from the code. See [section 17 of the API client guide](docs/api-client-guide-4.1.0.md#17-swagger-ui-and-the-openapi-schema) |
 | [error-codes.md](docs/error-codes.md) | Every API error code (`detail.code`), its HTTP status and the client action |
 | [networking.md](docs/networking.md) | Subnet layout, iptables, NAT internals |
 | [qos.md](docs/qos.md) | QoS profiles (experimental): catalogue, playback modes, API |
@@ -231,8 +211,6 @@ Detailed guides live in the `docs/` folder:
 | [e2e-testing.md](docs/e2e-testing.md) | End-to-end tests against the running service on real adapters |
 | [troubleshooting.md](docs/troubleshooting.md) | Common issues, diagnostics scripts, debugging |
 | [readme-dev.md](docs/readme-dev.md) | Developer setup and contribution workflow |
-
-Planned features and ideas are tracked in the `TODOs/` folder.
 
 ---
 

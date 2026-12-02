@@ -13,7 +13,7 @@ access point failed), for CI systems and chat notifications.
 
 - [ ] Webhooks configured in `config.yaml` or per reservation: URL, event types, secret
 - [ ] Signed payloads (HMAC header), retries with backoff, timeout
-- [ ] Built on the event stream ([event-stream.md](event-stream.md))
+- [ ] Built on the event stream ([../5.x/activities/event-stream.md](../5.x/activities/event-stream.md))
 
 ## API Proposal
 
@@ -89,7 +89,7 @@ Response `200`:
 }
 ```
 
-Delivery: `POST` to the URL with the event JSON of [event-stream.md](event-stream.md) and the header `X-Wilab-Signature: sha256=<HMAC of the body with the secret>`; retried with backoff on errors.
+Delivery: `POST` to the URL with the event JSON of [../5.x/activities/event-stream.md](../5.x/activities/event-stream.md) and the header `X-Wilab-Signature: sha256=<HMAC of the body with the secret>`; retried with backoff on errors.
 
 ## Testing
 

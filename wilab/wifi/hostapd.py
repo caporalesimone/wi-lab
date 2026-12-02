@@ -62,6 +62,9 @@ _OUTPUT_EVENTS = (
     # state HT_SCAN), usually `ret=-110 (Connection timed out)`: a radio fault (long run of
     # 2026-11-28), like a beacon that cannot be set.
     (b"Failed to request a scan of neighboring BSSes", "neighbor_scan_failed"),
+    # The kernel refused the radar check of a DFS channel, usually `-16 (Device or resource
+    # busy)` when the driver cannot do it (e2e run of 2026-12-02). Not a transient fault.
+    (b"nl80211: Failed to start radar detection", "radar_detection_failed"),
 )
 _INTERFACE_EVENT = re.compile(rb"^[\w.-]+: (AP-ENABLED|AP-DISABLED|DFS-CAC-START|DFS-CAC-COMPLETED)(?: |$)")
 _STATE_TRANSITION = re.compile(rb"^[\w.-]+: interface state [A-Z_]+->([A-Z_]+)$")
@@ -553,6 +556,11 @@ class HostapdManager:
             raise HostapdSegfault(f"hostapd segfault on {interface}")
         if code is not None:
             events = set(process.output_events(exited=True))
+            if "radar_detection_failed" in events:
+                raise HostapdError(
+                    f"hostapd exited with code {code} on {interface}: the driver refused the "
+                    "radar check (DFS) that this channel needs",
+                )
             if events >= _TRANSIENT_INIT_EVENTS:
                 raise HostapdInitFailure(
                     f"hostapd exited with code {code} on {interface}: beacon setup failed",
@@ -615,10 +623,10 @@ class HostapdManager:
                         probe = "command_error"
                         check_process()
                         raise
-                    fields = dict(line.split("=", 1) for line in status.splitlines() if "=" in line)
+                    fields = parse_fields(status)
                     reported = fields.get("state")
                     probe = "state_received" if reported in _STARTUP_STATES else "no_known_state"
-                    if reported is not None and reported in _STARTUP_STATES:
+                    if reported in _STARTUP_STATES:
                         last_state = reported
                     check_process()
                 state = fields.get("state", "unavailable")
@@ -663,7 +671,8 @@ class HostapdManager:
             net_id: Network identifier
         """
         if net_id not in self._instances:
-            logger.warning("No hostapd running for %s", net_id)
+            # Usual in the rollback of a start that failed before the stage `hostapd`.
+            logger.debug("No hostapd running for %s", net_id)
             return
 
         try:

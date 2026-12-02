@@ -56,7 +56,7 @@ class AppContext:
         # manager reads it, and each device carries its own lock.
         devices = DeviceRegistry(_initial_devices(config))
         # One channel cache for the whole service (BUG-4).
-        channels = ChannelManager(show_dfs_channels=devices.show_dfs_channels)
+        channels = ChannelManager(enable_dfs_channels=devices.enable_dfs_channels)
         qos = QosManager()
         qos_profiles = QosProfileManager(str(QOS_CATALOGUE_DIR))
         manager = NetworkManager(config, devices, channel_manager=channels)
@@ -68,7 +68,7 @@ class AppContext:
             cleanup_wait=manager.cleanup_wait, before_release=manager.cancel_start,
             on_expiry=manager.forget_finished_start,
             selection=config.antenna_selection,
-            configured=[a.interface for a in config.antennas if not a.disable],
+            configured=[a.interface for a in config.customize_antennas if not a.disable],
         )
         manager.expire_reservations = reservations.expire
         devices.on_retire(manager.forget_device)

@@ -1,6 +1,6 @@
 """Adapters that disconnect, and quarantined adapters that must come back.
 
-Fable WD-4 (quarantine has no way out), WD-5 (a vanished interface cannot be
+WD-4 (quarantine has no way out), WD-5 (a vanished interface cannot be
 cleaned up) and the classification of a vanished interface as a radio fault.
 Reproduces the 2026-11-23 12:23 incident: the USB adapter dropped during a
 create, the rollback failed on "Cannot find device", the adapter came back
@@ -85,7 +85,7 @@ def test_hostapd_stop_still_resets_a_present_interface(monkeypatch, tmp_path):
 def test_release_device_succeeds_after_the_adapter_vanished(monkeypatch, tmp_path, context):
     """Before WD-5 this raised RuntimeError forever and the adapter could not be reused."""
     mgr = context.manager
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     control_dir = tmp_path / "ap" / "ctrl"
     control_dir.mkdir(parents=True)
     mgr.hostapd_manager._instances[device] = {
@@ -109,7 +109,7 @@ def test_release_device_succeeds_after_the_adapter_vanished(monkeypatch, tmp_pat
 def test_interface_vanishing_during_start_is_a_radio_failure(monkeypatch, context):
     """The 12:23 case: hostapd exits with code 1 because the USB adapter dropped."""
     mgr = context.manager
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     present = {"value": True}
     for module in (manager_module, startup_module):
         monkeypatch.setattr(module, "interface_present", lambda iface: present["value"])
@@ -132,7 +132,7 @@ def test_interface_vanishing_during_start_is_a_radio_failure(monkeypatch, contex
 
 def test_interface_vanishing_with_failed_cleanup_is_still_a_radio_failure(monkeypatch, context):
     mgr = context.manager
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     present = {"value": True}
     for module in (manager_module, startup_module):
         monkeypatch.setattr(module, "interface_present", lambda iface: present["value"])
@@ -159,7 +159,7 @@ def test_interface_vanishing_with_failed_cleanup_is_still_a_radio_failure(monkey
 @pytest.mark.parametrize("present, expected", [(False, StartupFailure), (True, ValueError)])
 def test_missing_interface_at_validation(monkeypatch, present, expected, context):
     mgr = context.manager
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     monkeypatch.setattr(manager_module, "interface_present", lambda iface: present)
 
     def missing(iface):
@@ -213,7 +213,7 @@ def test_api_vanished_interface_is_waited_for_not_quarantined(monkeypatch, conte
 def unavailable(monkeypatch, context):
     """One quarantined adapter with no recovery running, and mocked probe steps."""
     mgr = context.manager
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     reservations = ReservationManager(registry_of(device))
     reservations.quarantine(reservations.create(60), recovering=False)
     steps = SimpleNamespace(
@@ -275,7 +275,7 @@ def test_absent_adapter_is_not_probed(unavailable):
 
 def test_recovering_adapter_is_left_to_usb_recovery(monkeypatch, context):
     mgr = context.manager
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     reservations = ReservationManager(registry_of(device))
     reservations.quarantine(reservations.create(60), recovering=True)
     probe = Mock()
@@ -296,7 +296,7 @@ def test_reprobe_uses_the_band_and_channel_of_the_last_network(unavailable):
 
 def test_quarantine_remembers_radio(monkeypatch, context):
     mgr = context.manager
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     reservations = ReservationManager(registry_of(device))
     mgr.quarantine_radio(
         reservations, reservations.create(60), radio_fault=False, band="5ghz", channel=36,
@@ -305,7 +305,7 @@ def test_quarantine_remembers_radio(monkeypatch, context):
 
 
 def test_api_cleanup_failure_quarantine_heals_without_restart(monkeypatch, context, app):
-    """Fable WD-4 reproduction: cleanup_failed -> unavailable -> probe OK -> allocatable."""
+    """WD-4 reproduction: cleanup_failed -> unavailable -> probe OK -> allocatable."""
     config = context.config
     mgr = context.manager
     monkeypatch.setattr(
@@ -320,11 +320,11 @@ def test_api_cleanup_failure_quarantine_heals_without_restart(monkeypatch, conte
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
         reservations = context.reservations
-        device = config.antennas[0].device_id
+        device = config.customize_antennas[0].device_id
         # Keep the other adapters busy so the quarantined one is the only candidate.
         rid = client.post(RESERVE, headers=with_key(headers), json=reservation_body(60)).json()["reservation_id"]
         assert reservations.get(rid).device_id == device
-        for _ in config.antennas[1:]:
+        for _ in config.customize_antennas[1:]:
             assert client.post(RESERVE, headers=with_key(headers), json=reservation_body(60)).status_code == 200
         _, result = create_network(client, headers, f"/api/v2/access-point/{rid}", network_body(**PAYLOAD))
         assert (result.status_code, result.json()["detail"]["reason"]) == (404, "reservation_invalidated")

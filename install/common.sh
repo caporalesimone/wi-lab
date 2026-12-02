@@ -135,11 +135,13 @@ get_gateway_ip() {
 
 # Extract API port from config (fallback to 8080)
 get_api_port() {
-    if [ -f "config.yaml" ]; then
-        grep "api_port:" config.yaml | sed 's/.*api_port:\s*//g' | head -1
-    else
-        echo "8080"
+    install_common_vars
+    local port=""
+    if [ -f "$WILAB_DIR/config.yaml" ]; then
+        # The value only: no quotes, no trailing comment.
+        port=$(sed -n -E "s/^api_port:[[:space:]]*[\"']?([0-9]+).*/\1/p" "$WILAB_DIR/config.yaml" | head -1)
     fi
+    echo "${port:-8080}"
 }
 
 # Display a formatted header

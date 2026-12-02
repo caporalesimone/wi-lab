@@ -8,6 +8,7 @@ from pydantic import (
     Field,
     JsonValue,
     PrivateAttr,
+    SerializerFunctionWrapHandler,
     ValidationError,
     field_validator,
     model_serializer,
@@ -43,10 +44,10 @@ class NetworkCreateRequest(BaseModel):
     )
     band: str = Field(pattern=r"^(2\.4ghz|5ghz)$")
     hidden: bool = False
-    internet_enabled: bool | None = None
+    internet_enabled: bool = False
     captive_portal: bool = Field(
         False,
-        description="Optional; omitted or false means no captive portal. When true, new clients "
+        description="Required. False: no captive portal. When true, new clients "
         "are put behind a simulated captive portal: DNS and HTTP are redirected to a portal page "
         "on the gateway and other traffic is blocked until the client presses its sign-in button. "
         "Only that client is released.",
@@ -76,7 +77,8 @@ class NetworkCreateRequest(BaseModel):
     enable_ht_vht_capab: bool = Field(
         True,
         description=(
-            "Optional, default true: the access point announces the optional 802.11n and 802.11ac "
+            "Optional, default true. Keep the default, unless you test clients without these "
+            "features. true: the access point announces the optional 802.11n and 802.11ac "
             "features the antenna supports, read from `iw phy` (hostapd `ht_capab` and `vht_capab`): "
             "short guard interval (shorter pause between symbols, about +10% throughput), LDPC "
             "(stronger error correction, steadier link with a weak signal), STBC (the same data from "
@@ -88,13 +90,14 @@ class NetworkCreateRequest(BaseModel):
             "No effect with `wpa1`, which runs without 802.11n."
         ),
     )
+    # Required in the create body (RadioSettings); the default serves internal callers only.
     enable_generation_fallback: bool = Field(
         True,
         description=(
-            "Optional, default true: clients of an older generation can still connect (a Wi-Fi 6 AP also "
+            "Required. true: clients of an older generation can also connect (a Wi-Fi 6 access point also "
             "accepts Wi-Fi 5 and Wi-Fi 4 clients). false: only clients of `wifi_generation` or newer are "
             "accepted (hostapd `require_ht`, `require_vht` or `require_he`); the others are refused at "
-            "association. Not with `wpa1`, which runs without 802.11n."
+            "association. `wpa1` accepts only true, because it runs without 802.11n."
         ),
     )
 
@@ -113,7 +116,8 @@ class NetworkCreateRequest(BaseModel):
                     "internet_enabled": True,
                     "captive_portal": False,
                     "channel_width": 20,
-                    "wifi_generation": 4
+                    "wifi_generation": 4,
+                    "enable_generation_fallback": True,
                 }
             ]
         }
@@ -190,7 +194,8 @@ class ClientInfo(BaseModel):
     )
 
     @model_serializer(mode="wrap")
-    def _omit_without_portal(self, handler):
+    # No return annotation: pydantic would use it as the JSON schema of the model.
+    def _omit_without_portal(self, handler: SerializerFunctionWrapHandler):
         data = handler(self)
         if isinstance(data, dict) and data.get("captive_authorized") is None:
             data.pop("captive_authorized", None)
@@ -323,7 +328,7 @@ class RadioSettings(BaseModel):
     channel: int = Field(description="Primary channel; must be valid for `band` and enabled on the antenna")
     channel_width: Literal[20, 40, 80] = Field(20, description=_doc("channel_width"))
     wifi_generation: Literal[4, 5, 6] = Field(4, description=_doc("wifi_generation"))
-    enable_generation_fallback: bool = Field(True, description=_doc("enable_generation_fallback"))
+    enable_generation_fallback: bool = Field(description=_doc("enable_generation_fallback"))
     enable_ht_vht_capab: bool = Field(True, description=_doc("enable_ht_vht_capab"))
     tx_power_level: int = Field(..., ge=1, le=4, description=(
         "TX power level, 1 (low) to 4 (maximum), applied one time after the start. **Not stable:** "
@@ -353,29 +358,26 @@ class InternetSettings(BaseModel):
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    enabled: bool | None = Field(
-        None, description="NAT to the upstream network; omitted means the server default "
-        "(`internet_enabled_by_default`)",
-    )
+    enabled: bool = Field(description="Required. True: NAT to the upstream network. False: no Internet access")
 
 
 class CaptivePortalSettings(BaseModel):
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    enabled: bool = Field(False, description=_doc("captive_portal"))
+    enabled: bool = Field(description=_doc("captive_portal"))
 
 
 class NetworkCreateBody(BaseModel):
-    """Body of `POST /access-point/{reservation_id}`. Only `radio` and `wifi` are required."""
+    """Body of `POST /access-point/{reservation_id}`. Every section is required."""
 
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
     model_config = ConfigDict(extra="forbid", strict=True)
 
     radio: RadioSettings
     wifi: WifiSettings
-    internet: InternetSettings = Field(default_factory=InternetSettings)
-    captive_portal: CaptivePortalSettings = Field(default_factory=CaptivePortalSettings)
+    internet: InternetSettings
+    captive_portal: CaptivePortalSettings
     _request: NetworkCreateRequest | None = PrivateAttr(None)
 
     @model_validator(mode="after")
@@ -506,7 +508,7 @@ class StartError(BaseModel):
     reason: str = Field(description="Stable reason: always `startup_failed`")
     message: str = Field(description="What failed, for display. Do not parse it")
     stage: str | None = Field(None, description=(
-        "What failed: hostapd, interface, gateway, dhcp, captive_portal, nat, "
+        "What failed: subnet, interface, hostapd, gateway, dhcp, captive_portal, nat, "
         "internet_block, isolation or host_guard; null after an unexpected error"
     ))
 

@@ -10,8 +10,9 @@ Design decision – disabled channels:
     Channels marked ``No IR`` (no initiate radiation) are also treated as
     disabled because they cannot be used in AP mode.
     Both cases are stored with ``max_power_dbm = 0.0`` and
-    ``    disabled = True``. The same applies to radar-detection (DFS) channels of
-    an antenna with ``show_dfs_channels: false``.  Consumers should check the ``disabled`` flag
+    ``    disabled = True``. The same applies to the radar-detection (DFS) channels of
+    an antenna that cannot use them: see :meth:`RadioCapabilities.dfs_widths` and
+    ``customize_antennas[].enable_dfs_channels``.  Consumers should check the ``disabled`` flag
     before using ``max_power_dbm``.
 """
 
@@ -35,7 +36,7 @@ _BAND_5_MAX_FREQ = 5925    # MHz – ...and ends before here: 6 GHz (5955+) is n
 # Standard WiFi channel sets for static (hardware-independent) validation.
 VALID_CHANNELS_24GHZ = frozenset(range(1, 15))  # 1–14
 VALID_CHANNELS_5GHZ = (
-    frozenset(range(36, 65, 4))     # UNII-1: 36, 40, 44, 48
+    frozenset(range(36, 49, 4))     # UNII-1: 36, 40, 44, 48
     | frozenset(range(52, 65, 4))   # UNII-2: 52, 56, 60, 64
     | frozenset(range(100, 145, 4)) # UNII-2 Extended: 100–144
     | frozenset(range(149, 178, 4)) # UNII-3: 149–177
@@ -139,6 +140,18 @@ class RadioCapabilities:
     """Encryption, channel widths and Wi-Fi generations a radio supports (HAP-10, HAP-11)."""
     tkip: bool = False
     bands: dict[str, BandCapabilities] = field(default_factory=dict)
+    # Widths at which the driver can do the radar check of an AP (DFS): `radar detect widths`
+    # of an interface combination that contains AP. Empty: no radar check, no DFS channel.
+    radar_detect_widths: frozenset[int] = frozenset()
+    # The firmware does the radar check itself (extended feature DFS_OFFLOAD): every width.
+    dfs_offload: bool = False
+
+    def dfs_widths(self, band: str) -> list[int]:
+        """The widths at which an AP of this radio can use a DFS channel; empty: none."""
+        widths = self.channel_widths(band)
+        if self.dfs_offload:
+            return widths
+        return [width for width in widths if width in self.radar_detect_widths]
 
     def encryptions(self) -> list[str]:
         values = ["open", "wpa2", "wpa3", "wpa2-wpa3"]
@@ -168,6 +181,7 @@ class RadioCapabilities:
             "encryptions": self.encryptions(),
             "channel_widths": {band: self.channel_widths(band) for band in ("2.4ghz", "5ghz")},
             "wifi_generations": {band: self.wifi_generations(band) for band in ("2.4ghz", "5ghz")},
+            "dfs_widths": self.dfs_widths("5ghz"),
         }
 
     def check(self, band: str, encryption: str, width: int, generation: int) -> None:
@@ -249,7 +263,45 @@ def parse_phy_capabilities(output: str) -> RadioCapabilities:
             )
     flush()
     bands.pop("other", None)
-    return RadioCapabilities(tkip=tkip, bands=bands)
+    return RadioCapabilities(
+        tkip=tkip, bands=bands, radar_detect_widths=_radar_detect_widths(output),
+        dfs_offload="[ DFS_OFFLOAD ]" in output,
+    )
+
+
+def _radar_detect_widths(output: str) -> frozenset[int]:
+    """The `radar detect widths` of the interface combinations of `iw phy <phy> info` that contain AP.
+
+    A DFS channel in the channel list only says that the regulations require a radar
+    check there; a station can use it without one. The driver says that it can do the
+    check of an AP only here (for example `radar detect widths: { 20 MHz (no HT), 20 MHz,
+    40 MHz, 80 MHz }`). Without it the kernel refuses the check (`-16`, EBUSY).
+    """
+    combinations: list[str] = []
+    inside = False
+    for raw in output.splitlines():
+        line = raw.strip()
+        if line == "valid interface combinations:":
+            inside = True
+            continue
+        if not inside:
+            continue
+        if not (raw.startswith("\t\t") or raw.startswith("        ")) or not line:
+            inside = False
+            continue
+        if line.startswith("* "):
+            combinations.append(line[2:])
+        elif combinations:
+            combinations[-1] += " " + line
+    widths: set[int] = set()
+    for combination in combinations:
+        groups = re.findall(r"#\{([^}]*)\}", combination)
+        has_ap = any("AP" in (name.strip() for name in group.split(",")) for group in groups)
+        radar = re.search(r"radar detect widths:\s*\{([^}]*)\}", combination)
+        if has_ap and radar:
+            # "80+80 MHz" is not a width that Wi-Lab offers.
+            widths.update(int(value) for value in re.findall(r"(?<![+\d])(\d+) MHz", radar[1]))
+    return frozenset(widths)
 
 
 def set_regulatory_domain(country_code: str) -> None:
@@ -313,21 +365,29 @@ class BandOptions:
 def band_options(info: InterfaceChannels, band: str) -> BandOptions:
     """The choices :meth:`ChannelManager.validate_network` accepts on *band*.
 
-    A channel is listed when it is enabled (DFS channels only with ``show_dfs_channels``);
-    a width when every 20 MHz channel of one of its layouts is enabled. The rules
-    match the create's, so a choice built from these lists is not refused.
+    A channel is listed when it is enabled (a DFS channel only when the antenna can use it:
+    ``enable_dfs_channels`` and the radar check of the driver); a width when every 20 MHz
+    channel of one of its layouts is enabled, and, with a DFS channel in the layout, when
+    the driver can do the radar check at that width. The rules match the create's, so a
+    choice built from these lists is not refused.
     """
     caps = info.capabilities
     pool = info.channels_24ghz if band == "2.4ghz" else info.channels_5ghz
     enabled = {c.channel for c in pool if not c.disabled}
+    dfs = {c.channel for c in pool if c.requires_dfs}
     widths = caps.channel_widths(band)
+    dfs_widths = caps.dfs_widths(band)
 
     def fits(channel: int, width: int) -> bool:
         try:
             layouts = channel_layouts(band, channel, width)
         except ValueError:
             return False
-        return any(all(sub in enabled for sub in layout.channels) for layout in layouts)
+        return any(
+            all(sub in enabled for sub in layout.channels)
+            and (width in dfs_widths or not dfs.intersection(layout.channels))
+            for layout in layouts
+        )
 
     generations: dict[int, list[int]] = {}
     for generation in caps.wifi_generations(band):
@@ -358,9 +418,10 @@ class ChannelManager:
     concurrent API requests don't trigger duplicate ``iw`` queries.
     """
 
-    def __init__(self, *, show_dfs_channels: Callable[[str], bool] | None = None) -> None:
-        # Per antenna (`antennas[].show_dfs_channels`): whether its DFS channels are usable.
-        self._show_dfs_channels = show_dfs_channels or (lambda interface: True)
+    def __init__(self, *, enable_dfs_channels: Callable[[str], bool] | None = None) -> None:
+        # Per antenna (`customize_antennas[].enable_dfs_channels`, false when not set): whether its DFS
+        # channels can be offered. They are offered only if the driver can also do the radar check.
+        self._enable_dfs_channels = enable_dfs_channels or (lambda interface: False)
         self._cache: dict[str, InterfaceChannels] = {}
         # Bumped by invalidate() (REV-12): a reading started before it is not cached.
         self._generation = 0
@@ -417,8 +478,9 @@ class ChannelManager:
         """Check a network against the radio (HAP-10, HAP-11) and return its channel layout.
 
         Every 20 MHz channel of a 40 or 80 MHz channel must be usable, so DFS
-        channels inside a wide channel follow the antenna's ``show_dfs_channels``. Like
-        :meth:`validate_channel`, a refusal is checked again on a fresh reading.
+        channels inside a wide channel follow the same rule as a DFS primary channel, and the
+        driver must do the radar check at this width. Like :meth:`validate_channel`, a refusal
+        is checked again on a fresh reading.
         """
         try:
             return self._validate_network(interface, band, channel, width, generation, encryption)
@@ -430,12 +492,18 @@ class ChannelManager:
         self, interface: str, band: str, channel: int, width: int, generation: int, encryption: str,
     ) -> ChannelLayout:
         self._validate(interface, channel, band)
-        self.get_channels(interface).capabilities.check(band, encryption, width, generation)
+        info = self.get_channels(interface)
+        info.capabilities.check(band, encryption, width, generation)
+        dfs = {c.channel for c in info.channels_5ghz if c.requires_dfs} if band == "5ghz" else set()
         error: ValueError | None = None
         for layout in channel_layouts(band, channel, width):
             try:
                 for sub in layout.channels:
                     self._validate(interface, sub, band)
+                if dfs.intersection(layout.channels) and width not in info.capabilities.dfs_widths(band):
+                    raise FieldError(
+                        "channel_width", f"the driver of {interface} cannot do the radar check (DFS) at {width} MHz",
+                    )
             except ValueError as exc:
                 error = error or exc
                 continue
@@ -463,9 +531,15 @@ class ChannelManager:
                 "channel", f"Channel {channel} is not supported on {interface} for band {band}"
             )
         if match.disabled:
-            if match.requires_dfs and not self._show_dfs_channels(interface):
+            if match.requires_dfs and not self._enable_dfs_channels(interface):
                 raise FieldError(
-                    "channel", f"DFS channel {channel} is not offered on {interface} (show_dfs_channels: false)",
+                    "channel", f"DFS channel {channel} is not offered on {interface} "
+                    "(enable_dfs_channels is not true in the configuration)",
+                )
+            if match.requires_dfs and not info.capabilities.dfs_widths(band):
+                raise FieldError(
+                    "channel", f"DFS channel {channel} is not offered on {interface}: its driver "
+                    "cannot do the radar check that an access point needs on this channel",
                 )
             raise FieldError(
                 "channel", f"Channel {channel} is disabled on {interface} for band {band}"
@@ -487,11 +561,12 @@ class ChannelManager:
 
     @staticmethod
     def _parse_iw_phy_output(
-        output: str, *, show_dfs_channels: bool = False,
+        output: str, *, dfs_usable: bool = False,
     ) -> list[ChannelInfo]:
         """Parse the output of ``iw phy<N> channels`` into a list of channels.
 
-        Radar detection may be marked on the frequency line or on its own line.
+        Radar detection may be marked on the frequency line or on its own line. A DFS
+        channel is disabled unless *dfs_usable*.
         """
         # Matches both active and disabled header lines
         header_re = re.compile(
@@ -512,7 +587,7 @@ class ChannelManager:
             nonlocal current_power, current_no_ir, current_dfs
             if current_freq is not None and current_chan is not None:
                 disabled = (
-                    current_disabled or current_no_ir or (current_dfs and not show_dfs_channels)
+                    current_disabled or current_no_ir or (current_dfs and not dfs_usable)
                     or _long_cac(current_chan, current_freq)
                 )
                 channels.append(ChannelInfo(
@@ -552,7 +627,21 @@ class ChannelManager:
         """Query ``iw`` and split results into 2.4 GHz / 5 GHz bands."""
         phy = self._get_phy_for_interface(interface)
         output = execute_iw(["phy" + phy, "channels"])
-        all_channels = self._parse_iw_phy_output(output, show_dfs_channels=self._show_dfs_channels(interface))
+        try:
+            capabilities = parse_phy_capabilities(execute_iw(["phy" + phy, "info"]))
+        except CommandError as exc:
+            # Without the reading only 20 MHz, 802.11n and the encryptions every
+            # radio has are offered, and no DFS channel; the next invalidation reads it again.
+            logger.warning("Cannot read capabilities of %s: %s", interface, exc)
+            capabilities = RadioCapabilities()
+        # A DFS channel needs both: the choice of the configuration and the radar check of the driver.
+        dfs_usable = self._enable_dfs_channels(interface) and bool(capabilities.dfs_widths("5ghz"))
+        if self._enable_dfs_channels(interface) and not dfs_usable:
+            logger.warning(
+                "%s has enable_dfs_channels: true, but its driver cannot do the radar check of "
+                "an access point: no DFS channel is offered", interface,
+            )
+        all_channels = self._parse_iw_phy_output(output, dfs_usable=dfs_usable)
 
         ch_24: list[ChannelInfo] = []
         ch_5: list[ChannelInfo] = []
@@ -563,14 +652,6 @@ class ChannelManager:
                 ch_5.append(ch)
             # Anything else (6 GHz) is ignored: Wi-Lab cannot create a 6 GHz
             # network, and 6 GHz reuses channel numbers such as 149.
-
-        try:
-            capabilities = parse_phy_capabilities(execute_iw(["phy" + phy, "info"]))
-        except CommandError as exc:
-            # Without the reading only 20 MHz, 802.11n and the encryptions every
-            # radio has are offered; the next invalidation reads it again.
-            logger.warning("Cannot read capabilities of %s: %s", interface, exc)
-            capabilities = RadioCapabilities()
 
         result = InterfaceChannels(
             interface=interface,

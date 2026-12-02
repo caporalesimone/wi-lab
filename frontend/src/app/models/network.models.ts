@@ -178,15 +178,15 @@ export interface NetworkStatus {
   clients: ClientInfo[] | null;
 }
 
-/** POST /access-point/{reservation_id} body: only radio and wifi are required. */
+/** POST /access-point/{reservation_id} body: every section is required. */
 export interface NetworkCreateRequest {
   radio: {
     band: string;
     channel: number;
     channel_width?: ChannelWidth;
     wifi_generation?: WifiGeneration;
-    /** Default true; false: only clients of wifi_generation or newer. */
-    enable_generation_fallback?: boolean;
+    /** Required. true: older clients can also connect; false: only clients of wifi_generation or newer. */
+    enable_generation_fallback: boolean;
     /** Default true; false: the AP announces none of the optional 802.11n/ac features. */
     enable_ht_vht_capab?: boolean;
     tx_power_level: number;
@@ -196,8 +196,8 @@ export interface NetworkCreateRequest {
     hidden?: boolean;
     security: { encryption: string; password?: string };
   };
-  internet?: { enabled?: boolean };
-  captive_portal?: { enabled?: boolean };
+  internet: { enabled: boolean };
+  captive_portal: { enabled: boolean };
 }
 
 export interface ClientInfo {

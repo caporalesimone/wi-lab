@@ -38,7 +38,8 @@ RESPONSE=$(mktemp)
 trap 'rm -f "$RESPONSE"' EXIT
 HTTP_CODE=""
 for ATTEMPT in $(seq 1 $MAX_RETRIES); do
-    HTTP_CODE=$(curl -s -o "$RESPONSE" -w "%{http_code}" -H "Authorization: Bearer $TOKEN" "$STATUS_URL")
+    # `|| true`: a refused connection (curl exit 7) must not end the script: the loop repeats.
+    HTTP_CODE=$(curl -s -o "$RESPONSE" -w "%{http_code}" -H "Authorization: Bearer $TOKEN" "$STATUS_URL" || true)
     if [ "$HTTP_CODE" = "200" ] && grep -q '"status"' "$RESPONSE"; then
         state_set TEST_HEALTH_OK "1"
         log_success "API is answering (attempt $ATTEMPT/$MAX_RETRIES): $(head -c 120 "$RESPONSE")"

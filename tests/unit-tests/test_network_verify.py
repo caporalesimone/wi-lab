@@ -127,7 +127,7 @@ def test_lost_isolation_rules_are_restored(firewall):
 def running(monkeypatch, context):
     config = context.config
     mgr = context.manager
-    device = config.antennas[0].device_id
+    device = config.customize_antennas[0].device_id
     status = active_network(interface=device, subnet="192.168.10.0/24")
     monkeypatch.setitem(mgr.active, device, status)
     monkeypatch.setattr(mgr.nat_manager, "verify", Mock(return_value=[]))
@@ -247,7 +247,7 @@ def test_failed_check_skips_the_watchdog_round(monkeypatch, context):
 
 
 def test_a_failed_nat_check_does_not_hide_a_missing_host_guard(monkeypatch, running):
-    """Fable FS-7: no default route makes the NAT check fail, but a lost guard still restores the network."""
+    """FS-7: no default route makes the NAT check fail, but a lost guard still restores the network."""
     mgr, device = running
     monkeypatch.setattr(manager_module, "execute_ip", lambda args: f"inet 192.168.10.1/24 scope global {device}")
     monkeypatch.setattr(mgr.nat_manager, "verify", Mock(side_effect=RuntimeError("no default route")))

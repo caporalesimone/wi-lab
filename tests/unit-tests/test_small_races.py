@@ -133,7 +133,7 @@ def test_runtime_cleanup_never_raises(monkeypatch):
 @pytest.mark.parametrize("read", ["get_status", "active_status"])
 def test_a_read_of_an_expired_network_never_raises(monkeypatch, context, read):
     manager = context.manager
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setitem(manager.active, device, active_network(interface=device, deadline=0.0))
     monkeypatch.setattr(manager, "stop_network", Mock(side_effect=RuntimeError("iptables locked")))
     answer = getattr(manager, read)(device)
@@ -142,7 +142,7 @@ def test_a_read_of_an_expired_network_never_raises(monkeypatch, context, read):
 
 
 def test_a_network_started_after_a_clock_step_keeps_the_reservation_deadline(monkeypatch, context):
-    """Fable Scan FS-3 (hole in STAB-5): the start uses the reservation's monotonic deadline."""
+    """FS-3 (hole in STAB-5): the start uses the reservation's monotonic deadline."""
     import time
 
     from wilab.api.routes import network as network_routes
@@ -156,7 +156,7 @@ def test_a_network_started_after_a_clock_step_keeps_the_reservation_deadline(mon
 
 
 def test_start_network_keeps_the_reservation_deadline_after_a_clock_step(monkeypatch):
-    """Fable FS-3: a start after the wall clock jumped 2 h ahead does not expire at once."""
+    """FS-3: a start after the wall clock jumped 2 h ahead does not expire at once."""
     import time
 
     from conftest import configured_devices
@@ -171,7 +171,7 @@ def test_start_network_keeps_the_reservation_deadline_after_a_clock_step(monkeyp
         (mgr.hostapd_manager, "start", Mock()), (mgr.hostapd_manager, "stop", Mock()),
     ):
         monkeypatch.setattr(target, name, value)
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     shown_expiry = time.time() + 3600            # the wall time fixed when the reservation was made
     deadline = time.monotonic() + 3600           # the reservation's monotonic deadline
     real_time = time.time

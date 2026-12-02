@@ -59,18 +59,8 @@ class TxPowerControl:
             return None
         return min(levels_dbm, key=lambda lvl: abs(levels_dbm[lvl] - reported_dbm))
 
-    def set_level(self, interface: str, level: int, channel: int) -> dict:
-        """
-        Set TX power for interface.
-
-        Args:
-            interface: WiFi interface
-            level: Power level 1-4
-            channel: WiFi channel
-
-        Returns:
-            Dict with tx power info
-        """
+    def set_level(self, interface: str, level: int, channel: int) -> None:
+        """Set the TX power of *interface* to *level* (1 to 4) for *channel*; ValueError if it fails."""
         if level not in [1, 2, 3, 4]:
             raise ValueError("TX power level must be 1-4")
         caps = self.channel_capabilities(interface, channel)
@@ -84,19 +74,6 @@ class TxPowerControl:
         except CommandError as e:
             raise ValueError(f"Failed to set txpower: {e}") from e
 
-        power_after = None
-        result = {
-            "interface": interface,
-            "max_dbm": caps["max_dbm"],
-            "levels_dbm": levels_dbm,
-            "tx_power": {
-                "requested_level": level,
-                "reported_level": self.reported_level(levels_dbm, power_after),
-                "reported_dbm": power_after,
-            },
-        }
-        return result
-
     def status(
         self, device_id: str, interface: str, channel: int | None, requested_level: int,
     ) -> NetworkTxPower:
@@ -108,11 +85,7 @@ class TxPowerControl:
                 caps = self.channel_capabilities(interface, channel)
                 levels_dbm = self.levels_dbm(caps["max_dbm"])
                 reported_dbm = self.read_dbm(interface)
-                if reported_dbm is not None:
-                    reported_level = min(
-                        levels_dbm,
-                        key=lambda lvl: abs(levels_dbm[lvl] - reported_dbm),  # type: ignore[operator]
-                    )
+                reported_level = self.reported_level(levels_dbm, reported_dbm)
             except Exception as exc:
                 logger.warning("Failed to build tx_power status for %s: %s", device_id, exc)
 

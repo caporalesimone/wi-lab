@@ -1,4 +1,4 @@
-"""Validation of the network creation request (Fable BUG-1)."""
+"""Validation of the network creation request (BUG-1)."""
 
 import pytest
 from pydantic import ValidationError

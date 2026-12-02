@@ -11,7 +11,7 @@ matching profile connect by themselves, as on operator Wi-Fi.
 
 ## Implementation Tasks
 
-- [ ] Requires 802.1X ([enterprise.md](../security/enterprise.md))
+- [ ] Requires 802.1X ([enterprise.md](../../5.x/activities/wpa-enterprise.md))
 - [ ] hostapd `hs20=1`, `interworking=1`, `roaming_consortium`, `domain_name`, NAI realm
 - [ ] Create section `passpoint` with the announced identifiers
 - [ ] Document how to install a matching profile on Android and iOS
