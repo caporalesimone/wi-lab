@@ -728,6 +728,26 @@ class TestAccessPointOpenApi:
         assert envelope['properties']['detail'] == {'$ref': '#/components/schemas/ErrorDetail'}
         assert {'code', 'reason'} <= set(schema['components']['schemas']['ErrorDetail']['required'])
 
+    def test_each_field_of_an_error_example_is_in_error_detail(self, client, valid_token):
+        """RV-12: a generated API client gets each field of `detail` typed (`ended_reason` of 1014)."""
+        schema = client.get('/openapi.json', headers={'Authorization': valid_token}).json()
+        properties = set(schema['components']['schemas']['ErrorDetail']['properties'])
+        assert schema['components']['schemas']['ErrorDetail']['properties']['ended_reason']['type'] == [
+            'string', 'null']
+        seen: set[str] = set()
+        for path, item in schema['paths'].items():
+            for method, operation in item.items():
+                for code, response in operation.get('responses', {}).items():
+                    if not code.isdigit() or int(code) < 400:
+                        continue
+                    examples = response.get('content', {}).get('application/json', {}).get('examples', {})
+                    for name, example in examples.items():
+                        detail = example['value']['detail']
+                        missing = set(detail) - properties
+                        assert not missing, f'{method.upper()} {path} {code} {name}: {missing}'
+                        seen |= set(detail)
+        assert {'ended_reason', 'next_available_at', 'next_available_in'} <= seen
+
 
 class TestInternetControlEndpoints:
     """Tests for internet enable/disable endpoints."""

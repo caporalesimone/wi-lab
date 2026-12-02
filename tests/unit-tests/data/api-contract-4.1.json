@@ -916,6 +916,12 @@
     "code": {
      "type": "integer"
     },
+    "ended_reason": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
     "message": {
      "type": "string"
     },

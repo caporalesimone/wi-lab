@@ -124,6 +124,12 @@ ERROR_SCHEMAS: dict[str, Any] = {
                 "type": ["integer", "null"],
                 "description": "Only with code 1005: seconds until the next antenna becomes free; null if no release is scheduled.",
             },
+            "ended_reason": {
+                "type": ["string", "null"],
+                "description": "Only with code 1014: null if the key was used with a different body, else the "
+                "reason of the reservation that ended (reservation_released, reservation_expired or "
+                "reservation_invalidated).",
+            },
         },
     },
     "ErrorResponse": {

@@ -18,6 +18,7 @@ _SENT_ONLY_SOMETIMES = {
     "captive_authorized",   # only when the access point has a captive portal
     "next_available_at",    # only with the error code 1005
     "next_available_in",    # only with the error code 1005
+    "ended_reason",         # only with the error code 1014
 }
 
 
