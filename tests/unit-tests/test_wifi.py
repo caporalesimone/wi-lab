@@ -212,7 +212,8 @@ class TestNetworkLifecycle:
             encryption='wpa2',
             password='testpass123',
             band='2.4ghz',
-            tx_power_level=4
+            tx_power_level=4,
+            internet_enabled=True,
         )
 
         status = mgr.start_network('wls16', req)
@@ -223,7 +224,7 @@ class TestNetworkLifecycle:
         assert status.encryption == 'wpa2'
         assert status.band == '2.4ghz'
         assert status.subnet == '192.168.120.0/24'
-        assert status.internet_enabled is True  # Default from config
+        assert status.internet_enabled is True  # From the request
 
     @pytest.mark.parametrize("failure", ["ap", "readiness_timeout", "gateway", "dhcp"])
     def test_partial_start_is_rolled_back(self, monkeypatch, tmp_path, failure):

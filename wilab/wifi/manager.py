@@ -319,10 +319,6 @@ class NetworkManager:
         st = self.active.get(device_id)
         if st is None or device_id in self._stop_failed:
             return False
-        internet = (
-            req.internet_enabled if req.internet_enabled is not None
-            else self.config.internet_enabled_by_default
-        )
         running = (
             st.ssid, st.password or None, st.encryption, st.band, st.channel, bool(st.hidden),
             st.channel_width or 20, st.wifi_generation or 4, st.enable_generation_fallback,
@@ -332,7 +328,7 @@ class NetworkManager:
         asked = (
             req.ssid, req.password or None, req.encryption, req.band, req.channel, req.hidden,
             req.channel_width, req.wifi_generation, req.enable_generation_fallback,
-            req.enable_ht_vht_capab, internet,
+            req.enable_ht_vht_capab, req.internet_enabled,
             req.captive_portal, req.tx_power_level,
         )
         return running == asked
@@ -501,12 +497,7 @@ class NetworkManager:
                 ) from e
             raise StartupFailure(str(e), stage="interface") from e
 
-        # Determine internet enabled status
-        internet_enabled = (
-            req.internet_enabled
-            if req.internet_enabled is not None
-            else self.config.internet_enabled_by_default
-        )
+        internet_enabled = req.internet_enabled
 
         # The route checked the same before (422); this picks the channel block
         # and covers starts that do not come from the API (watchdog restore).

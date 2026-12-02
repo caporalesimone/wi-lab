@@ -297,10 +297,10 @@ _CREATE_BODY_EXAMPLES: dict = {
     "wpa2_network": {
         "summary": "2.4 GHz WPA2 access point, every optional field at its default",
         "description": "Required: radio.band, radio.channel, radio.enable_generation_fallback, "
-        "radio.tx_power_level, wifi.ssid, wifi.security.encryption, and wifi.security.password "
-        "unless the encryption is open. Optional, shown with their defaults: radio.channel_width, "
-        "radio.wifi_generation, radio.enable_ht_vht_capab (keep the default), wifi.hidden, "
-        "internet.enabled (default from the server configuration), captive_portal.enabled.",
+        "radio.tx_power_level, wifi.ssid, wifi.security.encryption, wifi.security.password "
+        "unless the encryption is open, internet.enabled and captive_portal.enabled. Optional, "
+        "shown with their defaults: radio.channel_width, radio.wifi_generation, "
+        "radio.enable_ht_vht_capab (keep the default), wifi.hidden.",
         "value": {
         "radio": {
             "band": "2.4ghz", "channel": 5, "channel_width": 20,
@@ -447,10 +447,10 @@ def start_network(
 
     **Body:** settings are grouped in `radio`, `wifi` (with `security`),
     `internet` and `captive_portal`, the same sections as `GET /access-point/{reservation_id}`.
-    Only `radio` and `wifi` are required.
+    All four sections are required. `internet.enabled` and `captive_portal.enabled`
+    are required too: send `true` or `false`. `null` is not accepted.
 
-    **Captive portal** (optional `captive_portal.enabled`, default `false`; omitted means
-    no portal): each client that joins is held behind a simple portal page on the
+    **Captive portal** (`captive_portal.enabled: true`): each client that joins is held behind a simple portal page on the
     gateway (`http://<gateway>:8081/`, the port being `captive_portal_port` in the
     configuration; reported as `captive_portal.url`). Until it
     presses **Sign in**, its DNS queries resolve to the gateway, its HTTP requests

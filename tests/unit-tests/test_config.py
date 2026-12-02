@@ -41,7 +41,6 @@ class TestConfigLoading:
         """Test that config has correct default values."""
         cfg = load_config()
         assert cfg.api_port == 8080
-        assert cfg.internet_enabled_by_default is True
         assert cfg.min_timeout == 60
         assert cfg.max_timeout == 86400  # 24 hours
 
@@ -182,7 +181,7 @@ def test_the_api_can_use_80_with_the_portal_elsewhere():
 
 @pytest.mark.parametrize("key", [
     "api_port", "captive_portal_port", "max_timeout", "min_timeout", "allow_unlimited_reservation",
-    "upstream_interface", "country_code", "protected_commands_password", "internet_enabled_by_default",
+    "upstream_interface", "country_code", "protected_commands_password",
     "cors_origins", "antenna_selection",
 ])
 def test_every_setting_is_required(key):
@@ -292,3 +291,10 @@ def test_a_yaml_syntax_error_is_a_clear_exit_not_a_traceback(tmp_path):
 def test_an_unreadable_config_is_a_clear_exit(tmp_path):
     with pytest.raises(SystemExit, match="cannot be read"):
         load_config(str(tmp_path))   # a directory
+
+
+def test_the_removed_internet_enabled_by_default_is_ignored():
+    """RV-02: an old config.yaml with `internet_enabled_by_default` still loads."""
+    config = make_config(auth_token="t", dhcp_base_network="192.168.120.0/24", dns_server="8.8.8.8",
+                         internet_enabled_by_default=True)
+    assert not hasattr(config, "internet_enabled_by_default")

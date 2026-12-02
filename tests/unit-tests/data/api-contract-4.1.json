@@ -751,10 +751,12 @@
    "additionalProperties": false,
    "properties": {
     "enabled": {
-     "default": false,
      "type": "boolean"
     }
    },
+   "required": [
+    "enabled"
+   ],
    "type": "object"
   },
   "ChannelOption": {
@@ -997,16 +999,12 @@
    "additionalProperties": false,
    "properties": {
     "enabled": {
-     "anyOf": [
-      {
-       "type": "boolean"
-      },
-      {
-       "type": "null"
-      }
-     ]
+     "type": "boolean"
     }
    },
+   "required": [
+    "enabled"
+   ],
    "type": "object"
   },
   "IpInfo": {
@@ -1078,6 +1076,8 @@
     }
    },
    "required": [
+    "captive_portal",
+    "internet",
     "radio",
     "wifi"
    ],

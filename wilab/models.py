@@ -44,10 +44,10 @@ class NetworkCreateRequest(BaseModel):
     )
     band: str = Field(pattern=r"^(2\.4ghz|5ghz)$")
     hidden: bool = False
-    internet_enabled: bool | None = None
+    internet_enabled: bool = False
     captive_portal: bool = Field(
         False,
-        description="Optional; omitted or false means no captive portal. When true, new clients "
+        description="Required. False: no captive portal. When true, new clients "
         "are put behind a simulated captive portal: DNS and HTTP are redirected to a portal page "
         "on the gateway and other traffic is blocked until the client presses its sign-in button. "
         "Only that client is released.",
@@ -358,29 +358,26 @@ class InternetSettings(BaseModel):
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    enabled: bool | None = Field(
-        None, description="NAT to the upstream network; omitted means the server default "
-        "(`internet_enabled_by_default`)",
-    )
+    enabled: bool = Field(description="Required. True: NAT to the upstream network. False: no Internet access")
 
 
 class CaptivePortalSettings(BaseModel):
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    enabled: bool = Field(False, description=_doc("captive_portal"))
+    enabled: bool = Field(description=_doc("captive_portal"))
 
 
 class NetworkCreateBody(BaseModel):
-    """Body of `POST /access-point/{reservation_id}`. Only `radio` and `wifi` are required."""
+    """Body of `POST /access-point/{reservation_id}`. Every section is required."""
 
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
     model_config = ConfigDict(extra="forbid", strict=True)
 
     radio: RadioSettings
     wifi: WifiSettings
-    internet: InternetSettings = Field(default_factory=InternetSettings)
-    captive_portal: CaptivePortalSettings = Field(default_factory=CaptivePortalSettings)
+    internet: InternetSettings
+    captive_portal: CaptivePortalSettings
     _request: NetworkCreateRequest | None = PrivateAttr(None)
 
     @model_validator(mode="after")

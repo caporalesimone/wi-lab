@@ -26,7 +26,7 @@ MOCK_PHY_INFO = (Path(__file__).parent / "data" / "iw_phy_info_mt7921u.txt").rea
 REQUIRED_SETTINGS = {
     "log_level": "INFO", "api_port": 8080, "captive_portal_port": 8081, "max_timeout": 86400, "min_timeout": 60,
     "allow_unlimited_reservation": False, "upstream_interface": "auto", "country_code": "IT",
-    "protected_commands_password": None, "internet_enabled_by_default": True, "cors_origins": None,
+    "protected_commands_password": None, "cors_origins": None,
     "antenna_selection": "round_robin",
     "watchdog": {"ap_restores": {"limit": 3, "window_minutes": 60},
                  "dhcp_restarts": {"limit": 3, "window_minutes": 60}},
@@ -64,7 +64,7 @@ def active_network(interface: str, **fields: Any) -> ActiveNetwork:
     """
     settings: dict[str, Any] = {
         "ssid": "test", "channel": 6, "password": None, "encryption": "open", "band": "2.4ghz",
-        "hidden": False, "internet_enabled": None, "captive_portal": False, "tx_power_level": 4,
+        "hidden": False, "internet_enabled": False, "captive_portal": False, "tx_power_level": 4,
         "channel_width": 20, "wifi_generation": 4,
     }
     own = {key: fields.pop(key) for key in list(fields) if key in _NETWORK_FIELDS}
@@ -424,13 +424,16 @@ def network_body(**flat):
     """The sectioned create body (radio, wifi, internet, captive_portal) from flat fields.
 
     Unknown keys stay at the top level, so invalid bodies can still be built.
-    `radio.enable_generation_fallback` is required: it is true when the test does not set it,
-    and `enable_generation_fallback=None` leaves it out.
+    The required fields `radio.enable_generation_fallback`, `internet.enabled` and
+    `captive_portal.enabled` get `True`, `True` and `False` when the test does not set them;
+    `None` leaves the field out.
     """
     body: dict = {}
-    flat.setdefault("enable_generation_fallback", True)
-    if flat["enable_generation_fallback"] is None:
-        del flat["enable_generation_fallback"]
+    for key, default in (("enable_generation_fallback", True), ("internet_enabled", True),
+                         ("captive_portal", False)):
+        flat.setdefault(key, default)
+        if flat[key] is None:
+            del flat[key]
     radio = {key: flat.pop(key) for key in _RADIO_FIELDS if key in flat}
     security = {key: flat.pop(key) for key in ("encryption", "password") if key in flat}
     wifi = {key: flat.pop(key) for key in ("ssid", "hidden") if key in flat}

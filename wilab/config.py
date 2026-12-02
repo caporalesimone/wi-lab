@@ -122,7 +122,6 @@ class AppConfig(BaseModel):
     # Required (NET-8): the DNS server handed to Wi-Fi clients. No default: any
     # address chosen here would be wrong on some network.
     dns_server: str
-    internet_enabled_by_default: bool
     # Optional display names and settings of the discovered radios (`antennas:`),
     # as read from config.yaml; never changed at runtime (ARCH-4).
     antennas: list[NetworkEntry] = Field(default_factory=list)

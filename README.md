@@ -112,7 +112,6 @@ antenna_selection: least_reserved      # sequential | round_robin | least_reserv
 dhcp_base_network: "192.168.120.0/24"   # Starting subnet for AP allocation
 upstream_interface: "auto"
 dns_server: "208.67.222.222"            # DNS handed to Wi-Fi clients
-internet_enabled_by_default: true
 country_code: "IT"                      # WiFi regulatory domain
 # hostapd_debug_dir: "/var/log/wilab/hostapd"   # optional: reports of failed hostapd starts
 

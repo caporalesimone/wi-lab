@@ -16,6 +16,11 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 **API** (the details are in [API documentation](#-api-documentation-410))
 
 - `radio.enable_generation_fallback` is required in the create body. A body without it answers `422`.
+- `internet.enabled` and `captive_portal.enabled` are required in the create body, with `true` or `false`.
+
+**Configuration**
+
+- `internet_enabled_by_default` is removed. The server ignores it in an old `config.yaml`.
 
 ### 🐛 Bug Fixes
 

@@ -26,16 +26,43 @@ def _body(**sections):
     body = {
         "radio": {"band": "2.4ghz", "channel": 6, "enable_generation_fallback": True, "tx_power_level": 4},
         "wifi": {"ssid": "net", "security": {"encryption": "wpa2", "password": "testpass123"}},
+        "internet": {"enabled": True},
+        "captive_portal": {"enabled": False},
     }
     body.update(sections)
     return body
 
 
 class TestCreateBody:
-    def test_only_radio_and_wifi_are_required(self):
+    def test_optional_radio_and_wifi_fields_get_their_defaults(self):
         req = NetworkCreateBody(**_body()).to_request()
         assert (req.channel_width, req.wifi_generation, req.hidden) == (20, 4, False)
-        assert req.internet_enabled is None and req.captive_portal is False
+        assert req.internet_enabled is True and req.captive_portal is False
+
+    @pytest.mark.parametrize("section", ["internet", "captive_portal"])
+    def test_internet_and_captive_portal_are_required_and_explicit(self, section):
+        """RV-02: no default and no null for the two sections and for their `enabled`."""
+        app = create_app()
+
+        @app.post("/probe")
+        def probe(body: NetworkCreateBody) -> None:
+            return None
+
+        client = TestClient(app)
+        missing = _body()
+        del missing[section]
+        for body, message in (
+            (missing, f"{section}: Field required"),
+            (_body(**{section: None}), f"{section}: Input should be a valid dictionary"),
+            (_body(**{section: {}}), f"{section}.enabled: Field required"),
+            (_body(**{section: {"enabled": None}}), f"{section}.enabled: Input should be a valid boolean"),
+        ):
+            answer = client.post("/probe", json=body)
+            assert answer.status_code == 422, body
+            assert answer.json()["detail"]["message"].startswith(message), answer.json()
+        for value in (True, False):
+            req = NetworkCreateBody(**_body(**{section: {"enabled": value}})).to_request()
+            assert (req.internet_enabled if section == "internet" else req.captive_portal) is value
 
     def test_sections_map_to_the_settings(self):
         req = NetworkCreateBody(**_body(
@@ -180,7 +207,7 @@ class TestUnknownFields:
         (lambda b: b.update({"captive-portal": {"enabled": True}}), "captive-portal"),
         (lambda b: b["radio"].update({"chanel": 6}), "radio.chanel"),
         (lambda b: b["wifi"]["security"].update({"passwd": "x"}), "wifi.security.passwd"),
-        (lambda b: b.update({"internet": {"enable": True}}), "internet.enable"),
+        (lambda b: b["internet"].update({"enable": True}), "internet.enable"),
     ])
     def test_unknown_field_in_the_create_body_is_422_with_its_path(self, change, path):
         app = create_app()

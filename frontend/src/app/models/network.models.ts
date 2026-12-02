@@ -178,7 +178,7 @@ export interface NetworkStatus {
   clients: ClientInfo[] | null;
 }
 
-/** POST /access-point/{reservation_id} body: only radio and wifi are required. */
+/** POST /access-point/{reservation_id} body: every section is required. */
 export interface NetworkCreateRequest {
   radio: {
     band: string;
@@ -196,8 +196,8 @@ export interface NetworkCreateRequest {
     hidden?: boolean;
     security: { encryption: string; password?: string };
   };
-  internet?: { enabled?: boolean };
-  captive_portal?: { enabled?: boolean };
+  internet: { enabled: boolean };
+  captive_portal: { enabled: boolean };
 }
 
 export interface ClientInfo {

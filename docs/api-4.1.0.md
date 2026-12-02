@@ -308,10 +308,10 @@ the values that the antenna accepts.
 | `wifi.security` | body | object | yes | — | The security settings. |
 | `wifi.security.encryption` | body | `open`, `wpa1`, `wpa2`, `wpa3`, `wpa2-wpa3` | yes | — | The value must be in `encryptions` of the capabilities. `wpa1` (TKIP) is legacy and not secure: only with `wifi_generation` 4 at 20 MHz. `wpa` is not accepted: use `wpa2`. |
 | `wifi.security.password` | body | string or `null` | conditional | `null` | Necessary with each encryption except `open`: 8 to 63 bytes in UTF-8, no control characters. With `open`, send `null`. |
-| `internet` | body | object | no | `null` (all the defaults) | The Internet settings. |
-| `internet.enabled` | body | boolean or `null` | no | `null` (the server configuration) | `true`: the clients can get to the Internet (NAT). `false`: no Internet access. `null`: the server configuration gives the value. You can change it later with `set_internet`. |
-| `captive_portal` | body | object | no | `null` (all the defaults) | The captive portal settings. |
-| `captive_portal.enabled` | body | boolean | no | `false` | `true`: each new client stays behind a portal page until it pushes the sign-in button. See the [API client guide, 8.8](api-client-guide-4.1.0.md#88-captive-portal). |
+| `internet` | body | object | yes | — | The Internet settings. `null` is not accepted. |
+| `internet.enabled` | body | boolean | yes | — | `true`: the clients can get to the Internet (NAT). `false`: no Internet access. `null` is not accepted. You can change it later with `set_internet`. |
+| `captive_portal` | body | object | yes | — | The captive portal settings. `null` is not accepted. |
+| `captive_portal.enabled` | body | boolean | yes | — | `true`: each new client stays behind a portal page until it pushes the sign-in button. `false`: no portal. `null` is not accepted. See the [API client guide, 8.8](api-client-guide-4.1.0.md#88-captive-portal). |
 
 **Answer `202`:** the start began. `state` is `starting` and `active` is `false`. The same
 answer comes if you send the same body again while the start runs.
