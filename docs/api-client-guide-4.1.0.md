@@ -95,7 +95,7 @@ Each answer leads to one of six actions. The [Error codes](error-codes.md) use t
 2. **`409 / 1005` is ordinary contention.** Repeat after `detail.next_available_in` seconds. If
    it is `null`, use a backoff of 10 s to 60 s.
 3. **Never repeat** a `401`, `403`, `422`, `500`, `503 / 1003` or a different `409`. Correct the
-   request or the state first.
+   request or the state first. The exceptions of `503 / 1003` are in [10.2](#102-reserve).
 4. **The server retries the radio failures itself** during a create. The API client never repeats
    a create because a start failed ([11](#11-radio-failures-such-as-a-hostapd-crash)).
 5. **A lost answer is not an answer of the server.** What to do depends on the operation
@@ -186,6 +186,20 @@ sequenceDiagram
     C->>W: DELETE /reservations/{id}
     W-->>C: 200 released (the access point is also stopped)
 ```
+
+### 1.4 After a start of the service
+
+**Recommendation, not a rule of the server.** After a start of the service, wait until the
+service has run for 5 minutes. Then start to use Wi-Lab. During this time, the drivers and the
+antennas become stable, and the discovery finds each antenna.
+
+1. Read `uptime_seconds` of `GET /status`.
+2. If `uptime_seconds` is less than 300, wait `300 - uptime_seconds` seconds.
+3. If `uptime_seconds` is 300 or more, do not wait.
+
+The server does not refuse a request during the first 5 minutes. An API client that does not wait
+must obey the exception of `503 / 1003` in [10.2](#102-reserve). After the 5 minutes, the start of
+the service is not the cause of a `503 / 1003`: STOP.
 
 ## 2. Task 1: reserve an antenna
 
@@ -1117,7 +1131,7 @@ meaning of each code is in [Error codes](error-codes.md).
 | `409 / 1014` | FIX | — | — | The `Idempotency-Key` was used with a different body (`detail.ended_reason: null`), or its reservation ended (`detail.ended_reason` is `reservation_released`, `reservation_expired` or `reservation_invalidated`). A new reservation needs a new key. |
 | `503 / 1002` + `Retry-After: 10` | REPEAT | `Retry-After` (10 s) | 10 minutes for the reserve ([14](#14-times-and-timeouts)) | An antenna is in recovery (USB reset). It can come back. `Retry-After` is a polling interval, not a promise. Repeat with the same key. With `interface`: that antenna is in recovery; wait, or reserve with `interface: null`. |
 | `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 10 minutes for the reserve ([14](#14-times-and-timeouts)) | A request with the same key still runs after 10 s. Repeat with the same key. |
-| `503 / 1003` | STOP | — | — | No antenna is usable and no recovery runs. Exception 1: immediately after a service start, wait a maximum of 30 s for the discovery, read `GET /status`, then reserve one time more. Exception 2: with `interface`, that antenna is quarantined: reserve without `interface`. |
+| `503 / 1003` | STOP | — | — | No antenna is usable and no recovery runs. Exception 1: immediately after a service start, wait a maximum of 30 s for the discovery, read `GET /status`, then reserve one time more. To prevent it, obey the recommendation of [1.4](#14-after-a-start-of-the-service). Exception 2: with `interface`, that antenna is quarantined: reserve without `interface`. |
 | `422` | FIX | — | — | `duration_seconds` is out of the limits (`reservation_policy` of `GET /antennas`), or `0` while unlimited reservations are off, or `interface` is not a managed antenna, or the header `Idempotency-Key` is missing or not valid. |
 
 ### 10.3 Capabilities
@@ -1250,7 +1264,7 @@ client sees and what it must do.
 | 2 | All antennas are reserved by other API clients. | `409 / 1005` on the reserve, with `next_available_in`. | Wait `next_available_in` seconds (or 10 s to 60 s if `null`), then reserve again. Stop when your test cannot wait more. |
 | 3 | No antenna is free, and an antenna is in USB recovery. | `503 / 1002` with `Retry-After: 10` on the reserve. | Repeat after `Retry-After`. After 10 minutes, STOP. |
 | 4 | No antenna is usable, and no recovery runs. | `503 / 1003` on the reserve. | STOP. Read `GET /status` one time and tell an operator. |
-| 5 | The service started a short time ago. | `503 / 1003` on the reserve. | Wait 30 s, then reserve one more time. If the answer is the same, STOP. |
+| 5 | The service started a short time ago. | `503 / 1003` on the reserve. | Wait 30 s, then reserve one more time. If the answer is the same, STOP. To prevent this scenario, obey the recommendation of [1.4](#14-after-a-start-of-the-service). |
 | 6 | The duration is outside the limits. | `422` on the reserve. | Read `reservation_policy` of `GET /antennas`, and correct `duration_seconds`. |
 | 7 | The body of the create has an error. | `422` on the create. The message starts with the field. | Correct that field. The server did not touch the antenna. |
 | 8 | The antenna cannot do the requested setting (encryption, channel, width, generation). | `422` on the create. | Read the capabilities ([3.1](#31-select-the-type-of-access-point)), and select a setting that the antenna supports. Or release, reserve again, and try a different antenna. |
