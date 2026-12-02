@@ -1141,7 +1141,7 @@ meaning of each code is in [Error codes](error-codes.md).
 | Answer | Action | Wait before the repeat | Maximum | Notes |
 |---|---|---|---|---|
 | `200` | DONE | — | — | Build the body. |
-| `503` (no `Retry-After`) | REPEAT | 5 s | 3 times | The radio cannot be read now (unplugged or in a reset). Alternative: create with the safe default (20 MHz, 802.11n), or release and reserve again. |
+| `503` (no `Retry-After`) | REPEAT | 5 s | 3 requests in total: the first request and 2 repeats | The radio cannot be read now (unplugged or in a reset). Alternative: create with the safe default (20 MHz, 802.11n), or release and reserve again. |
 | `404` | FIX | — | — | No managed antenna has this interface. If the interface came from your reservation, release it and reserve again. |
 
 ### 10.4 Create
@@ -1238,7 +1238,7 @@ for a safe repeat. The other operations are safe to repeat without a key.
 
 | Operation | After a lost answer | How to know the result |
 |---|---|---|
-| All `GET` operations | Repeat immediately. A `GET` changes nothing. | — |
+| All `GET` operations | Repeat. A `GET` changes nothing. | — |
 | `POST /reservations` | Send the same body again, **with the same `Idempotency-Key`**. Never make a new key for a repeat. See [7.2](#72-the-idempotency-key). | `200`: the reservation. If the first request reserved an antenna, it is the same `reservation_id`: the server does not reserve a second antenna. If the first request did not arrive, the server reserves now. `409 / 1014` with an `ended_reason`: the first request reserved an antenna, and that reservation ended. Make a new key and reserve again. |
 | `POST /access-point/{reservation_id}` | Send the same body again, or poll `GET /access-point/{reservation_id}`. | `202`: the start runs. `200`: the access point runs. The same body never starts a second access point. If the poll shows `state: reserved`, the request did not arrive: send it again. |
 | `DELETE /access-point/{reservation_id}` | Repeat. | `200` or `409 / 1007`: stopped. `409 / 1007` means that the first request stopped the access point. |
@@ -1247,9 +1247,9 @@ for a safe repeat. The other operations are safe to repeat without a key.
 | Start a QoS profile | Repeat. | `409 / 1010` means that a profile runs: read `GET /reservations/{reservation_id}/qos/profile`. |
 | Stop a QoS profile | Repeat. | `409 / 1011` means that no profile runs: done. |
 
-- Repeat a maximum of 3 times, with 2 s between the repeats. Then stop and examine the connection
-  to the server. For a reservation, keep the key: when the connection is back, repeat with the
-  same key.
+- Send a maximum of 3 requests in total: the first request and 2 repeats. Wait 2 s before each
+  repeat. Then stop and examine the connection to the server. For a reservation, keep the key:
+  when the connection is back, repeat with the same key.
 - If you make a new key for the repeat of a reservation, the first reservation stays until it
   expires. An **unlimited** reservation then stays until an operator releases it.
 
@@ -1308,8 +1308,8 @@ are late, the request runs them. Do not poll faster than 1 s.
 | `503 / 1012` (stop) | `Retry-After: 5` |
 | `503 / 1002` (reserve) | `Retry-After: 10` |
 | `409 / 1005` (reserve) | `detail.next_available_in` seconds, or a backoff of 10 s to 60 s when it is `null` |
-| `503` of the capabilities (no `Retry-After`) | 5 s, a maximum of 3 times |
-| A lost answer | 2 s, a maximum of 3 times |
+| `503` of the capabilities (no `Retry-After`) | 5 s. A maximum of 3 requests in total: the first request and 2 repeats. |
+| A lost answer | 2 s. A maximum of 3 requests in total: the first request and 2 repeats ([12](#12-what-to-do-after-a-lost-answer)). |
 
 In 4.1.0 these values are fixed for each code. A later version can change them. Thus always read
 the `Retry-After` header: do not write these numbers in the code of the API client.
@@ -1332,7 +1332,9 @@ The other `409` answers are FIX or WAIT ([10](#10-what-to-do-with-each-answer)).
 Obey these rules:
 
 1. Do not count the repeats. Each request can wait in the server before the answer (see the
-   table of the longest times below). Thus a number of repeats does not give a time.
+   table of the longest times below). Thus a number of repeats does not give a time. This rule
+   is for the answers with `Retry-After`. After a lost answer, count the requests
+   ([12](#12-what-to-do-after-a-lost-answer)).
 2. Do not start a repeat if the time now plus `Retry-After` is after the limit. Then change to
    **STOP**.
 3. The last request can wait in the server for the longest time of its operation. Thus the
@@ -1384,19 +1386,24 @@ def send(call, limit_seconds):
         sleep(wait)
 
 
+def send_after_lost_answers(call, limit_seconds):
+    """Send a request. After a lost answer, repeat it: 3 requests in total, 2 s apart."""
+    for attempt in range(3):
+        try:
+            return send(call, limit_seconds)
+        except TransportError:
+            if attempt == 2:
+                raise GiveUp("no answer")  # Examine the connection to the server (chapter 12).
+            sleep(2)
+
+
 def reserve(api, duration_seconds, interface=None):
     # One key for this reservation. Each repeat below uses the same key.
     body = {"duration_seconds": duration_seconds, "interface": interface}
     key = {"Idempotency-Key": str(uuid.uuid4())}
-    for _ in range(3):
-        try:
-            r = send(lambda: api.post("/reservations", json=body, headers=key, timeout=30),
-                     RESERVE_LIMIT)
-            break
-        except TransportError:
-            sleep(2)  # Lost answer: the same key never reserves a second antenna.
-    else:
-        raise GiveUp("no answer")
+    # After a lost answer, the same key never reserves a second antenna.
+    r = send_after_lost_answers(
+        lambda: api.post("/reservations", json=body, headers=key, timeout=30), RESERVE_LIMIT)
     if r.status_code != 200:
         raise ReserveFailed(r.status_code, r.json())  # 409 / 1005: wait; 1014, 422: fix.
     return r.json()
@@ -1404,11 +1411,8 @@ def reserve(api, duration_seconds, interface=None):
 
 def create_ap(api, reservation_id, body, poll_limit=120):
     url = f"/access-point/{reservation_id}"
-    try:
-        r = send(lambda: api.post(url, json=body, timeout=30), ACCESS_POINT_LIMIT)
-    except TransportError:
-        # Lost answer. The same body never starts a second access point.
-        r = send(lambda: api.post(url, json=body, timeout=30), ACCESS_POINT_LIMIT)
+    # After a lost answer, the same body never starts a second access point.
+    r = send_after_lost_answers(lambda: api.post(url, json=body, timeout=30), ACCESS_POINT_LIMIT)
     if r.status_code not in (200, 202):
         raise CreateFailed(r.status_code, r.json())  # 422, 409, 404: no automatic retry.
     access_point = r.json()
@@ -1417,10 +1421,7 @@ def create_ap(api, reservation_id, body, poll_limit=120):
         if monotonic() > limit:
             raise GiveUp("the start did not end")  # Release, read GET /status, tell an operator.
         sleep(1.5)
-        try:
-            r = send(lambda: api.get(url, timeout=30), ACCESS_POINT_LIMIT)
-        except TransportError:
-            continue  # A GET changes nothing: send it again.
+        r = send_after_lost_answers(lambda: api.get(url, timeout=30), ACCESS_POINT_LIMIT)
         if r.status_code == 404:
             reason = r.json()["detail"]["reason"]
             if reason in ("reservation_invalidated", "reservation_expired"):
