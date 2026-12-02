@@ -210,6 +210,50 @@ The rules for the API client (when to repeat a request) are in the
 | The wall clock changes (NTP correction, a VM that continues after a pause) | Not applicable. | Expiry uses the monotonic clock (STAB-5). No reservation expires early or late. | Nothing. |
 | systemd-networkd, NetworkManager or `wpa_supplicant` takes an antenna | Startup prechecks; a check when discovery adds an antenna. | A rule in `/run` makes the antennas unmanaged for systemd-networkd. For NetworkManager and `wpa_supplicant` the server only writes a warning ([section 10](#10-host-state-and-files)). | Nothing. |
 
+### Times in the API
+
+This is a rule for all the code. Each time that the API sends obeys it.
+
+**The format.** A time is a string in UTC, in whole seconds, with a `Z` suffix:
+`YYYY-MM-DDTHH:MM:SSZ`, for example `2026-12-01T23:00:49Z`. The string always has 20
+characters. It has no fraction of a second and no offset such as `+00:00`. A time that is not
+known is `null`. The contract for the API client is in the
+[API reference, Rules for all the operations](api-4.1.0.md#rules-for-all-the-operations).
+
+**Two types of time.** The server keeps each time in Unix seconds, with a fraction. The
+conversion to the API string removes the fraction in one of two directions:
+
+| Type | Function in `wilab/timestamps.py` | Rounding | Fields |
+|---|---|---|---|
+| An event: something that occurred | `utc_timestamp` | Down to the second | `started_at`, `checked_at`, `restart_required.since`, `restarts.last_at`, `quarantines.last_at`, `last_usb_reset_at` |
+| A deadline: a time in the future that an API client can wait for | `utc_deadline` | Up to the next second | `expires_at`, `frees_at`, `next_available_at`, the expiry on the portal page |
+
+**Why.**
+
+- One format with one length: an API client can read it with a fixed format, also
+  `%Y-%m-%dT%H:%M:%SZ`. It can also compare two times as strings. Before 4.1.0 the time
+  had microseconds, but not when the fraction was exactly 0. Thus the length changed.
+- An event that is rounded down is never later than the event.
+- A deadline that is rounded up is never earlier than the deadline. If an API client waits
+  until `next_available_at` or `frees_at`, it does not arrive too early. If it arrives too
+  early, it gets the same refusal again.
+- The difference from the real time is less than 1 s. The durations (`expires_in`,
+  `next_available_in`, `Retry-After`) are whole seconds too.
+- The expiry itself does not use these strings. It uses the monotonic clock (STAB-5).
+
+**How to add a time to the API.**
+
+1. Keep the time in Unix seconds (`time.time()`) or as `None`.
+2. Select the type: an event or a deadline. Use the table above.
+3. Convert the time with `utc_timestamp` or `utc_deadline`. Do not format a time in other
+   code.
+4. Add the field to the table above.
+5. In the examples of Swagger and of `docs/api-<version>.md`, show whole seconds.
+
+`test_timestamps.py` checks the two functions. It also makes sure that no other module of
+`wilab/` formats a time (`isoformat`, `fromtimestamp`, `strftime`, `gmtime`). The name of a
+hostapd debug report is the only exception, because it is a file name and not an API time.
+
 ## 2. Start of the service and antenna discovery
 
 Wi-Lab starts **without antennas**. A discovery service starts with the API. It finds the

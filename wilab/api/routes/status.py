@@ -13,7 +13,7 @@ from ...api.dependencies import get_manager, get_reservation_manager
 from ...devices import Device
 from ...network.commands import stuck_commands
 from ...reservation import ReservationManager
-from ...timestamps import format_utc_timestamp
+from ...timestamps import utc_deadline, utc_timestamp
 from ...version import __version__
 from ...wifi.manager import NetworkManager
 
@@ -212,7 +212,7 @@ def system_status(
     view = assess(manager, reservation_mgr)
     return {
         "version": __version__,
-        "started_at": format_utc_timestamp(int(uptime.started_at())),
+        "started_at": utc_timestamp(uptime.started_at()),
         "uptime_seconds": uptime.uptime_seconds(),
         "service": view["service"],
         "checked_at": view["checked_at"],
@@ -257,7 +257,7 @@ def antenna_state(
     # API-1: the same reservation object as the reservation and network answers.
     entry["reservation"] = None if reservation is None else {
         "reservation_id": reservation.reservation_id,
-        "expires_at": format_utc_timestamp(reservation.expires_at),
+        "expires_at": utc_deadline(reservation.expires_at),
         "expires_in": reservation.expires_in,
         "api_client_ip": reservation.api_client_ip,
     }

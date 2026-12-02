@@ -35,7 +35,8 @@ the program that calls the API.
   with the token. Use only the `reservation_id` of your reservations.
 - **JSON types are strict.** A number sent as a string (`"6"`), `true` for a number, or a number
   for a boolean gives `422`. A field that the schema does not have gives `422` too.
-- **Time:** timestamps are RFC 3339 strings in UTC with a `Z` suffix (`2026-11-19T23:00:00Z`).
+- **Time:** each time is a string in UTC, in whole seconds (`2026-11-19T23:00:00Z`). The rules are in
+  the [API reference](api-4.1.0.md#rules-for-all-the-operations).
   `expires_in`, `next_available_in` and the `Retry-After` header are in seconds.
 - **Answers without data** are `{"detail": "a sentence"}`. Do not parse the sentence.
 - **Maintenance operations** (`DELETE /api/v2/reservations/all`) are for operators. An API client

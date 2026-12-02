@@ -24,6 +24,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ### 🐛 Bug Fixes
 
+- Each time in the API is in whole seconds, as the documents show. A deadline is rounded up.
 - `journalctl -p err` shows the full traceback of an error, not only its first line.
 - The precheck and the installer examine `sysctl` and `kill`.
 - The cleanup at the start does not empty the target of a symbolic link `/tmp/wilab-*`.

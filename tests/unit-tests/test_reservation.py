@@ -1,5 +1,6 @@
 """Tests for device reservation module and API endpoints."""
 
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -580,9 +581,10 @@ class TestReservationAPICreate:
         assert "reservation_id" in data
         assert "display_name" in data
         assert "interface" in data
-        assert data["expires_at"].endswith("Z")
+        # RV-09: whole seconds, rounded up, so the API client never waits too little.
+        assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", data["expires_at"])
         expiry = datetime.fromisoformat(data["expires_at"]).timestamp()
-        assert started + 3600 <= expiry <= time.time() + 3600
+        assert started + 3600 <= expiry < time.time() + 3600 + 1
         assert "expires_in" in data
         assert data["expires_in"] > 0
         assert "device_id" not in data

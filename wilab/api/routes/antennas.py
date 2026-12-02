@@ -25,7 +25,7 @@ from ...devices import Device, DeviceRegistry
 from ...models import AntennaReservationInfo, AntennaStatus
 from ...network.commands import CommandError
 from ...reservation import ReservationManager
-from ...timestamps import format_utc_timestamp
+from ...timestamps import utc_deadline, utc_timestamp
 from ...wifi.channels import ChannelManager, band_options
 from ...wifi.discovery import detect_device
 from ...wifi.manager import NetworkManager
@@ -461,7 +461,7 @@ def _health(manager: NetworkManager, interface: str) -> AntennaHealth:
     def use(kind: str) -> RepairBudgetUse:
         used, limit, window, frees_at = manager.watchdog.budget_use(interface, kind)
         return RepairBudgetUse(
-            used=used, limit=limit, window_minutes=window, frees_at=format_utc_timestamp(frees_at),
+            used=used, limit=limit, window_minutes=window, frees_at=utc_deadline(frees_at),
         )
 
     count, last_at, usb = manager.quarantines.get(interface, (0, None, None))
@@ -469,7 +469,7 @@ def _health(manager: NetworkManager, interface: str) -> AntennaHealth:
     return AntennaHealth(
         ap_restores=use("ap_restores"), dhcp_restarts=use("dhcp_restarts"),
         quarantines=QuarantineInfo(
-            count=count, last_at=format_utc_timestamp(last_at), last_usb_recovery=usb,
+            count=count, last_at=utc_timestamp(last_at), last_usb_recovery=usb,
         ),
-        last_usb_reset_at=format_utc_timestamp(reset_at),
+        last_usb_reset_at=utc_timestamp(reset_at),
     )

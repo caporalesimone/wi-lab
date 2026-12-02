@@ -27,7 +27,7 @@ from ...reservation import (
     ReservationManager,
     UnknownDeviceError,
 )
-from ...timestamps import format_utc_timestamp
+from ...timestamps import utc_deadline
 from .recovery_responses import (
     RETRY_AFTER_HEADER,
     recovery_error,
@@ -260,7 +260,7 @@ def create_reservation(
             status_code=409,
             detail=domain_error(
                 ApiErrorCode.NO_DEVICE_AVAILABLE, "No antenna available",
-                next_available_at=format_utc_timestamp(exc.next_available_at),
+                next_available_at=utc_deadline(exc.next_available_at),
                 next_available_in=exc.next_available_in,
             ),
         ) from exc
@@ -274,7 +274,7 @@ def _build_response(r: Reservation, devices: DeviceRegistry) -> ReservationRespo
         reservation_id=r.reservation_id,
         display_name=_display_name_for(r.device_id, devices),
         interface=r.device_id,
-        expires_at=format_utc_timestamp(r.expires_at),
+        expires_at=utc_deadline(r.expires_at),
         expires_in=r.expires_in,
     )
 

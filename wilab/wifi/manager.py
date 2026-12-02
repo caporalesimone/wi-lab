@@ -28,7 +28,7 @@ from ..network.qos_profile import QosProfileManager
 from ..network.subnet import HostRoutesUnavailable
 from ..network.subnet_allocator import SubnetAllocator
 from ..reservation import Reservation, ReservationManager
-from ..timestamps import format_utc_timestamp
+from ..timestamps import utc_deadline
 from .active import ActiveNetwork
 from .channels import BandCapabilities, ChannelManager, is_dfs_channel
 from .clients import CLIENTS_CACHE_SECONDS, ClientLister
@@ -466,7 +466,7 @@ class NetworkManager:
                 f"Failed to clean up previous startup: {e}", kind=FailureKind.CLEANUP_FAILED,
             ) from e
 
-        expires_at_str = format_utc_timestamp(expires_at_timestamp)
+        expires_at_str = utc_deadline(expires_at_timestamp)
         # Monotonic from here on (STAB-5): a wall-clock jump must not expire the network.
         if expires_at_timestamp is None:
             deadline = None
@@ -834,7 +834,7 @@ class NetworkManager:
             "dhcp_range": str(dhcp_info.get("dhcp_range", "")).replace(",", " - "),
             "internet": "enabled after sign-in" if st.internet_enabled
             else "disabled on this network (sign-in does not give Internet access)",
-            "expires": format_utc_timestamp(expires) or "no expiry",
+            "expires": utc_deadline(expires) or "no expiry",
         }
 
     def verify_network(self, device_id: str) -> tuple[list[str], bool]:

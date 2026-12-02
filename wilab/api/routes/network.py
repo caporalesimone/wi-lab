@@ -36,7 +36,7 @@ from ...models import (
 )
 from ...network.commands import CommandError
 from ...reservation import EXPIRED, Reservation, ReservationManager
-from ...timestamps import format_utc_timestamp
+from ...timestamps import utc_deadline, utc_timestamp
 from ...wifi.channels import ChannelManager, FieldError, is_dfs_channel
 from ...wifi.failures import FailureKind
 from ...wifi.hostapd import AP_READY_TIMEOUT, DFS_READY_TIMEOUT
@@ -695,7 +695,7 @@ def _state_response(
         interface=reservation.device_id, active=active,
         state=cast(AccessPointState, state),   # validated by the model
         reservation=ReservationInfo(
-            expires_at=format_utc_timestamp(reservation.expires_at),
+            expires_at=utc_deadline(reservation.expires_at),
             expires_in=reservation.expires_in,
         ),
         restarts=_restarts(reservation),
@@ -997,7 +997,7 @@ def _network_response(manager: NetworkManager, reservation: Reservation) -> Netw
     st = manager.get_status(device_id)
     if not st:
         raise HTTPException(status_code=500, detail=UNKNOWN_ANTENNA)   # valid reservation: never a 404 (REV-11)
-    st.expires_at = format_utc_timestamp(reservation.expires_at)
+    st.expires_at = utc_deadline(reservation.expires_at)
     st.expires_in = reservation.expires_in
     runtime_state = manager.watchdog.state(reservation) or (
         "stop_failed" if manager.stop_failed(device_id) else None
@@ -1011,6 +1011,6 @@ def _network_response(manager: NetworkManager, reservation: Reservation) -> Netw
 def _restarts(reservation: Reservation) -> RestartsInfo:
     return RestartsInfo(
         ap=reservation.ap_restarts, dhcp=reservation.dhcp_restarts,
-        last_at=format_utc_timestamp(reservation.last_restart_at),
+        last_at=utc_timestamp(reservation.last_restart_at),
         last_reason=reservation.last_restart_reason,
     )

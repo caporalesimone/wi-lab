@@ -30,7 +30,11 @@ each field, its values, its limits and `null` must agree.
 - Each answer is JSON. The server sends every field of the answer table, also when its value is
   `null`. The exceptions are `clients[].captive_authorized` of the access point and
   `checks.upstream_interface` of the status: their rows tell when a field is not in the answer.
-- Each time is in UTC, in the RFC 3339 format with a `Z` suffix: `2026-11-25T18:30:00Z`.
+- Each time is in UTC, in the RFC 3339 format with a `Z` suffix, in whole seconds:
+  `2026-11-25T18:30:00Z`. The string always has 20 characters and no fraction of a second. A
+  time of an event is rounded down. A deadline (`expires_at`, `frees_at`, `next_available_at`)
+  is rounded up: if you wait until it, you are not early. The rule for the server is in the
+  [architecture, Times in the API](architecture.md#times-in-the-api).
 - A `detail` or `message` text is for display. Do not parse it: the text can change between
   versions.
 

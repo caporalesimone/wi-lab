@@ -70,8 +70,9 @@ Each operation below gives its answers and the client action for each answer.
   with the token. Use only the `reservation_id` of your reservations.
 - **JSON types are strict:** a number sent as a string (`"6"`), `true` for a number, or a
   number for a boolean is a `422`. A field that the schema does not have is a `422` too.
-- **Time:** timestamps are RFC 3339 strings in UTC with a `Z` suffix
-  (`2026-11-19T23:00:00Z`). Durations, `expires_in`, `next_available_in` and the
+- **Time:** timestamps are RFC 3339 strings in UTC with a `Z` suffix, in whole seconds
+  (`2026-11-19T23:00:00Z`): always 20 characters, no fraction. A deadline (`expires_at`,
+  `frees_at`, `next_available_at`) is rounded up, any other time down. Durations, `expires_in`, `next_available_in` and the
   `Retry-After` header are in seconds. An unlimited reservation has `expires_at: null`.
 - **Answers without data** are `{"detail": "a sentence"}`. Do not parse the sentence.
 - **Stability:** two items of the series 4 are not stable. They can change in any
