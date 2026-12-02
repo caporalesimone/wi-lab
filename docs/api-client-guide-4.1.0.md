@@ -1090,8 +1090,9 @@ sequenceDiagram
 
 Sections 10 to 14 are **the retry rules** of the API. The six actions are in
 [the conventions](#the-six-actions). The column **Maximum** is a recommendation for the API
-client: after it, change to **STOP**. The meaning of each code is in
-[Error codes](error-codes.md).
+client: after it, change to **STOP**. For an answer with `Retry-After`, the maximum is a time
+limit for the operation, not a number of repeats: see the limits of the repeats in [14](#14-times-and-timeouts). The
+meaning of each code is in [Error codes](error-codes.md).
 
 ### 10.1 All the operations
 
@@ -1101,7 +1102,7 @@ client: after it, change to **STOP**. The meaning of each code is in
 | All | `500` | STOP | — | — | Unexpected server error. On `PUT .../internet`: the firewall rules were not applied and the state did not change. |
 | All with a `reservation_id` | `404`, `reason: reservation_invalidated` or `reservation_expired` | RESERVE AGAIN | — | — | The antenna was quarantined, or the reservation expired. On a release: DONE. |
 | All with a `reservation_id` | `404`, `reason: reservation_released` or `reservation_not_found` | DONE | — | — | The reservation was released (by you or by an operator), or the ID was never valid, or it ended more than one hour ago. There is nothing to release. |
-| `GET` and `DELETE /access-point/{reservation_id}`, Internet, QoS profile | `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | A different operation holds the antenna ([8.6](#86-the-antenna-is-busy-503--1006)). Nothing changed. If `GET /access-point/{reservation_id}` shows `starting` or `restoring_ap`, wait until `state` is `active` or `reserved` first, then repeat. |
+| `GET` and `DELETE /access-point/{reservation_id}`, Internet, QoS profile | `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | The limit of the operation ([14](#14-times-and-timeouts)) | A different operation holds the antenna ([8.6](#86-the-antenna-is-busy-503--1006)). Nothing changed. If `GET /access-point/{reservation_id}` shows `starting` or `restoring_ap`, wait until `state` is `active` or `reserved` first, then repeat. |
 | Operations with a body | `422` | FIX | — | — | The message starts with the path of the refused field, for example `radio.channel_width: ...` ([8.2](#82-the-checks-of-the-body)). |
 
 ### 10.2 Reserve
@@ -1113,8 +1114,8 @@ client: after it, change to **STOP**. The meaning of each code is in
 | `200` | DONE | — | — | Keep `reservation_id` and `interface`. After a lost answer, the same key gives the same reservation again. |
 | `409 / 1005` | REPEAT | `next_available_in` seconds. If it is `null`: a backoff of 10 s to 60 s. | The time that your test can wait | All antennas are reserved (with `interface`: that antenna). This is usual contention. An antenna whose cleanup failed counts as reserved until the next cleanup of the server. `next_available_in` is an estimate. It is `null` when no release is scheduled (unlimited reservations). If it is `0`, wait 2 s. Repeat with the same key. |
 | `409 / 1014` | FIX | — | — | The `Idempotency-Key` was used with a different body (`detail.ended_reason: null`), or its reservation ended (`detail.ended_reason` is `reservation_released`, `reservation_expired` or `reservation_invalidated`). A new reservation needs a new key. |
-| `503 / 1002` + `Retry-After: 10` | REPEAT | `Retry-After` (10 s) | 60 times (10 minutes) | An antenna is in recovery (USB reset). It can come back. `Retry-After` is a polling interval, not a promise. Repeat with the same key. With `interface`: that antenna is in recovery; wait, or reserve with `interface: null`. |
-| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | A request with the same key still runs after 10 s. Repeat with the same key. |
+| `503 / 1002` + `Retry-After: 10` | REPEAT | `Retry-After` (10 s) | 10 minutes for the reserve ([14](#14-times-and-timeouts)) | An antenna is in recovery (USB reset). It can come back. `Retry-After` is a polling interval, not a promise. Repeat with the same key. With `interface`: that antenna is in recovery; wait, or reserve with `interface: null`. |
+| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 10 minutes for the reserve ([14](#14-times-and-timeouts)) | A request with the same key still runs after 10 s. Repeat with the same key. |
 | `503 / 1003` | STOP | — | — | No antenna is usable and no recovery runs. Exception 1: immediately after a service start, wait a maximum of 30 s for the discovery, read `GET /status`, then reserve one time more. Exception 2: with `interface`, that antenna is quarantined: reserve without `interface`. |
 | `422` | FIX | — | — | `duration_seconds` is out of the limits (`reservation_policy` of `GET /antennas`), or `0` while unlimited reservations are off, or `interface` is not a managed antenna, or the header `Idempotency-Key` is missing or not valid. |
 
@@ -1136,7 +1137,7 @@ client: after it, change to **STOP**. The meaning of each code is in
 |---|---|---|---|---|
 | `202`, `state: starting` | WAIT | — | — | Poll `GET /access-point/{reservation_id}` every 1 s to 2 s ([10.5](#105-read-the-access-point)). |
 | `200` | DONE | — | — | An access point with the same body already runs. The server restarted nothing. |
-| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | Only for the same body on an access point that runs. Nothing changed. |
+| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 2 minutes ([14](#14-times-and-timeouts)) | Only for the same body on an access point that runs. Nothing changed. |
 | `409 / 1008` | FIX | — | — | An access point with **different** settings runs or starts. Read it with `GET /access-point/{reservation_id}`. To replace it, see [3.3](#33-change-the-settings-of-the-access-point). |
 | `409 / 1012` | FIX | — | — | The last stop did not complete. Repeat `DELETE /access-point/{reservation_id}` until `200`, then send the create again. |
 | `409 / 1009` | WAIT | — | — | The watchdog repairs the access point. Poll until `state` is `active` or `reserved`. Then create only if `state` is `reserved`. |
@@ -1164,8 +1165,8 @@ client: after it, change to **STOP**. The meaning of each code is in
 |---|---|---|---|---|
 | `200` | DONE | — | — | The access point is stopped, or the start is cancelled, or `start_failed` is cleared. The reservation stays. |
 | `409 / 1007` | DONE | — | — | No access point runs. Also the usual end of a stop that first answered `503 / 1006`. |
-| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 30 times (60 s) | The antenna is busy, or the rollback of a cancelled start took more than 30 s. Repeat until `200` or `409 / 1007`: the two mean "stopped". |
-| `503 / 1012` + `Retry-After: 5` | REPEAT | `Retry-After` (5 s) | 12 times (60 s) | The stop did not complete. The server repeated it every 2 s for 15 s before this answer (hostapd stuck in the kernel). Rare. Repeat until `200`. After the maximum, release the reservation: the release always answers `200` and the server continues the cleanup. |
+| `503 / 1006` + `Retry-After: 2` | REPEAT | `Retry-After` (2 s) | 2 minutes for the stop ([14](#14-times-and-timeouts)) | The antenna is busy, or the rollback of a cancelled start took more than 30 s. Repeat until `200` or `409 / 1007`: the two mean "stopped". |
+| `503 / 1012` + `Retry-After: 5` | REPEAT | `Retry-After` (5 s) | 2 minutes for the stop ([14](#14-times-and-timeouts)) | The stop did not complete. The server repeated it every 2 s for 15 s before this answer (hostapd stuck in the kernel). Rare. Repeat until `200`. After the limit, release the reservation: the release always answers `200` and the server continues the cleanup. |
 | `404` | DONE | — | — | The reservation ended. The server stopped the access point with it. |
 
 ### 10.7 Internet and QoS profile
@@ -1259,13 +1260,13 @@ client sees and what it must do.
 | 13 | The poll does not end in the recommended time. | `state: starting` after 120 s (8 minutes on DFS). | Release the reservation, read `GET /status`, and tell an operator. |
 | 14 | You send a different create while an access point runs or starts. | `409 / 1008`. | Stop the access point first ([3.3](#33-change-the-settings-of-the-access-point)). |
 | 15 | You send the same create two times. | `202` while it starts, `200` when it runs. | Nothing. No second access point starts. |
-| 16 | A different operation holds the antenna. | `503 / 1006` with `Retry-After: 2`. | Repeat the same request after `Retry-After`. Maximum 30 times. |
+| 16 | A different operation holds the antenna. | `503 / 1006` with `Retry-After: 2`. | Repeat the same request after `Retry-After`, until the limit of the operation ([14](#14-times-and-timeouts)). |
 | 17 | You change the Internet access before the access point runs. | `409 / 1007` on the `PUT`. | Create the access point first, and wait for `state: active`. |
 | 18 | The access point fails during the test, and the watchdog repairs it. | `state: restoring_ap`, then `active`. `restarts.ap` increases. A change of the Internet access during the repair answers `503 / 1006`. | Wait. Repeat the change after `Retry-After`. The clients must connect again. Examine if the test is still valid. |
 | 19 | The access point fails during the test, and the repair fails. | `state: restore_failed`, or `404` with `reservation_invalidated`. | `restore_failed`: wait, or stop and create again. `404`: RESERVE AGAIN. |
 | 20 | The reservation expires during the test. | `404` with `reason: reservation_expired` on each operation. | The access point is gone. Reserve again if necessary. Next time, select a longer duration. |
 | 21 | An operator released your reservation. | `404` with `reason: reservation_released`. | DONE. There is nothing to release. Reserve again if necessary. |
-| 22 | The stop does not complete (hostapd stuck in the kernel). | `503 / 1012` with `Retry-After: 5` on the stop. Then `409 / 1012` on a create or an Internet request. | Repeat the stop after `Retry-After`. After 12 times, release the reservation. |
+| 22 | The stop does not complete (hostapd stuck in the kernel). | `503 / 1012` with `Retry-After: 5` on the stop. Then `409 / 1012` on a create or an Internet request. | Repeat the stop after `Retry-After`, for a maximum of 2 minutes ([14](#14-times-and-timeouts)). Then release the reservation. |
 | 23 | The connection to the server is lost during a request. | A timeout or a closed connection. | See [12](#12-what-to-do-after-a-lost-answer). |
 | 24 | The server has an unexpected error. | `500`. | STOP. Show `detail.message` and tell an operator. |
 | 25 | You use a key again for a different reservation, or after the reservation of the key ended. | `409 / 1014` on the reserve. | Make a new key for each new reservation. |
@@ -1295,10 +1296,37 @@ are late, the request runs them. Do not poll faster than 1 s.
 | `503` of the capabilities (no `Retry-After`) | 5 s, a maximum of 3 times |
 | A lost answer | 2 s, a maximum of 3 times |
 
-Always read the `Retry-After` header: do not write these numbers in the code of the API client.
+In 4.1.0 these values are fixed for each code. A later version can change them. Thus always read
+the `Retry-After` header: do not write these numbers in the code of the API client.
 
-**HTTP timeout of the API client.** Use 30 s for each request, and 60 s for the stop and the
-release.
+**Limits of the repeats.** Each answer with `Retry-After` has a time limit. The limit is for the
+operation, not for the code: one operation can get different codes. Start the time at the first
+request of the operation. For the reserve, a `409 / 1005` answer starts the time again: the wait
+for a free antenna has its own limit, the time that your test can wait ([10.2](#102-reserve)).
+
+| Operation | Answers that you repeat | Limit |
+|---|---|---|
+| `POST /reservations` | `503 / 1002`, `503 / 1006` | 10 minutes |
+| `POST /access-point/{reservation_id}`, `GET /access-point/{reservation_id}`, Internet, QoS profile | `503 / 1006` | 2 minutes |
+| `DELETE /access-point/{reservation_id}` | `503 / 1006`, `503 / 1012` | 2 minutes. Then release the reservation. |
+| `DELETE /reservations/{reservation_id}` | None: the answer is always `200` or `404`. | — |
+
+The `409` answers are not in this table. `409 / 1005` has its own wait ([10.2](#102-reserve)).
+The other `409` answers are FIX or WAIT ([10](#10-what-to-do-with-each-answer)).
+
+Obey these rules:
+
+1. Do not count the repeats. Each request can wait in the server before the answer (see the
+   table of the longest times below). Thus a number of repeats does not give a time.
+2. Do not start a repeat if the time now plus `Retry-After` is after the limit. Then change to
+   **STOP**.
+3. The last request can wait in the server for the longest time of its operation. Thus the
+   longest time that an operation can block your API client is the limit plus this time.
+
+**HTTP timeout of the API client.** Use 30 s for each request, and 120 s for the stop and the
+release. The HTTP timeout must be longer than the longest time before the server answers (the
+table below). If the HTTP timeout is shorter, you do not get the `503` with `Retry-After`: you
+get a lost answer.
 
 The table gives the longest time before the server answers.
 
@@ -1306,10 +1334,13 @@ The table gives the longest time before the server answers.
 |---|---|
 | `GET /status`, `GET /antennas...`, `GET /reservations/{reservation_id}` | Immediate: these calls do not wait for an antenna. |
 | `POST /reservations` | Usually immediate. While a request with the same `Idempotency-Key` runs: a wait of 10 s (then `503 / 1006`). |
-| `POST /access-point/{reservation_id}` | Immediate (`202`). In its `200` case: a wait of 5 s for the antenna. |
-| `GET /access-point/{reservation_id}`, Internet, QoS profile | A wait of 5 s for the antenna (then `503 / 1006`), plus the operation. |
-| `DELETE /access-point/{reservation_id}` | 30 s when it cancels a start (then `503 / 1006`). 15 s or more when the server repeats a stop that did not complete (then `503 / 1012`). |
-| `DELETE /reservations/{reservation_id}` | Usually less than 2 s. 30 s or more when it cancels a start or when the cleanup is slow. |
+| `POST /access-point/{reservation_id}` | Usually immediate (`202`). Before a `422` for the radio settings, the server reads the radio one more time: some seconds. In its `200` case: a wait of 5 s for the antenna. |
+| `GET /access-point/{reservation_id}`, Internet, QoS profile | A wait of 5 s for the antenna (then `503 / 1006`), plus the operation: usually less than 1 s. Internet and the QoS profile also wait for the firewall changes of the other access points. |
+| `DELETE /access-point/{reservation_id}` | Usually less than 2 s. 30 s when it cancels a start (then `503 / 1006`). Approximately 60 s when it cancels a start and then repeats a stop that did not complete (then `503 / 1012`). |
+| `DELETE /reservations/{reservation_id}` | Usually less than 2 s. 30 s when it cancels a start. It also waits for an operation in progress on the antenna, for example a repair of the watchdog: on a DFS channel, this can be more than 60 s. |
+
+The server does not limit the stop and the release to a fixed time. If the HTTP timeout of
+120 s ends, do the procedure for a lost answer ([12](#12-what-to-do-after-a-lost-answer)).
 
 **Idle connections.** The server closes an HTTP connection that is idle for 60 s: more than the
 longest polling interval of this section (30 s). If the API client sends a request on a connection
@@ -1321,15 +1352,21 @@ at the moment the server closes it, the request fails with a network error. Thus
 ## 15. Reference client logic
 
 ```python
-def send(call):
-    """Send a request. Repeat it only for an answer that has a Retry-After header."""
-    for _ in range(30):
+RESERVE_LIMIT = 600       # s: the limits of the repeats (chapter 14)
+ACCESS_POINT_LIMIT = 120  # s: create, read, Internet, QoS profile, stop
+
+
+def send(call, limit_seconds):
+    """Send a request. Repeat it only for an answer with a Retry-After header, until the limit."""
+    deadline = monotonic() + limit_seconds
+    while True:
         r = call()
-        if r.status_code == 503 and "Retry-After" in r.headers:
-            sleep(int(r.headers["Retry-After"]))
-            continue
-        return r
-    raise GiveUp(r.status_code, r.json())
+        if r.status_code != 503 or "Retry-After" not in r.headers:
+            return r
+        wait = int(r.headers["Retry-After"])
+        if monotonic() + wait > deadline:
+            raise GiveUp(r.status_code, r.json())  # Do not start a repeat after the limit.
+        sleep(wait)
 
 
 def reserve(api, duration_seconds, interface=None):
@@ -1338,7 +1375,8 @@ def reserve(api, duration_seconds, interface=None):
     key = {"Idempotency-Key": str(uuid.uuid4())}
     for _ in range(3):
         try:
-            r = send(lambda: api.post("/reservations", json=body, headers=key, timeout=30))
+            r = send(lambda: api.post("/reservations", json=body, headers=key, timeout=30),
+                     RESERVE_LIMIT)
             break
         except TransportError:
             sleep(2)  # Lost answer: the same key never reserves a second antenna.
@@ -1352,10 +1390,10 @@ def reserve(api, duration_seconds, interface=None):
 def create_ap(api, reservation_id, body, poll_limit=120):
     url = f"/access-point/{reservation_id}"
     try:
-        r = send(lambda: api.post(url, json=body, timeout=30))
+        r = send(lambda: api.post(url, json=body, timeout=30), ACCESS_POINT_LIMIT)
     except TransportError:
         # Lost answer. The same body never starts a second access point.
-        r = send(lambda: api.post(url, json=body, timeout=30))
+        r = send(lambda: api.post(url, json=body, timeout=30), ACCESS_POINT_LIMIT)
     if r.status_code not in (200, 202):
         raise CreateFailed(r.status_code, r.json())  # 422, 409, 404: no automatic retry.
     access_point = r.json()
@@ -1365,7 +1403,7 @@ def create_ap(api, reservation_id, body, poll_limit=120):
             raise GiveUp("the start did not end")  # Release, read GET /status, tell an operator.
         sleep(1.5)
         try:
-            r = send(lambda: api.get(url, timeout=30))
+            r = send(lambda: api.get(url, timeout=30), ACCESS_POINT_LIMIT)
         except TransportError:
             continue  # A GET changes nothing: send it again.
         if r.status_code == 404:

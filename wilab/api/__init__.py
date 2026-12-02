@@ -149,8 +149,12 @@ reasons. These four values are stable.
 6. **Polling:** the access point every 1 s to 2 s during a start or a repair; `GET /status`
    every 10 s to 30 s. `GET /status` and `GET /antennas` usually run no host command.
 7. **HTTP timeout of the client:** 30 s. For the stop of the access point and for the release
-   use 60 s: they wait for a start in progress to roll back (a maximum of 30 s), and the stop
-   repeats an incomplete stop for 15 s.
+   use 120 s: they wait for a start in progress to roll back (a maximum of 30 s), the stop
+   repeats an incomplete stop for 15 s, and the release waits for an operation in progress on
+   the antenna.
+8. **Limits of the repeats:** repeat an answer with `Retry-After` until a time limit for the
+   operation, not a number of times: 10 minutes for the reserve, 2 minutes for the other
+   operations. Do not start a repeat that goes after the limit.
 
 The full client procedure is in `docs/api-client-guide-4.1.0.md`. All codes are in
 `docs/error-codes.md`.
