@@ -47,7 +47,7 @@ cd wi-lab
 
 # 2. Copy and edit configuration
 cp config.example.yaml config.yaml
-nano config.yaml          # set auth_token, antennas[] (interface, display_name, show_dfs_channels), dhcp_base_network, dns_server
+nano config.yaml          # set auth_token, customize_antennas[] (interface, display_name, enable_dfs_channels), dhcp_base_network, dns_server
 
 # 3. Install (creates venv, installs deps, builds frontend, enables systemd service)
 sudo bash install.sh
@@ -84,7 +84,7 @@ The repository has no CI until 5.0.0: it needs a refactoring.
 Run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 Every setting is required: the service does not start if one is missing, so each value is a
-deliberate choice. Only `hostapd_debug_dir` (diagnostics), the `antennas` section and
+deliberate choice. Only `hostapd_debug_dir` (diagnostics), the `customize_antennas` section and
 `watchdog.drivers` may be left out; `protected_commands_password` and `cors_origins` may be `null` to turn their feature off.
 `config.example.yaml` documents each one.
 
@@ -121,18 +121,18 @@ watchdog:
   dhcp_restarts: {limit: 3, window_minutes: 60}
 
 # Optional names and DFS choice; every AP-capable Wi-Fi interface is discovered automatically
-antennas:
+customize_antennas:
   - interface: "wlxbc071dc527d6"
     display_name: "bench-antenna-1"
-    show_dfs_channels: false            # required in each entry: offer the DFS channels (5 GHz 52-144)?
   - interface: "wlx7820512451b4"
     display_name: "bench-antenna-2"
-    show_dfs_channels: false
+    enable_dfs_channels: true           # optional, default false: offer the DFS channels (5 GHz 52-144)
+                                        # if the driver can do the radar check (docs/architecture.md)
 ```
 
-Wi-Lab discovers Wi-Fi interfaces automatically (USB or built-in) and manages every radio that supports AP mode, except the upstream interface and any interface carrying a default route. `antennas` assigns display names and, with the required `show_dfs_channels`, whether the antenna offers DFS channels (5 GHz 52–144, which need about a minute of radar listening before the AP starts); unlisted interfaces are shown by interface name and offer DFS channels, and a listed interface that is missing does not stop the service. Set `disable: true` on an entry (`display_name` is then optional) to keep that radio out of Wi-Lab. USB adapters are detected automatically and are eligible for automatic port reset after repeated radio faults (see [Architecture](docs/architecture.md#8-quarantine-and-automatic-usb-recovery)).
+Wi-Lab discovers Wi-Fi interfaces automatically (USB or built-in) and manages every radio that supports AP mode, except the upstream interface and any interface carrying a default route. `customize_antennas` assigns display names and, with the optional `enable_dfs_channels` (default false), whether the antenna offers DFS channels (5 GHz 52–144, which need about a minute of radar listening before the AP starts) if its driver can do the radar check; unlisted interfaces are shown by interface name and offer no DFS channel, and a listed interface that is missing does not stop the service. Set `disable: true` on an entry (`display_name` is then optional) to keep that radio out of Wi-Lab. USB adapters are detected automatically and are eligible for automatic port reset after repeated radio faults (see [Architecture](docs/architecture.md#8-quarantine-and-automatic-usb-recovery)).
 
-Wi-Lab starts without antennas and a discovery service adds them: the first scan runs as soon as the API starts, then it repeats every 5 seconds while no antenna is available and every 30 seconds afterwards, for the whole life of the service. Antennas plugged in later are therefore added automatically within about 30 seconds, without a restart. Each scan re-reads `antennas` from `config.yaml` (display names, `disable` and `show_dfs_channels`) and only adds new AP-capable radios; antennas already in the pool are never renamed and their reservations are not affected. An antenna whose interface has been gone for about 2 minutes (4 scans) is removed from the pool, unless it is reserved, being recovered or still has a network or a cleanup pending; it is added again when it comes back. Disabling or renaming an antenna that is already in use requires a service restart.
+Wi-Lab starts without antennas and a discovery service adds them: the first scan runs as soon as the API starts, then it repeats every 5 seconds while no antenna is available and every 30 seconds afterwards, for the whole life of the service. Antennas plugged in later are therefore added automatically within about 30 seconds, without a restart. Each scan re-reads `customize_antennas` from `config.yaml` (display names, `disable` and `enable_dfs_channels`) and only adds new AP-capable radios; antennas already in the pool are never renamed and their reservations are not affected. An antenna whose interface has been gone for about 2 minutes (4 scans) is removed from the pool, unless it is reserved, being recovered or still has a network or a cleanup pending; it is added again when it comes back. Disabling or renaming an antenna that is already in use requires a service restart.
 
 Wi-Lab skips `/24` subnets that overlap the host network when starting an AP.
 

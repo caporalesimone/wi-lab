@@ -15,7 +15,7 @@ def stopping_network(monkeypatch, context, app):
     with TestClient(app) as client:
         headers = {"Authorization": f"Bearer {load_config().auth_token}"}
         manager = context.manager
-        device = manager.config.antennas[0].device_id
+        device = manager.config.customize_antennas[0].device_id
         context.reservations.create(3600, device)   # a network always belongs to a reservation
         monkeypatch.setitem(
             manager.active, device,

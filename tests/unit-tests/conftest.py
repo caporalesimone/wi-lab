@@ -18,7 +18,17 @@ from wilab.wifi.active import ActiveNetwork
 TEST_CONFIG_PATH = os.path.join(os.path.dirname(__file__), 'test.config.yaml')
 
 # `iw phy phy1 info` read on the lab machine (MediaTek mt7921u, 2026-11-25).
+# Its driver cannot do the radar check of an access point: no `radar detect widths`.
 MOCK_PHY_INFO = (Path(__file__).parent / "data" / "iw_phy_info_mt7921u.txt").read_text()
+# The same radio, with a driver that can do the radar check (DFS) at every width.
+MOCK_PHY_INFO_RADAR = MOCK_PHY_INFO.replace(
+    "#{ AP } <= 1, #{ P2P-device } <= 1,\n\t\t   total <= 3, #channels <= 1\n",
+    "#{ AP } <= 1, #{ P2P-device } <= 1,\n\t\t   total <= 3, #channels <= 1,\n"
+    "\t\t   radar detect widths: { 20 MHz (no HT), 20 MHz, 40 MHz, 80 MHz }\n",
+)
+assert MOCK_PHY_INFO_RADAR != MOCK_PHY_INFO
+# What the mocked `iw phy <phy> info` answers; each test starts with MOCK_PHY_INFO.
+PHY_INFO = {"text": MOCK_PHY_INFO}
 
 
 # Every setting of config.yaml is required (only hostapd_debug_dir and antennas
@@ -82,8 +92,8 @@ def _configured_devices_only(config: AppConfig) -> list[Device]:
     """Start with every enabled configured interface managed (tests must not probe real hardware)."""
     return [
         Device(interface=label.interface, display_name=label.display_name,
-               show_dfs_channels=label.show_dfs_channels)
-        for label in config.antennas if not label.disable
+               enable_dfs_channels=label.enable_dfs_channels)
+        for label in config.customize_antennas if not label.disable
     ]
 
 
@@ -169,6 +179,7 @@ def mock_network_operations(monkeypatch, tmp_path):
     """Auto-mock network operations that require root privileges."""
     from wilab.network import captive, commands, dhcp, nat, subnet
     from wilab.wifi import channels, clients, hostapd, manager, startup, txpower
+    PHY_INFO["text"] = MOCK_PHY_INFO
 
     # No control connection to a hostapd that only the tests' fakes play (PERF-4):
     # test_hostapd_ctrl.py turns it on with its own fake hostapd.
@@ -309,7 +320,7 @@ Band 2:
 
         # Handle: execute_iw(["phy0", "info"]): a real mt7921u reading (HAP-10, HAP-11)
         elif args[0].startswith("phy") and args[1:] == ["info"]:
-            return MOCK_PHY_INFO
+            return PHY_INFO["text"]
 
         # Handle: execute_iw(["phy0", "channels"])
         elif args[0].startswith("phy"):

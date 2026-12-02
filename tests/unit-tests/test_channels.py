@@ -4,6 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 from conftest import (
+    MOCK_PHY_INFO,
+    MOCK_PHY_INFO_RADAR,
+    PHY_INFO,
     configured_devices,
     create_network,
     network_body,
@@ -68,7 +71,7 @@ class TestChannelManagerParsing:
           DFS state: available
         * 5745 MHz [149]
           Maximum TX power: 23.0 dBm"""
-        channels = ChannelManager._parse_iw_phy_output(output, show_dfs_channels=False)
+        channels = ChannelManager._parse_iw_phy_output(output, dfs_usable=False)
         assert [(ch.channel, ch.disabled, ch.max_power_dbm) for ch in channels] == [
             (52, True, 0.0),
             (56, True, 0.0),
@@ -117,7 +120,7 @@ class TestChannelManagerParsing:
           Channel widths: 20MHz HT40- HT40+ VHT80
           DFS state: usable (for 1000 sec)
           DFS CAC time: 60000 ms"""
-        channels = ChannelManager._parse_iw_phy_output(output, show_dfs_channels=True)
+        channels = ChannelManager._parse_iw_phy_output(output, dfs_usable=True)
         assert len(channels) == 1
         ch = channels[0]
         assert ch.channel == 52
@@ -252,9 +255,11 @@ class TestChannelManagerResolve:
 # API tests – GET /api/v2/antennas/{interface} and .../capabilities
 # ---------------------------------------------------------------------------
 
-def _set_show_dfs_channels(context, value: bool) -> None:
+def _set_dfs(context, enabled: bool, radar: bool = True) -> None:
+    """`enable_dfs_channels` of every antenna, and whether the driver can do the radar check."""
     for device in context.devices.all():
-        device.show_dfs_channels = value
+        device.enable_dfs_channels = enabled
+    PHY_INFO["text"] = MOCK_PHY_INFO_RADAR if radar else MOCK_PHY_INFO
     context.channels.invalidate()
 
 
@@ -335,7 +340,7 @@ class TestAntennasAPI:
 
     def test_every_listed_choice_is_accepted_by_the_create_check(self, client, valid_token, context):
         """The lists and the create use the same rules: no combination is refused."""
-        _set_show_dfs_channels(context, True)
+        _set_dfs(context, True)
         data = client.get('/api/v2/antennas/wls16/capabilities', headers={'Authorization': valid_token}).json()
         mgr = context.channels
         checked = 0
@@ -500,11 +505,19 @@ class TestValidateChannel:
 class TestNetworkCreationChannelValidation:
     """Test that POST /network rejects invalid/disabled channels."""
 
-    @pytest.mark.parametrize("show_dfs_channels", [False, True])
-    def test_show_dfs_channels_applies_to_listing_and_creation(
-        self, client, valid_token, reservation_id, monkeypatch, show_dfs_channels, context,
+    @pytest.mark.parametrize(("enabled", "radar", "refusal"), [
+        (False, True, "enable_dfs_channels is not true"),
+        (True, False, "cannot do the radar check"),
+        (False, False, "enable_dfs_channels is not true"),
+        (True, True, None),
+    ])
+    def test_dfs_needs_the_configuration_and_the_radar_check_of_the_driver(
+        self, client, valid_token, reservation_id, monkeypatch, enabled, radar, refusal, context,
     ):
-        _set_show_dfs_channels(context, show_dfs_channels)
+        """A DFS channel is offered only with `enable_dfs_channels: true` and a driver that can
+        do the radar check (e2e run of 2026-12-02: the kernel refused it with EBUSY)."""
+        _set_dfs(context, enabled, radar)
+        offered = refusal is None
         start_network = Mock()
         monkeypatch.setattr(context.manager, "start_network", start_network)
         url = f"/api/v2/access-point/{reservation_id}"
@@ -513,8 +526,8 @@ class TestNetworkCreationChannelValidation:
         listing = client.get("/api/v2/antennas/wls16/capabilities", headers=headers)
         assert listing.status_code == 200
         channels = {ch["channel"]: ch for ch in listing.json()["bands"]["5ghz"]["channels"]}
-        assert (52 in channels) is show_dfs_channels
-        if show_dfs_channels:
+        assert (52 in channels) is offered
+        if offered:
             assert channels[52]["dfs"] is True and channels[52]["max_power_dbm"] == 20.0
         assert channels[36]["dfs"] is False
 
@@ -523,10 +536,10 @@ class TestNetworkCreationChannelValidation:
             "band": "5ghz", "tx_power_level": 4,
         }
         response = create_network(client, headers, url, network_body(**request))[1]
-        if not show_dfs_channels:
+        if not offered:
             assert response.status_code == 422
             assert response.json()["detail"]["message"].startswith("radio.channel: DFS channel 52")
-            assert "show_dfs_channels: false" in response.json()["detail"]["message"]
+            assert refusal in response.json()["detail"]["message"]
             start_network.assert_not_called()
             response = create_network(client, headers, url, network_body(**{**request, "channel": 36}))[1]
         assert response.status_code == 200
@@ -617,15 +630,15 @@ class TestWeatherRadarChannels:
             f"* {5000 + 5 * ch} MHz [{ch}]\n  Maximum TX power: 23.0 dBm\n  Radar detection"
             for ch in (116, 120, 124, 128, 132)
         )
-        parsed = {c.channel: c.disabled for c in ChannelManager._parse_iw_phy_output(output, show_dfs_channels=True)}
+        parsed = {c.channel: c.disabled for c in ChannelManager._parse_iw_phy_output(output, dfs_usable=True)}
         assert parsed == {116: False, 120: True, 124: True, 128: True, 132: False}
 
     @pytest.mark.parametrize("channel", [120, 124, 128])
     def test_create_check_refuses_them_with_the_reason(self, channel):
         with pytest.raises(FieldError, match="10-minute radar check") as exc:
-            ChannelManager(show_dfs_channels=lambda _i: True).validate_network("wls16", "5ghz", channel, 20, 5, "wpa2")
+            ChannelManager(enable_dfs_channels=lambda _i: True).validate_network("wls16", "5ghz", channel, 20, 5, "wpa2")
         assert exc.value.field == "channel"
 
     def test_not_listed_as_usable(self):
-        info = ChannelManager(show_dfs_channels=lambda _i: True).get_channels("wls16")
+        info = ChannelManager(enable_dfs_channels=lambda _i: True).get_channels("wls16")
         assert all(c.disabled for c in info.channels_5ghz if c.channel in (120, 124, 128))

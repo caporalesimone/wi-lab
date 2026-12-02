@@ -384,7 +384,7 @@ class TestReservationLifecycleConcurrency:
 
         context = AppContext.build(make_config(
             auth_token="t", dhcp_base_network="192.168.120.0/24", dns_server="8.8.8.8",
-            antennas=[NetworkEntry(interface="dev0", display_name="A"), NetworkEntry(interface="dev1", display_name="B")],
+            customize_antennas=[NetworkEntry(interface="dev0", display_name="A"), NetworkEntry(interface="dev1", display_name="B")],
         ))
         request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(context=context)))
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -502,8 +502,8 @@ def test_slow_ap_start_does_not_block_other_radio_or_status(valid_token, monkeyp
     from wilab.config import NetworkEntry
 
     cfg = load_config()
-    monkeypatch.setattr(cfg, "antennas", [
-        *cfg.antennas, NetworkEntry(interface="wlan1", display_name="Second radio"),
+    monkeypatch.setattr(cfg, "customize_antennas", [
+        *cfg.customize_antennas, NetworkEntry(interface="wlan1", display_name="Second radio"),
     ])
     app = create_app(cfg)
     context = app.state.context
@@ -516,7 +516,7 @@ def test_slow_ap_start_does_not_block_other_radio_or_status(valid_token, monkeyp
     entered, finish = threading.Event(), threading.Event()
     with TestClient(app) as client, ThreadPoolExecutor(max_workers=4) as pool:
         mgr = context.manager
-        first_device = cfg.antennas[0].device_id
+        first_device = cfg.customize_antennas[0].device_id
 
         def start_ap(*, net_id: str, **kwargs) -> None:
             if net_id == first_device:
@@ -647,7 +647,7 @@ class TestReservationAPIGivenInterface:
         )
 
     def test_given_interface_is_reserved(self, client, valid_token, context):
-        interfaces = [n.interface for n in context.config.antennas]
+        interfaces = [n.interface for n in context.config.customize_antennas]
         last = interfaces[-1]
         resp = self._reserve(client, valid_token, interface=last)
         assert resp.status_code == 200, resp.text
@@ -1220,13 +1220,13 @@ def two_antennas(tmp_path, monkeypatch):
     from conftest import TEST_CONFIG_PATH
     path = tmp_path / "two-antennas.yaml"
     path.write_text(Path(TEST_CONFIG_PATH).read_text() + (
-        '  - interface: "wls17"\n    display_name: "bench-antenna-2"\n    show_dfs_channels: false\n'
+        '  - interface: "wls17"\n    display_name: "bench-antenna-2"\n    enable_dfs_channels: false\n'
     ))
     monkeypatch.setenv("CONFIG_PATH", str(path))
     app = create_app()
     context = app.state.context
     config = context.config
-    assert [n.interface for n in config.antennas] == ["wls16", "wls17"]
+    assert [n.interface for n in config.customize_antennas] == ["wls16", "wls17"]
     headers = {"Authorization": f"Bearer {config.auth_token}"}
     with TestClient(app) as client:
         yield client, headers, context.manager, context.reservations

@@ -25,14 +25,14 @@ def validate_config_file(path: str) -> tuple[list[str], list[str]]:
     for key in raw:
         if key not in AppConfig.model_fields:
             warnings.append(f"Unknown top-level key: {key!s}")
-    antennas = raw.get("antennas")
+    antennas = raw.get("customize_antennas")
     if isinstance(antennas, list):
         for index, entry in enumerate(antennas):
             if not isinstance(entry, dict):
                 continue
             for key in entry:
-                if key not in {"interface", "display_name", "disable", "show_dfs_channels"}:
-                    warnings.append(f"Unknown or ignored key in antennas[{index}]: {key!s}")
+                if key not in {"interface", "display_name", "disable", "enable_dfs_channels"}:
+                    warnings.append(f"Unknown or ignored key in customize_antennas[{index}]: {key!s}")
 
     try:
         config = AppConfig(**_read_raw_config(path, quiet=True))

@@ -267,7 +267,7 @@ Wi-Fi generations, channel widths, channels).
 | `bands.2.4ghz.wifi_generations` | array of objects | The Wi-Fi generations that the antenna can use on this band. |
 | `bands.2.4ghz.wifi_generations[].wifi_generation` | integer | `4`: Wi-Fi 4 (802.11n). `5`: Wi-Fi 5 (802.11ac). `6`: Wi-Fi 6 (802.11ax). |
 | `bands.2.4ghz.wifi_generations[].channel_widths` | array of integer | The channel widths in MHz that this generation can use on this band. |
-| `bands.2.4ghz.channels` | array of objects | The channels that a create can use. A disabled channel is not in the list. A DFS channel is not in the list if `show_dfs_channels` of the server configuration is `false`. |
+| `bands.2.4ghz.channels` | array of objects | The channels that a create can use. A disabled channel is not in the list. A DFS channel is in the list only if the antenna has `enable_dfs_channels: true` in the server configuration and its driver can do the radar check ([architecture, DFS channels](architecture.md#dfs-channels)). |
 | `bands.2.4ghz.channels[].channel` | integer | The channel number. |
 | `bands.2.4ghz.channels[].frequency_mhz` | integer | The center frequency in MHz. |
 | `bands.2.4ghz.channels[].max_power_dbm` | number | The maximum transmit power in dBm on this channel. |
@@ -277,7 +277,7 @@ Wi-Fi generations, channel widths, channels).
 | `bands.5ghz.wifi_generations` | array of objects | The Wi-Fi generations that the antenna can use on this band. |
 | `bands.5ghz.wifi_generations[].wifi_generation` | integer | `4`: Wi-Fi 4 (802.11n). `5`: Wi-Fi 5 (802.11ac). `6`: Wi-Fi 6 (802.11ax). |
 | `bands.5ghz.wifi_generations[].channel_widths` | array of integer | The channel widths in MHz that this generation can use on this band. |
-| `bands.5ghz.channels` | array of objects | The channels that a create can use. A disabled channel is not in the list. A DFS channel is not in the list if `show_dfs_channels` of the server configuration is `false`. |
+| `bands.5ghz.channels` | array of objects | The channels that a create can use. A disabled channel is not in the list. A DFS channel is in the list only if the antenna has `enable_dfs_channels: true` in the server configuration and its driver can do the radar check ([architecture, DFS channels](architecture.md#dfs-channels)). |
 | `bands.5ghz.channels[].channel` | integer | The channel number. |
 | `bands.5ghz.channels[].frequency_mhz` | integer | The center frequency in MHz. |
 | `bands.5ghz.channels[].max_power_dbm` | number | The maximum transmit power in dBm on this channel. |

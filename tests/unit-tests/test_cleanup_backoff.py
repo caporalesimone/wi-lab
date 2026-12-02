@@ -34,7 +34,7 @@ def clock(monkeypatch):
 @pytest.fixture
 def stuck_network(monkeypatch, clock):
     mgr = NetworkManager(load_config(), configured_devices())
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     status = active_network(interface=device, deadline=time.monotonic() - 3600)  # long expired
     mgr.active[device] = status
     stop = Mock(side_effect=RuntimeError("Cannot find device"))
@@ -136,7 +136,7 @@ def stuck_release(monkeypatch, context, app):
     ))
     config = context.config
     manager = context.manager
-    device = config.antennas[0].device_id
+    device = config.customize_antennas[0].device_id
     attempts: list[float] = []
 
     def hostapd_stop(_net_id):

@@ -27,9 +27,10 @@ class NetworkEntry(BaseModel):
     display_name: str
     # Exclude this radio from discovery and allocation.
     disable: bool = False
-    # DFS channels (5 GHz 52-144, radar detection) are listed and accepted only
-    # when true. Required in config.yaml; radios not listed there get true.
-    show_dfs_channels: bool = True
+    # DFS channels (5 GHz 52-144, radar detection) are listed and accepted only when
+    # true AND the driver can do the radar check of an access point. Optional; false
+    # when not set, also for radios not listed in config.yaml.
+    enable_dfs_channels: bool = False
 
     @property
     def device_id(self) -> str:
@@ -99,7 +100,7 @@ class AppConfig(BaseModel):
     # Every rule lives here, so `--validate-config` and the service startup give
     # the same verdict (BUG-3). Messages never repeat the configured values.
     # Every setting is required, so whoever writes config.yaml chooses it: only
-    # hostapd_debug_dir and the antennas section may be left out (and watchdog.drivers).
+    # hostapd_debug_dir and the customize_antennas section may be left out (and watchdog.drivers).
     # protected_commands_password and cors_origins may be null (feature off).
     # Level of the service log (wilab/log.py): DEBUG, INFO, WARNING or ERROR.
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -122,9 +123,9 @@ class AppConfig(BaseModel):
     # Required (NET-8): the DNS server handed to Wi-Fi clients. No default: any
     # address chosen here would be wrong on some network.
     dns_server: str
-    # Optional display names and settings of the discovered radios (`antennas:`),
+    # Optional display names and settings of the discovered radios (`customize_antennas:`),
     # as read from config.yaml; never changed at runtime (ARCH-4).
-    antennas: list[NetworkEntry] = Field(default_factory=list)
+    customize_antennas: list[NetworkEntry] = Field(default_factory=list)
     # Required: repair budgets of the watchdog (ap_restores, dhcp_restarts); per
     # kernel driver in the optional `drivers`.
     watchdog: WatchdogConfig
@@ -207,20 +208,37 @@ class AppConfig(BaseModel):
             raise ValueError("dhcp_base_network must be a /24 network")
         return str(net)
 
-    @field_validator('antennas', mode='before')
+    @model_validator(mode="before")
     @classmethod
-    def require_show_dfs_channels(cls, value: Any) -> Any:
-        """Every `antennas` entry states `show_dfs_channels`: there is no silent default."""
+    def refuse_the_old_antennas_key(cls, data: Any) -> Any:
+        """`antennas` (4.0) became `customize_antennas` in 4.1.0: no alias, and no silent change.
+
+        Ignored, the old section would lose `disable: true`, and Wi-Lab could take a Wi-Fi
+        interface that the host uses.
+        """
+        if isinstance(data, dict) and "antennas" in data:
+            raise ValueError("antennas was renamed customize_antennas")
+        return data
+
+    @field_validator('customize_antennas', mode='before')
+    @classmethod
+    def refuse_old_dfs_keys(cls, value: Any) -> Any:
+        """An old DFS key stops the start with its new name: no alias, and no silent change.
+
+        `show_dfs_channels` (4.0) became the optional `enable_dfs_channels` in 4.1.0. Ignored,
+        an old `true` would turn DFS off without a message.
+        """
         if isinstance(value, list):
             for index, entry in enumerate(value):
-                if isinstance(entry, dict) and "show_dfs" in entry:
-                    # Renamed before the 4.0.0 release, without an alias: say so instead of "required".
-                    raise ValueError(f"antennas[{index}].show_dfs was renamed show_dfs_channels")
-                if isinstance(entry, dict) and "show_dfs_channels" not in entry:
-                    raise ValueError(f"antennas[{index}].show_dfs_channels is required (true or false)")
+                for old in ("show_dfs", "show_dfs_channels"):
+                    if isinstance(entry, dict) and old in entry:
+                        raise ValueError(
+                            f"customize_antennas[{index}].{old} was renamed enable_dfs_channels "
+                            "(optional, default false)",
+                        )
         return value
 
-    @field_validator('antennas')
+    @field_validator('customize_antennas')
     @classmethod
     def validate_network_count(cls, v: list[NetworkEntry], info: ValidationInfo) -> list[NetworkEntry]:
         # Check that dhcp_base_network + len(networks) doesn't overflow third octet
@@ -242,7 +260,7 @@ class AppConfig(BaseModel):
         # Check for duplicate interfaces
         interfaces = [n.interface for n in v]
         if len(interfaces) != len(set(interfaces)):
-            raise ValueError("Duplicate interface names in antennas configuration")
+            raise ValueError("Duplicate interface names in customize_antennas")
 
         return v
 
@@ -266,7 +284,7 @@ def resolve_networks(
         info("Skipping %s: disabled in configuration", interface)
     radios = [r for r in radios if r.phy not in disabled_phys]
     names = {label.interface: label.display_name for label in labels}
-    show_dfs_channels = {label.interface: label.show_dfs_channels for label in labels}
+    enable_dfs_channels = {label.interface: label.enable_dfs_channels for label in labels}
     by_interface = {r.interface: r for r in radios if r.interface not in excluded}
     for r in radios:
         if r.interface in excluded:
@@ -292,7 +310,7 @@ def resolve_networks(
             display_name=names.get(r.interface, r.interface),
             usb_port=r.usb_port,
             driver=getattr(r, "driver", None),
-            show_dfs_channels=show_dfs_channels.get(r.interface, True),
+            enable_dfs_channels=enable_dfs_channels.get(r.interface, False),
         ))
     return networks
 
@@ -321,11 +339,14 @@ def _read_raw_config(cfg_path: str, *, quiet: bool = False) -> dict:
     # AttributeError/TypeError that kills the discovery thread (WD-9).
     if not isinstance(raw, dict):
         raise TypeError("Configuration must be a YAML mapping")
-    if raw.get('antennas') is None:
-        raw['antennas'] = []
-    if not isinstance(raw['antennas'], list):
-        raise TypeError("antennas must be a list")
-    for entry in raw['antennas']:
+    if 'antennas' in raw:
+        # AppConfig refuses it with its new name; the old section is not read.
+        return raw
+    if raw.get('customize_antennas') is None:
+        raw['customize_antennas'] = []
+    if not isinstance(raw['customize_antennas'], list):
+        raise TypeError("customize_antennas must be a list")
+    for entry in raw['customize_antennas']:
         if not isinstance(entry, dict):
             continue
         if entry.get('disable') and not entry.get('display_name'):
@@ -341,7 +362,7 @@ def _read_raw_config(cfg_path: str, *, quiet: bool = False) -> dict:
 def scan_new_networks(
     config: AppConfig, current: list[Device], path: str | None = None, *, quiet: bool = False,
 ) -> list[Device]:
-    """Re-read `antennas` from the config file and discover radios not in *current*.
+    """Re-read `customize_antennas` from the config file and discover radios not in *current*.
 
     Only additions are returned; managed devices are never renamed here (discovery
     retires a gone one, WD-5).
@@ -354,7 +375,7 @@ def scan_new_networks(
 
     cfg_path = config_path(path)
     try:
-        labels = AppConfig(**_read_raw_config(cfg_path, quiet=quiet)).antennas
+        labels = AppConfig(**_read_raw_config(cfg_path, quiet=quiet)).customize_antennas
     except (OSError, yaml.YAMLError, ValidationError, TypeError) as e:
         # TypeError: the file is not a mapping (an empty file or a YAML list).
         raise ValueError(f"Cannot read configuration {cfg_path}: {e}") from e
@@ -375,7 +396,7 @@ def scan_new_networks(
 def load_config(path: str | None = None) -> AppConfig:
     """Load and validate the configuration.
 
-    `antennas` holds the labels only: the discovery service started with the API
+    `customize_antennas` holds the labels only: the discovery service started with the API
     adds the managed devices, and its first scan reports configuration warnings.
     """
     cfg_path = config_path(path)

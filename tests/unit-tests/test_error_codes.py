@@ -63,7 +63,7 @@ def test_every_operation_with_a_reservation_id_answers_404_with_the_exact_reason
         assert client.delete(f"/api/v2/reservations/{released}", headers=headers).status_code == 200
         invalidated = reserve()
         reservations.quarantine(reservations.get(invalidated), recovering=False)
-        reservations.finish_recovery(context.manager.config.antennas[0].device_id,
+        reservations.finish_recovery(context.manager.config.customize_antennas[0].device_id,
                                      recovered=True)   # the antenna is needed again below
 
         def answer(method, path, rid):

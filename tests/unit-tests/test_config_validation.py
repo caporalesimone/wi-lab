@@ -15,7 +15,7 @@ from wilab.config_validation import validate_config_file
         ({"min_timeout": 100, "max_timeout": 60}, "max_timeout"),
         ({"dns_server": "not-an-address"}, "dns_server"),
         ({"auth_token": "  "}, "auth_token"),
-        ({"antennas": ""}, "antennas"),
+        ({"customize_antennas": ""}, "customize_antennas"),
     ],
 )
 def test_optional_config_validation_reports_errors_without_values(tmp_path, changes, message):
@@ -33,10 +33,10 @@ def test_config_validation_warns_about_ignored_fields_and_example_token(tmp_path
         "auth_token: secret-token-12345\n"
         "dhcp_base_network: 192.168.120.0/24\n"
         "dns_server: 8.8.8.8\n" + REQUIRED_YAML + (
-        "antennas:\n"
+        "customize_antennas:\n"
         "  - interface: wlan0\n"
         "    disable: true\n"
-        "    show_dfs_channels: false\n"
+        "    enable_dfs_channels: false\n"
         "    capabilities: [5ghz]\n"
         "    usb_recovery_port: legacy\n"
     ))
@@ -77,11 +77,11 @@ _PARITY_CASES = [
     {"max_timeout": 0},
     {"dns_server": "foo"},
     {"auth_token": "   "},
-    {"antennas": ""},
-    {"antennas": [{"interface": "wlan0", "display_name": "A"}]},     # show_dfs_channels missing
+    {"customize_antennas": ""},
+    {"customize_antennas": [{"interface": "wlan0", "display_name": "A", "show_dfs_channels": True}]},  # old key
     {"dhcp_base_network": "10.20.0.0/16"},
     {"country_code": "EU"},
-    {"antennas": [{"interface": "wlan0", "disable": True, "show_dfs_channels": False, "usb_recovery_port": "1-1"}]},
+    {"customize_antennas": [{"interface": "wlan0", "disable": True, "enable_dfs_channels": False, "usb_recovery_port": "1-1"}]},
 ]
 
 
@@ -130,20 +130,41 @@ def test_model_errors_name_the_fields_without_values(tmp_path):
     assert errors == ["Invalid configuration: Value error, max_timeout must be positive and at least min_timeout"]
 
 
-def test_every_antenna_entry_states_show_dfs_channels(tmp_path):
-    path = tmp_path / "config.yaml"
-    path.write_text("auth_token: t\ndhcp_base_network: 192.168.120.0/24\ndns_server: 8.8.8.8\n" + REQUIRED_YAML + (
-                    "antennas:\n  - interface: wlan0\n    disable: true\n"))
-    errors, _ = validate_config_file(str(path))
-    assert errors == ["Invalid configuration field: antennas"]
-
-
-def test_the_old_show_dfs_key_is_refused_with_its_new_name(tmp_path):
-    """show_dfs became show_dfs_channels before the 4.0.0 release, with no alias."""
+def test_enable_dfs_channels_is_optional_and_false(tmp_path):
     from wilab.config import load_config
 
     path = tmp_path / "config.yaml"
     path.write_text("auth_token: t\ndhcp_base_network: 192.168.120.0/24\ndns_server: 8.8.8.8\n" + REQUIRED_YAML + (
-                    "antennas:\n  - interface: wlan0\n    show_dfs: true\n"))
-    with pytest.raises(SystemExit, match="renamed show_dfs_channels"):
+                    "customize_antennas:\n  - interface: wlan0\n    display_name: A\n"
+                    "  - interface: wlan1\n    display_name: B\n    enable_dfs_channels: true\n"))
+    assert validate_config_file(str(path)) == ([], [])
+    assert [a.enable_dfs_channels for a in load_config(str(path)).customize_antennas] == [False, True]
+
+
+@pytest.mark.parametrize("old", ["show_dfs", "show_dfs_channels"])
+def test_an_old_dfs_key_is_refused_with_its_new_name(tmp_path, old):
+    """show_dfs_channels became the optional enable_dfs_channels in 4.1.0, with no alias:
+    ignored, an old `true` would turn DFS off without a message."""
+    from wilab.config import load_config
+
+    path = tmp_path / "config.yaml"
+    path.write_text("auth_token: t\ndhcp_base_network: 192.168.120.0/24\ndns_server: 8.8.8.8\n" + REQUIRED_YAML + (
+                    f"customize_antennas:\n  - interface: wlan0\n    {old}: true\n"))
+    with pytest.raises(SystemExit, match=f"antennas\\[0\\].{old} was renamed enable_dfs_channels"):
         load_config(str(path))
+    errors, _ = validate_config_file(str(path))
+    assert errors == ["Invalid configuration field: customize_antennas"]
+
+
+def test_the_old_antennas_key_is_refused_with_its_new_name(tmp_path):
+    """`antennas` became `customize_antennas` in 4.1.0, with no alias: ignored, the old
+    section would lose `disable: true`, and Wi-Lab could take a Wi-Fi interface of the host."""
+    from wilab.config import load_config
+
+    path = tmp_path / "config.yaml"
+    path.write_text("auth_token: t\ndhcp_base_network: 192.168.120.0/24\ndns_server: 8.8.8.8\n" + REQUIRED_YAML + (
+                    "antennas:\n  - interface: wlan0\n    disable: true\n"))
+    with pytest.raises(SystemExit, match="antennas was renamed customize_antennas"):
+        load_config(str(path))
+    errors, _ = validate_config_file(str(path))
+    assert errors == ["Invalid configuration: Value error, antennas was renamed customize_antennas"]

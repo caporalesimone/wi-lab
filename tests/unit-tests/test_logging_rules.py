@@ -213,7 +213,7 @@ def _errors(caplog) -> list[str]:
 
 def test_a_start_the_retry_recovers_logs_no_error(monkeypatch, manager, caplog):
     """The long run: 43 recovered segfaults were 43 ERROR lines with no failure behind them."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     start = Mock(side_effect=[HostapdSegfault(f"hostapd segfault on {device}"), None])
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     with caplog.at_level(logging.INFO):
@@ -225,7 +225,7 @@ def test_a_start_the_retry_recovers_logs_no_error(monkeypatch, manager, caplog):
 
 def test_a_cancelled_start_logs_neither_error_nor_warning(monkeypatch, manager, caplog):
     """The long run: 74 cancels by the user were 74 ERROR lines."""
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setattr(
         manager.hostapd_manager, "start", Mock(side_effect=HostapdCancelled(f"AP start on {device} cancelled")),
     )

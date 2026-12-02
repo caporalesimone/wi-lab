@@ -134,7 +134,7 @@ def test_reservation_too_short_for_another_start_is_released_without_quarantine(
 @pytest.mark.parametrize("verified_after", [2, None])
 def test_usb_recovery_is_bounded_and_only_verified_radio_is_released(monkeypatch, verified_after, context):
     manager = context.manager
-    radio = manager.config.antennas[0].device_id
+    radio = manager.config.customize_antennas[0].device_id
     reservations = ReservationManager(registry_of(radio))
     reservations.quarantine(reservations.create(60), recovering=True)
     monkeypatch.setattr(recovery, "_require_idle", Mock())
@@ -167,7 +167,7 @@ def test_usb_recovery_is_bounded_and_only_verified_radio_is_released(monkeypatch
 
 def test_usb_recovery_refuses_unsafe_target(monkeypatch, context):
     manager = context.manager
-    radio = manager.config.antennas[0].device_id
+    radio = manager.config.customize_antennas[0].device_id
     reservations = ReservationManager(registry_of(radio))
     reservations.quarantine(reservations.create(60), recovering=True)
     monkeypatch.setattr(recovery, "_require_idle", Mock())
@@ -206,7 +206,7 @@ class _HostLink:
 @pytest.mark.parametrize("upstream", [False, True])
 def test_usb_recovery_takes_back_a_radio_raised_by_host_managers(monkeypatch, upstream, context):
     manager = context.manager
-    radio = manager.config.antennas[0].device_id
+    radio = manager.config.customize_antennas[0].device_id
     reservations = ReservationManager(registry_of(radio))
     reservations.quarantine(reservations.create(60), recovering=True)
     host = _HostLink(radio, upstream=upstream)
@@ -432,7 +432,7 @@ def test_watchdog_waits_for_confirmed_ap_failure(monkeypatch, ap_alive, checks, 
 
 def test_recovery_probe_checks_ap_and_dhcp_and_tears_down_on_failure(monkeypatch, context):
     manager = context.manager
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     ap = Mock()
     dhcp = Mock()
     teardown = Mock()

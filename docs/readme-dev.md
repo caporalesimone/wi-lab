@@ -87,7 +87,7 @@ cp config.example.yaml config.yaml
 nano config.yaml
 ```
 
-Every setting of `config.example.yaml` is necessary, except `antennas` and `hostapd_debug_dir`.
+Every setting of `config.example.yaml` is necessary, except `customize_antennas` and `hostapd_debug_dir`.
 Do a check of the file without a start of the service:
 
 ```bash

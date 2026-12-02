@@ -119,4 +119,4 @@ def test_the_service_passes_the_selection_and_the_configured_order(config):
 
     ctx = AppContext.build(config)
     assert ctx.reservations._selection == config.antenna_selection
-    assert list(ctx.reservations._configured) == [a.interface for a in config.antennas if not a.disable]
+    assert list(ctx.reservations._configured) == [a.interface for a in config.customize_antennas if not a.disable]

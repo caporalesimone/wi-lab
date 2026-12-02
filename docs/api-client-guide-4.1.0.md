@@ -511,13 +511,14 @@ generation, then width, then channel.
   channels that the regulatory domain disables, the No-IR channels and the 6 GHz channels. Some
   Wi-Fi 6E antennas report 6 GHz channels, but Wi-Lab cannot create a 6 GHz access point.
 - **DFS channels** (5 GHz, 52 to 144, shared with radar) are in the list, with `dfs: true`, only
-  when the antenna has `show_dfs_channels: true` in `config.yaml` (`antennas[].show_dfs_channels`).
-  An antenna that is not in the configuration behaves as `true`. With `false`, a create that asks
-  for a DFS channel answers `422`. Before the radio transmits on a DFS channel, it listens for
-  radar (CAC), usually for about 60 seconds. The startup timeout of Wi-Lab for these channels is
-  75 seconds.
-- **Weather-radar channels 120, 124 and 128** are never in the list, also with
-  `show_dfs_channels: true`. In Europe they need a radar check of 10 minutes. A create that asks
+  when two conditions are true: the antenna has `enable_dfs_channels: true` in `config.yaml`, and
+  the driver of the antenna can do the radar check of an access point. The default of
+  `enable_dfs_channels` is `false`. Many antennas cannot do the radar check: the antennas of the
+  lab cannot. If a DFS channel is not in the list, a create that asks for it answers `422`. The
+  rule is in [architecture, DFS channels](architecture.md#dfs-channels). Before the radio
+  transmits on a DFS channel, it listens for radar (CAC), usually for about 60 seconds. The
+  startup timeout of Wi-Lab for these channels is 75 seconds.
+- **Weather-radar channels 120, 124 and 128** are never in the list. In Europe they need a radar check of 10 minutes. A create that asks
   for one of them, or for a 40 MHz or 80 MHz block that contains one, answers `422`.
 - The fields of `GET /api/v2/antennas/{interface}` (`device`, `health`) are in the
   [API reference, `get_antenna`](api-4.1.0.md#get_antenna).
@@ -567,7 +568,7 @@ behavior before 4.0.0.
   and 165–177. `channel` is the primary channel in the block.
 - **Each channel of the block** must be enabled on the antenna. For example, 165 at 80 MHz
   usually answers `422`, because 169–177 are not permitted. A block with DFS channels obeys the
-  `show_dfs_channels` setting of the antenna.
+  same rule as a DFS channel, and the driver must do the radar check at this width.
 - On 2.4 GHz, `channel_width: 40` is accepted. The second channel is 4 above the primary channel,
   or 4 below when the channel above is not available. This width uses most of the band. hostapd
   falls back to 20 MHz when it sees adjacent Wi-Fi networks (20/40 coexistence), which is usual

@@ -29,7 +29,7 @@ def running(monkeypatch):
     monkeypatch.setattr(mgr.hostapd_manager, "stop", Mock(side_effect=lambda net_id: instances.pop(net_id, None)))
     monkeypatch.setattr(mgr.dhcp_server, "start", Mock(return_value={}))
     monkeypatch.setattr(mgr.dhcp_server, "stop", Mock())
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     mgr.start_network(device, NetworkCreateRequest(
         ssid="stop", channel=6, encryption="open", band="2.4ghz", tx_power_level=4,
         internet_enabled=False, captive_portal=True,

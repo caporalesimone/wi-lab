@@ -1031,7 +1031,7 @@ class TestNamingCleanup:
     def test_static_config_net_id_not_used_as_key(self):
         """Config does not expose net_id as operational key."""
         cfg = load_config()
-        for net in cfg.antennas:
+        for net in cfg.customize_antennas:
             assert not hasattr(net, 'net_id') or net.device_id == net.interface
             assert net.device_id == net.interface
 
@@ -1280,7 +1280,7 @@ def test_stop_retry_budget_with_a_fake_clock(stop_clock, monkeypatch):
     assert (network_routes.STOP_RETRY_BUDGET, network_routes.STOP_RETRY_PAUSE) == (15.0, 2.0)
     # Attempts at 0, 2, ..., 14 s: after the one at 14 s a pause would reach the 15 s deadline.
     attempts = 8
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     real_stop = manager.hostapd_manager.stop
     stuck = Mock(side_effect=CommandError("hostapd stuck in the kernel"))
     monkeypatch.setattr(manager.hostapd_manager, "stop", stuck)

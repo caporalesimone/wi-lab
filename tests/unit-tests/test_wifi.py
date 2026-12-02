@@ -54,7 +54,7 @@ class TestSubnetResolution:
     def test_get_subnet_fallback_calculation(self):
         """Test sequential allocation increments third octet."""
         cfg = load_config()
-        cfg.antennas.append(NetworkEntry(interface='wlan1', display_name='extra'))
+        cfg.customize_antennas.append(NetworkEntry(interface='wlan1', display_name='extra'))
         mgr = NetworkManager(cfg, configured_devices(cfg))
         first = mgr._get_subnet('wls16')
         second = mgr._get_subnet('wlan1')
@@ -66,7 +66,7 @@ class TestSubnetResolution:
 
         cfg = load_config()
         cfg.dhcp_base_network = "192.168.9.0/24"
-        cfg.antennas.append(NetworkEntry(interface="wlan1", display_name="extra"))
+        cfg.customize_antennas.append(NetworkEntry(interface="wlan1", display_name="extra"))
         host_routes = {IPv4Network("192.168.10.0/24")}
         monkeypatch.setattr("wilab.network.subnet_allocator.host_ipv4_networks", lambda: host_routes)
         mgr = NetworkManager(cfg, configured_devices(cfg))
@@ -809,7 +809,7 @@ class TestTxPower:
         status = mgr.start_network('wls16', req)
         assert status.tx_power_level == 3
         # Hardware-independent: verify interface from config, not hardcoded
-        cfg_interface = cfg.antennas[0].interface
+        cfg_interface = cfg.customize_antennas[0].interface
         assert calls[-1] == (cfg_interface, 3, 6)
 
 
@@ -1107,3 +1107,20 @@ def test_a_driver_timeout_on_the_neighbour_scan_is_a_radio_failure():
 
     assert error.value.kind is FailureKind.TRANSIENT_RADIO
     assert isinstance(error.value, hostapd.HostapdRadioFailure)   # the report file is named after the class
+
+
+def test_a_refused_radar_check_says_so_and_is_not_retried():
+    """e2e run of 2026-12-02: the kernel refused the radar check of channel 52 (`-16`, EBUSY)
+    because the driver cannot do it. The same request always fails: no internal retry,
+    and the message of start_failed names the cause instead of only an exit code."""
+    line = b"nl80211: Failed to start radar detection: -16 (Device or resource busy)"
+    assert hostapd._classify_output(line) == "radar_detection_failed"
+    events = ("state_country_update", "state_dfs", "dfs_cac_start", "radar_detection_failed",
+              "interface_init_failed", "state_disabled", "ap_disabled")
+    process = SimpleNamespace(poll=lambda: 1, output_events=lambda **kwargs: events)
+    with pytest.raises(hostapd.HostapdError, match="refused the radar check \\(DFS\\)") as error:
+        hostapd.HostapdManager._check_process(process, "wlan0")
+    from wilab.wifi.failures import FailureKind
+
+    assert error.value.kind is FailureKind.CONFIGURATION
+    assert not isinstance(error.value, hostapd.HostapdRadioFailure)

@@ -127,7 +127,7 @@ def test_lost_isolation_rules_are_restored(firewall):
 def running(monkeypatch, context):
     config = context.config
     mgr = context.manager
-    device = config.antennas[0].device_id
+    device = config.customize_antennas[0].device_id
     status = active_network(interface=device, subnet="192.168.10.0/24")
     monkeypatch.setitem(mgr.active, device, status)
     monkeypatch.setattr(mgr.nat_manager, "verify", Mock(return_value=[]))

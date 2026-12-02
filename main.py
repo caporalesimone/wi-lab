@@ -83,7 +83,7 @@ def reload_drivers_only(path: str | None) -> int:
     host = default_route_interfaces()
     if config.upstream_interface != "auto":
         host.add(config.upstream_interface)
-    disabled = {a.interface for a in config.antennas if a.disable}
+    disabled = {a.interface for a in config.customize_antennas if a.disable}
     radios = [r.interface for r in discover_radios(quiet=True) if r.interface not in host | disabled]
     if not radios:
         print("No Wi-Fi adapter to reload.")

@@ -49,6 +49,6 @@ def test_the_host_routes_are_read_outside_the_allocator_lock(monkeypatch, config
         return set()
 
     monkeypatch.setattr(subnet_allocator, "host_ipv4_networks", routes)
-    allocator.allocate(config.antennas[0].device_id)
+    allocator.allocate(config.customize_antennas[0].device_id)
     assert held == [False]
 

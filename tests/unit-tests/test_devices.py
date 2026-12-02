@@ -44,7 +44,8 @@ def test_each_device_has_its_own_lock_and_a_later_device_keeps_its_early_lock():
     assert registry.lock("wlx-late") is early
 
 
-def test_show_dfs_channels_defaults_to_true_for_an_unknown_interface():
-    registry = DeviceRegistry([Device("wlx-a", "A", show_dfs_channels=False)])
-    assert registry.show_dfs_channels("wlx-a") is False
-    assert registry.show_dfs_channels("wlx-other") is True
+def test_enable_dfs_channels_is_false_unless_set():
+    registry = DeviceRegistry([Device("wlx-a", "A", enable_dfs_channels=True), Device("wlx-b", "B")])
+    assert registry.enable_dfs_channels("wlx-a") is True
+    assert registry.enable_dfs_channels("wlx-b") is False
+    assert registry.enable_dfs_channels("wlx-other") is False

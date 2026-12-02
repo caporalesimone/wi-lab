@@ -95,7 +95,7 @@ def test_shutdown_cancels_a_running_create(monkeypatch, context, app):
 def test_recovery_probe_avoids_dfs_channels(monkeypatch, context):
     """REV-6: the probe of a recovered radio never waits for a radar check under the lock."""
     manager = context.manager
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     start = Mock()
     monkeypatch.setattr(manager.hostapd_manager, "start", start)
     monkeypatch.setattr(manager.hostapd_manager, "probe", Mock(return_value=Probe(True)))
@@ -115,7 +115,7 @@ def _three_antennas(monkeypatch, manager) -> list[str]:
     """The configured antenna plus two with an active network: shutdown_all releases all of them."""
     for extra in ("wlx-b", "wlx-c"):
         monkeypatch.setitem(manager.active, extra, active_network(interface=extra))
-    return sorted({n.device_id for n in manager.config.antennas} | manager.active.keys())
+    return sorted({n.device_id for n in manager.config.customize_antennas} | manager.active.keys())
 
 
 def test_shutdown_releases_the_antennas_in_parallel(monkeypatch, context):

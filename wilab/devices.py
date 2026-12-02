@@ -2,7 +2,7 @@
 
 Discovery adds devices, and retires one whose interface stayed gone while
 nothing used it (WD-5). The configuration only holds the labels of config.yaml
-(display names, disable, show_dfs_channels).
+(display names, disable, enable_dfs_channels).
 """
 
 import threading
@@ -21,8 +21,9 @@ class Device:
     usb_port: str | None = None
     # Kernel driver (mt7921u, rtw88_8822bu, ...): selects the watchdog budget of config.yaml.
     driver: str | None = None
-    # DFS channels (5 GHz 52-144) are listed and accepted only when true.
-    show_dfs_channels: bool = True
+    # DFS channels (5 GHz 52-144) are listed and accepted only when true and the driver
+    # can do the radar check of an access point (wifi/channels.py).
+    enable_dfs_channels: bool = False
     # Serializes start, stop, status, cleanup, restore and USB recovery of this device.
     lock: RLock = field(default_factory=threading.RLock, repr=False)
 
@@ -108,10 +109,10 @@ class DeviceRegistry:
                 return device.lock
             return self._unmanaged_locks.setdefault(interface, threading.RLock())
 
-    def show_dfs_channels(self, interface: str) -> bool:
-        """`show_dfs_channels` of a device; true for an interface not managed."""
+    def enable_dfs_channels(self, interface: str) -> bool:
+        """`enable_dfs_channels` of a device; false for an interface not managed."""
         device = self.get(interface)
-        return True if device is None else device.show_dfs_channels
+        return False if device is None else device.enable_dfs_channels
 
     def __contains__(self, interface: object) -> bool:
         with self._guard:

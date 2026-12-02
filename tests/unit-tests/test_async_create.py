@@ -275,7 +275,7 @@ def test_unexpected_error_in_a_start_leaves_nothing_running(real_start, monkeypa
 def test_stop_releases_what_a_failed_start_left(real_start):
     """A start whose rollback failed left hostapd: DELETE /access-point/{reservation_id} stops it instead of a bare 200."""
     client, headers, url, manager, stop = real_start
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     manager.hostapd_manager._instances[device] = Mock()   # left by an earlier start
     assert client.delete(ap(url), headers=headers).status_code == 200
     stop.assert_called_with(device)
@@ -534,7 +534,7 @@ def test_start_whose_channels_cannot_be_read_is_a_radio_fault_when_the_antenna_i
     present = {"value": True}
     monkeypatch.setattr(manager_module, "interface_present", lambda _iface: present["value"])
     req = NetworkCreateRequest(ssid="x", channel=6, encryption="open", band="2.4ghz", tx_power_level=4)
-    device = mgr.config.antennas[0].device_id
+    device = mgr.config.customize_antennas[0].device_id
     for gone in (False, True):
         present["value"] = not gone
         with pytest.raises(StartupFailure, match="Cannot read the channels") as failure:
@@ -550,7 +550,7 @@ def test_start_whose_channels_cannot_be_read_is_a_radio_fault_when_the_antenna_i
 def stuck_rollback(api, monkeypatch):
     """A start whose rollback fails when it is cancelled: hostapd is left and cannot be stopped."""
     client, headers, url, script, manager = api
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
 
     def start_network(dev, req, *args, cancelled=None, **kwargs):
         script["calls"] += 1

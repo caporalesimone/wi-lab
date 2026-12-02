@@ -13,7 +13,7 @@ from wilab.wifi import txpower as txpower_module
 @pytest.fixture
 def running(monkeypatch, config):
     mgr = manager_module.NetworkManager(config, configured_devices(config))
-    device = config.antennas[0].device_id
+    device = config.customize_antennas[0].device_id
     mgr.active[device] = active_network(interface=device, channel=6, tx_power_level=4, subnet="192.168.120.0/24")
     iw = Mock(return_value="")
     for module in (manager_module, clients_module, txpower_module):

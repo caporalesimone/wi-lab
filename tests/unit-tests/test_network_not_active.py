@@ -45,7 +45,7 @@ def test_action_on_a_half_stopped_network_is_409_1012(idle_reservation, method, 
     """REV-9: after a client stop that did not complete, the network is not acted on."""
     client, headers, rid = idle_reservation
     manager = context.manager
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     manager._stop_failed.add(device)
     try:
         kwargs = {"headers": headers, **({"json": body} if body is not None else {})}

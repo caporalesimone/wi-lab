@@ -138,7 +138,7 @@ class NetworkManager:
         self.host_guard = HostGuard()  # SEC-3: AP clients cannot reach the host
         self.captive_portals: dict[str, CaptivePortal] = {}
         # One channel cache for the whole service (BUG-4): the API passes its own.
-        self._channel_manager = channel_manager or ChannelManager(show_dfs_channels=devices.show_dfs_channels)
+        self._channel_manager = channel_manager or ChannelManager(enable_dfs_channels=devices.enable_dfs_channels)
         self.tx_power = TxPowerControl(self._channel_manager)
         self.qos_manager: QosManager | None = None
         self.qos_profile_manager: QosProfileManager | None = None

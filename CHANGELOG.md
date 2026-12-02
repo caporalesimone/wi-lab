@@ -21,10 +21,13 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 **Configuration**
 
 - `internet_enabled_by_default` is removed. The server ignores it in an old `config.yaml`.
+- The section `antennas` is renamed `customize_antennas`. The server does not start with the old name.
+- `antennas[].show_dfs_channels` is renamed `customize_antennas[].enable_dfs_channels`. It is optional, with the default `false`. The server does not start with the old name.
 
 ### 🐛 Bug Fixes
 
 - Each time in the API is in whole seconds, as the documents show. A deadline is rounded up.
+- A DFS channel is offered only if the driver of the antenna can do the radar check. Before, a create on it failed with `start_failed`.
 - `journalctl -p err` shows the full traceback of an error, not only its first line.
 - The precheck and the installer examine `sysctl` and `kill`.
 - The cleanup at the start does not empty the target of a symbolic link `/tmp/wilab-*`.

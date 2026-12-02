@@ -17,7 +17,7 @@ antenna_selection: round_robin
 watchdog:
   ap_restores: {limit: 3, window_minutes: 60}
   dhcp_restarts: {limit: 3, window_minutes: 60}
-antennas:
+customize_antennas:
   - interface: "wls16"
     display_name: "bench-antenna-1"
-    show_dfs_channels: false
+    enable_dfs_channels: false

@@ -22,7 +22,7 @@ def running(monkeypatch, context, app):
     with TestClient(app) as client:
         headers = {"Authorization": f"Bearer {load_config().auth_token}"}
         manager = context.manager
-        device = manager.config.antennas[0].device_id
+        device = manager.config.customize_antennas[0].device_id
         state = {"internet": False, "nat": "-P POSTROUTING ACCEPT", "link": _link("UP", ["UP", "LOWER_UP"])}
 
         def network():
@@ -119,7 +119,7 @@ def test_degraded_reasons_name_the_problem_and_the_antenna(monkeypatch, context,
 
     config = context.config
     manager = context.manager
-    device = manager.config.antennas[0].device_id
+    device = manager.config.customize_antennas[0].device_id
     monkeypatch.setitem(manager.active, device, active_network(interface=device))
     monkeypatch.setattr(manager.hostapd_manager, "is_running", lambda _d: False)
     monkeypatch.setattr(status_route, "stuck_commands", lambda: 1)

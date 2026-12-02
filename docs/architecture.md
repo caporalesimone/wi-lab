@@ -104,9 +104,9 @@ commands. Only `wilab/network/commands.py` starts a process.
 | Path | Function |
 |---|---|
 | `main.py` | Entry point of the process: logging, startup prechecks, configuration, Uvicorn. Also the options `--validate-config` and `--reload-drivers`. |
-| `wilab/config.py` | YAML configuration. Its `antennas` are only the labels of `config.yaml` and never change at runtime. Selection of the new antennas for each scan (names, `disable`, order). |
+| `wilab/config.py` | YAML configuration. Its `customize_antennas` are only the labels of `config.yaml` and never change at runtime. Selection of the new antennas for each scan (names, `disable`, order). |
 | `wilab/config_validation.py` | Read-only check of a configuration file (`--validate-config`). |
-| `wilab/devices.py` | `Device` (interface, display name, USB port, kernel driver, `show_dfs_channels`, its lock) and `DeviceRegistry`: the one list of managed antennas, in the order of their addition, shared by every manager (ARCH-4). |
+| `wilab/devices.py` | `Device` (interface, display name, USB port, kernel driver, `enable_dfs_channels`, its lock) and `DeviceRegistry`: the one list of managed antennas, in the order of their addition, shared by every manager (ARCH-4). |
 | `wilab/reservation.py` | Reservations in memory, expiry, quarantine state, reasons of ended reservation IDs, idempotency keys. |
 | `wilab/precheck.py` | Startup prechecks (root, commands, NetworkManager, `wpa_supplicant`, rules of a previous run). |
 | `wilab/runtime_cleanup.py` | Cleanup at the start of the service: processes, runtime files and `wilab-ifbN` devices of a previous run. |
@@ -355,8 +355,8 @@ Each scan (`DeviceDiscovery.scan()`) does these steps:
 1. It takes the scan lock, thus only one scan runs at a time.
 2. It retires each antenna whose interface was absent for 4 scans in sequence, if nothing holds
    the antenna ([section 12](#12-known-limitations)).
-3. It reads `antennas` from `config.yaml` again. Thus new display names and new `disable` and
-   `show_dfs_channels` values apply to antennas that it finds later.
+3. It reads `customize_antennas` from `config.yaml` again. Thus new display names and new `disable` and
+   `enable_dfs_channels` values apply to antennas that it finds later.
 4. It finds the Wi-Fi interfaces. It keeps only those that are not managed (by interface and by
    phy), not disabled and not the upstream interface.
 5. It writes the rule that keeps systemd-networkd away from the antennas
@@ -434,6 +434,43 @@ of the registry. It skips a subnet that overlaps an IPv4 route of the host or th
 another antenna. It checks the routes before each start of an access point. It uses the
 previous subnet of the antenna again if that subnet is still safe. A new antenna goes at the
 end. An access point that runs keeps its subnet.
+
+### DFS channels
+
+The 5 GHz channels 52 to 144 are shared with radar (DFS). Before an access point transmits on
+one of them, the radio must listen for radar (CAC, about 60 s). It must also continue to listen
+while the access point runs. The driver of the antenna does this check, not hostapd and not
+Wi-Lab.
+
+The channel list of `iw phy <phy> channels` does not tell if the driver can do the check. The
+flag `radar detection` of a channel only says that the regulations require a check on this
+channel. A station can use the channel without a check, because the access point does it. Thus
+the driver lists the channel also when it cannot do the check.
+
+`ChannelManager` (`wilab/wifi/channels.py`) offers a DFS channel only when the two conditions
+that follow are true:
+
+1. The antenna has `enable_dfs_channels: true` in `config.yaml`. This field is optional. The
+   default is `false`, also for an antenna that is not in `config.yaml`.
+2. The driver can do the radar check of an access point. `parse_phy_capabilities` reads it from
+   `iw phy <phy> info`:
+   - an interface combination that contains `AP` has `radar detect widths`. Wi-Lab offers a DFS
+     channel only at these widths;
+   - or the driver has the extended feature `DFS_OFFLOAD` (the firmware does the check). Then
+     each width is permitted.
+
+If the first condition is true and the second is false, the log of the service gives a warning.
+`GET /antennas/{interface}/capabilities` does not list a channel that is not offered, and a
+create that asks for it gets `422`. The message of the `422` tells which condition is false.
+`band_options` and `validate_network` use the same rule, thus a choice from the list is never
+refused.
+
+If a driver gives the radar check but the kernel refuses it, hostapd writes `nl80211: Failed to
+start radar detection`. The start then fails without a retry, because each new attempt gets the
+same answer. The message of `start_failed` says that the driver refused the radar check.
+
+The antennas of the lab (`mt7921u` and `rtw89_8852be`) cannot do the radar check. On channel 52
+the kernel refused it with `-16` (EBUSY) on the three antennas (manual test of 2026-12-02).
 
 ## 3. Concurrency model
 
@@ -1002,7 +1039,7 @@ sequenceDiagram
     Note over C,EX: Antenna options (no reservation)
     C->>A: GET /antennas/{interface}/capabilities
     A->>CM: get_channels(interface)
-    CM->>CM: cached, else iw phy channels and iw phy info (6 GHz ignored,<br/>DFS disabled when antennas[].show_dfs_channels is false)
+    CM->>CM: cached, else iw phy channels and iw phy info (6 GHz ignored,<br/>DFS only with enable_dfs_channels and the radar check of the driver)
     alt the reading fails
         A-->>C: 503
     else
@@ -1628,5 +1665,5 @@ journal one time as a warning. Set `upstream_interface` to force an interface.
   - An antenna that comes back with a different name is added as a new antenna, and discovery
     retires the old entry.
 - **A scan does not apply changes of `config.yaml` to a managed antenna.** A new display name,
-  `disable` or `show_dfs_channels` value for a managed antenna needs a restart of the service.
+  `disable` or `enable_dfs_channels` value for a managed antenna needs a restart of the service.
 - All coordination state is in memory. Wi-Lab assumes one Wi-Lab process for each host.

@@ -7,7 +7,7 @@
 #
 # Every setting is REQUIRED: Wi-Lab does not start if one is missing, so each
 # value is a deliberate choice. Only two may be left out: hostapd_debug_dir
-# (diagnostics, off when absent) and the antennas section (radios are found
+# (diagnostics, off when absent) and the customize_antennas section (radios are found
 # automatically); in the watchdog section, drivers is optional.
 # protected_commands_password and cors_origins are required
 # keys but may be null to turn their feature off.
@@ -197,7 +197,7 @@ watchdog:
 # are never chosen. Required. Values:
 #
 #   sequential:  the first free antenna in the antenna order:
-#                1. the antennas of the `antennas` section below, in the order of that section;
+#                1. the antennas of the `customize_antennas` section below, in the order of that section;
 #                2. then the antennas that the section does not list, sorted by interface name.
 #   round_robin: the free antenna that was not reserved for the longest time. An antenna never
 #                reserved comes first, in the antenna order of `sequential`. With one user, the
@@ -235,28 +235,30 @@ antenna_selection: least_reserved
 # Wi-Lab starts without antennas: discovery scans as soon as the API starts, then
 # every 5 seconds while no antenna is available and every 30 seconds afterwards.
 # Antennas plugged in later are added automatically, without a restart. Each scan
-# re-reads this section, so new display names, disable and show_dfs_channels flags apply to newly found
-# antennas; antennas already in use are not changed until the service restarts.
+# re-reads this section, so new display names, disable and enable_dfs_channels values apply to newly
+# found antennas; antennas already in use are not changed until the service restarts.
 #
 #   - interface:    WiFi interface name (list them with: iw dev)
 #   - display_name: Human-readable label shown in the API and UI
 #                   (optional when disable is true)
 #   - disable:      Optional, default false. When true, Wi-Lab never uses this radio
 #                   (any interface on the same physical radio is excluded too)
-#   - show_dfs_channels:     Required (true or false). Whether this antenna offers the 5 GHz
-#                   channels that require DFS (52-144, shared with radar). They are
-#                   listed by GET /api/v2/antennas/{interface} and accepted by the
-#                   create only when true; when false they are not listed and a create
-#                   asking for one returns HTTP 422. false gives a shorter, predictable
-#                   startup with fewer 5 GHz channels. It never turns off radar
-#                   detection or overrides regulations.
-#                   Discovered antennas not listed here behave as true.
-#                   Restart Wi-Lab after changing it for an antenna already in use.
+#   - enable_dfs_channels: Optional, default false. The 5 GHz channels that need a radar
+#                   check (DFS: 52-144, shared with radar) are offered only when this is
+#                   true AND the driver of the antenna can do the radar check of an access
+#                   point. Wi-Lab reads this from `iw phy <phy> info` ("radar detect
+#                   widths" of an interface combination with AP, or DFS_OFFLOAD). Many USB
+#                   and built-in cards cannot do it: then true has no effect, and the log
+#                   of the service gives a warning. When the channels are not offered,
+#                   GET /api/v2/antennas/{interface}/capabilities does not list them and a
+#                   create that asks for one gets HTTP 422.
+#                   Discovered antennas not listed here have false.
+#                   Restart Wi-Lab after you change it for an antenna already in use.
 #
-#   Radar channels (DFS), what to expect with show_dfs_channels: true:
+#   Radar channels (DFS), what to expect when they are offered:
 #     - Before transmitting on 52-144 the radio listens for radar (CAC), about
 #       60 seconds: the network stays in runtime_state "starting" meanwhile.
-#     - 120, 124 and 128 are NEVER offered, also with show_dfs_channels: true. In Europe
+#     - 120, 124 and 128 are NEVER offered. In Europe
 #       they are shared with weather radar and need a 10-minute radar check, longer
 #       than Wi-Lab waits for a start (75 s). A create asking for one, or for a
 #       40/80 MHz block that contains one, returns HTTP 422.
@@ -265,20 +267,33 @@ antenna_selection: least_reserved
 #       recognise this case yet: it may retry and, after several failures, put the
 #       antenna in recovery. Prefer non-DFS channels (36-48 in Europe) for long tests.
 
-antennas:
+customize_antennas:
+  # Scenario 1: give a name to an antenna. Its order here also sets its DHCP subnet
+  # and its place in the antenna selection. No DFS channel (the default).
   - interface: "wlxbc071dc527d6"
     display_name: "bench-antenna-1"
-    show_dfs_channels: false
 
   - interface: "wlx7820512451b4"
     display_name: "bench-antenna-2"
-    show_dfs_channels: false
 
-  - interface: "wlx782051245264"
-    display_name: "bench-antenna-3"
-    show_dfs_channels: false
+  # Scenario 2: offer the DFS channels (5 GHz 52-144) on an antenna. They are offered only
+  # if the driver can do the radar check of an access point; if not, the log of the
+  # service gives a warning and the antenna offers no DFS channel.
+  # - interface: "wlx782051245264"
+  #   display_name: "bench-antenna-3"
+  #   enable_dfs_channels: true
 
-  # Example: keep the built-in card out of Wi-Lab
+  # Scenario 3: the same choice made explicit: a named antenna without DFS channels.
+  # - interface: "wlx782051245265"
+  #   display_name: "bench-antenna-4"
+  #   enable_dfs_channels: false
+
+  # Scenario 4: keep a radio out of Wi-Lab, for example the built-in card or a Wi-Fi
+  # interface that the host uses. display_name is not necessary. The other interfaces
+  # of the same physical radio are excluded too.
   # - interface: "wlan0"
   #   disable: true
-  #   show_dfs_channels: false
+
+  # Scenario 5: an antenna that is not listed here is managed all the same, with its
+  # interface name as display_name and without DFS channels. It gets a DHCP subnet
+  # after the listed antennas, in the order of the interface names.

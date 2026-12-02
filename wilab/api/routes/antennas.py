@@ -135,8 +135,9 @@ class ChannelOption(BaseModel):
 class BandOptions(BaseModel):
     wifi_generations: list[GenerationOption]
     channels: list[ChannelOption] = Field(
-        description="Only channels a create can use: disabled ones, and DFS ones when "
-        "`show_dfs_channels` is false, are not listed",
+        description="Only the channels that a create can use. A disabled channel is not listed. "
+        "A DFS channel is listed only when the antenna has `enable_dfs_channels: true` and its "
+        "driver can do the radar check",
     )
 
 
@@ -175,7 +176,7 @@ class AntennaHealth(BaseModel):
 
 class AntennaDetails(BaseModel):
     interface: str = Field(description="Linux interface name; identifies the antenna in this API")
-    display_name: str = Field(description="Name from `antennas` in the configuration, else the interface")
+    display_name: str = Field(description="Name from `customize_antennas` in the configuration, else the interface")
     device: DeviceDetails | None = Field(description="Where the antenna is attached; null if sysfs does not show it")
     state: AntennaStatus = Field(description=_STATE_DESCRIPTION)
     reservation: AntennaReservationInfo | None = Field(description="null when the antenna is not reserved")
@@ -426,7 +427,8 @@ def get_capabilities(
     `wpa1` is the exception: only 802.11n (`wifi_generation` 4) at 20 MHz.
 
     DFS channels (5 GHz 52-144) are listed, with `dfs: true`, only when the
-    antenna has `show_dfs_channels: true` in the configuration. The data comes from the
+    antenna has `enable_dfs_channels: true` in the configuration and its driver can do the
+    radar check of an access point, at the widths that the driver gives. The data comes from the
     radio and is cached; it does not change while the adapter stays the same,
     so a client can read it once per antenna. No reservation is needed.
     """
