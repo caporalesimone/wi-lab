@@ -1,4 +1,4 @@
-# Stop and Release: a Fixed Time Before the Answer
+# Stop, Release and the Other Operations: a Fixed Time Before the Answer
 
 **Priority:** 4.1.1  
 **Status:** TO DESIGN (agreed in principle with the team of the API client on 2026-12-02)  
@@ -17,6 +17,15 @@ The server does not limit the time before the answer of the stop and of the rele
   (`ReservationManager._delete`), then the cleanup. A repair of the watchdog on a DFS channel
   can hold the lock for more than 60 s.
 
+The other operations on an access point have no guaranteed time either, but they are usually
+fast:
+
+- `GET /access-point/{reservation_id}`: 5 s for the antenna lock, then reads of the radio and of
+  DHCP. Each host command has its timeout.
+- Internet and the QoS profile: 5 s for the antenna lock, then the global firewall lock
+  (`NetworkManager._firewall_lock`) **without a timeout**: they wait for the firewall changes of
+  the other access points.
+
 Thus chapter 14 of the guide cannot give a fixed value. An API client with an HTTP timeout that
 is too short gets a lost answer and not a `503` with `Retry-After`.
 
@@ -32,8 +41,11 @@ request waits for the job for a maximum of N s:
 - The release does not end in time: `200`. The reservation ID is not valid. The cleanup
   continues in the background.
 
+For Internet and the QoS profile, a timeout on the firewall lock (then `503 / 1006` with
+`Retry-After`) can be sufficient. Decide it in the design.
+
 Then chapter 14 gives "the server answers within N s" for each operation, and the recommended
-HTTP timeout goes down.
+HTTP timeout goes down. The team of the API client was told (2026-12-02) that this comes in 4.1.1.
 
 ## Requests of the team of the API client
 
