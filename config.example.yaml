@@ -188,6 +188,9 @@ watchdog:
   # drivers:
   #   mt7921u:
   #     ap_restores: {limit: 5}
+  #   rtw88_8822bu:
+  #     ap_restores:   {limit: 5, window_minutes: 30}
+  #     dhcp_restarts: {limit: 5}
 
 # ==================================================================================================
 # ANTENNA SELECTION
