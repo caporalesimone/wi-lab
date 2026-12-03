@@ -9,6 +9,14 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
+## [4.1.1] - Unreleased
+
+### 🐛 Bug Fixes
+
+- The installer does not stop if `config.yaml` lists no antenna. If the host has no antenna yet, it shows a warning.
+
+---
+
 ## [4.1.0] - 2026-12-02
 
 ### ⚠️ Breaking Changes

@@ -1,11 +1,11 @@
 #!/bin/bash
 
 ################################################################################
-# Preconditions Stage 05: Network Interface
-# 
-# Checks:
-# - WiFi interface defined in config
-# - WiFi interface is available on host
+# Preconditions Stage 05: Wi-Fi antennas
+#
+# The service finds the antennas itself (discovery): config.yaml does not need
+# to list them. This stage only tells the user when the host has no antenna that
+# can be an access point yet. It never stops the installation.
 #
 # Usage: bash install/01-preconditions/05-network.sh
 ################################################################################
@@ -15,32 +15,38 @@ source "$SCRIPT_DIR/../common.sh"
 install_common_vars
 
 ################################################################################
-# Extract WiFi interface from config
+# Find the antennas with AP mode (the same rule as wilab/wifi/discovery.py)
 ################################################################################
 
-WIFI_IFACE=$(grep -E "^\s+-\s+interface:" "$WILAB_DIR/config.yaml" 2>/dev/null | head -1 | sed -E 's/.*interface:\s*"?([^"]+)"?.*/\1/' | xargs)
+ANTENNAS=()
+phy=""
+while read -r first second _; do
+    case "$first" in
+        phy#*) phy="phy${first#phy#}" ;;
+        Interface)
+            if [ -n "$phy" ] && iw phy "$phy" info 2>/dev/null \
+                | awk '/Supported interface modes:/ {m=1; next} m && !/^[[:space:]]*\*/ {exit} m && /^[[:space:]]*\* AP$/ {f=1; exit} END {exit !f}'; then
+                ANTENNAS+=("$second")
+            fi
+            ;;
+    esac
+done < <(iw dev 2>/dev/null)
 
-if [ -z "$WIFI_IFACE" ]; then
-    state_set NETWORK_AP_INTERFACE ""
-    state_set NETWORK_AP_INTERFACE_EXISTS "0"
-    log_error "No WiFi interface found in config.yaml"
-    exit 1
+state_set WIFI_ANTENNAS_FOUND "${#ANTENNAS[@]}"
+
+if [ "${#ANTENNAS[@]}" -gt 0 ]; then
+    log_success "Wi-Fi antennas with AP mode: ${ANTENNAS[*]}"
+    exit 0
 fi
 
-state_set NETWORK_AP_INTERFACE "$WIFI_IFACE"
-log_info "WiFi interface configured: $WIFI_IFACE"
-
 ################################################################################
-# Verify WiFi interface is available
+# No antenna yet: tell the user and wait for a key
 ################################################################################
 
-if ! ip link show "$WIFI_IFACE" &>/dev/null; then
-    state_set NETWORK_AP_INTERFACE_EXISTS "0"
-    log_warning "WiFi interface $WIFI_IFACE not found on host"
-    log_info "  (This is OK if it's in a namespace already)"
-else
-    state_set NETWORK_AP_INTERFACE_EXISTS "1"
-    log_success "WiFi interface $WIFI_IFACE is available"
-fi
-
-log_success "Network interface requirements satisfied"
+log_warning "This host has no Wi-Fi antenna with AP mode at the moment."
+echo "    The installation can continue. The service finds each antenna by itself"
+echo "    when you connect it. Until then, it cannot start an access point."
+echo ""
+echo -n "Press Enter to continue... "
+read -r _ || true
+echo ""
