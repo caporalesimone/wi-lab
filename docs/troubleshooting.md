@@ -70,7 +70,8 @@ failed`, `is not valid YAML` or `cannot be read`), the service also stopped with
 Do these steps:
 
 1. Correct `config.yaml`. To find the errors, run
-   `.venv/bin/python main.py --validate-config --config config.yaml`.
+   `/opt/wilab-venv/bin/python main.py --validate-config --config config.yaml`. The output shows
+   the line and the column of a YAML error.
 2. Run `sudo systemctl restart wi-lab`.
 
 ### Issue 1b: `WARNING ... Startup precheck network_manager` or `... wpa_supplicant`

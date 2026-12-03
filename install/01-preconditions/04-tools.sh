@@ -14,8 +14,9 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../common.sh"
 
-# Every command the service runs. nmcli is not required: NetworkManager is not part
-# of the requirements, and the service only releases radios from it when present.
+# Every command the service runs, and make (the Makefile starts, stops and restarts the
+# service). nmcli is not required: NetworkManager is not part of the requirements, and the
+# service only releases radios from it when present.
 declare -a REQUIRED_CMDS=(
     "python3"
     "ip"
@@ -33,6 +34,7 @@ declare -a REQUIRED_CMDS=(
     "networkctl"
     "sysctl"
     "kill"
+    "make"
 )
 
 declare -A CMD_TO_PKGS=(
@@ -50,6 +52,7 @@ declare -A CMD_TO_PKGS=(
     [modprobe]="kmod"
     [sysctl]="procps"
     [kill]="procps"
+    [make]="make"
 )
 
 ################################################################################

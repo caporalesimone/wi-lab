@@ -16,6 +16,11 @@ def validate_config_file(path: str) -> tuple[list[str], list[str]]:
     """
     try:
         raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except yaml.MarkedYAMLError as exc:
+        # The position and the problem only: the snippet of the line can contain a secret.
+        mark = exc.problem_mark
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+        return [f"Configuration file is not valid YAML{where}: {exc.problem or 'syntax error'}."], []
     except (OSError, UnicodeError, yaml.YAMLError):
         return ["Cannot read or parse configuration file."], []
     if not isinstance(raw, dict):

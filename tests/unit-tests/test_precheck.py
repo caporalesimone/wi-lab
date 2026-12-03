@@ -53,7 +53,8 @@ def test_commands_match_the_installer():
     installer = Path("install/01-preconditions/04-tools.sh").read_text()
     block = installer.split("REQUIRED_CMDS=(", 1)[1].split(")", 1)[0]
     listed = {line.strip().strip('"') for line in block.splitlines() if line.strip()}
-    assert listed - {"python3", "systemctl"} == set(precheck.REQUIRED_COMMANDS)
+    # make: only the operator uses it (Makefile), the service never runs it.
+    assert listed - {"python3", "systemctl", "make"} == set(precheck.REQUIRED_COMMANDS)
 
 
 def test_each_command_that_the_service_runs_is_examined():

@@ -24,7 +24,7 @@ The unit tests do not need the Wi-Fi tools. The service needs them.
 
 ```bash
 # Wi-Fi tools and host tools (the list is in install/01-preconditions/04-tools.sh)
-sudo apt-get install -y hostapd dnsmasq iptables iw iproute2 udev usbutils kmod procps
+sudo apt-get install -y hostapd dnsmasq iptables iw iproute2 udev usbutils kmod procps make
 
 # Development tools
 sudo apt-get install -y git build-essential python3-dev python3-pip python3-venv

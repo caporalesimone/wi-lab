@@ -68,6 +68,21 @@ def test_malformed_yaml_does_not_echo_input(tmp_path):
     assert "private-token" not in repr(errors)
 
 
+def test_malformed_yaml_gives_the_position_without_the_line(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text(
+        "auth_token: private-token\n"
+        "watchdog:\n"
+        "  ap_restores:   {limit: 3, window_minutes: 60}\n"
+        "  dhcp_restarts: {limit: 3, window_minutes: 60}\n"
+        "    mt7921u:\n"
+        "      ap_restores: {limit: 5}\n"
+    )
+    [error], _ = validate_config_file(str(path))
+    assert error.startswith("Configuration file is not valid YAML at line 5, column 5: ")
+    assert "mt7921u" not in error and "private-token" not in error
+
+
 # T-15 (BUG-3): `--validate-config` and the service startup give the same verdict.
 _PARITY_CASES = [
     {},

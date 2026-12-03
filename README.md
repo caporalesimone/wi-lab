@@ -49,7 +49,7 @@ cd wi-lab
 cp config.example.yaml config.yaml
 nano config.yaml          # set auth_token, customize_antennas[] (interface, display_name, enable_dfs_channels), dhcp_base_network, dns_server
 
-# 3. Install (creates venv, installs deps, builds frontend, enables systemd service)
+# 3. Install (checks the YAML syntax of config.yaml, creates venv, installs deps, builds frontend, enables systemd service)
 sudo bash install.sh
 ```
 
