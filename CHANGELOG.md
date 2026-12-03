@@ -17,6 +17,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 - The installer installs `make`. The `Makefile` starts, stops and restarts the service.
 - The installer stops at the start if `config.yaml` is not valid YAML, and shows the line and the column of the error. Before, the error showed only when the service did not start.
 - `--validate-config` shows the line and the column of a YAML error.
+- The API test of the installer does not fail when the API answers: it examines `service.health`, not a `status` field.
 
 ---
 
