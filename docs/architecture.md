@@ -8,10 +8,10 @@ This document describes the server only. The other topics have their own home do
 
 | Topic | Home document |
 |---|---|
-| What an API client does with each answer, and the retry rules | [API client guide](api-client-guide-4.1.0.md) |
+| What an API client does with each answer, and the retry rules | [API client guide](api-client-guide-4.1.1.md) |
 | Error codes | [Error codes](error-codes.md) |
 | API reference | Swagger UI at `/docs` |
-| Inputs and answer fields of each operation | [API reference](api-4.1.0.md) |
+| Inputs and answer fields of each operation | [API reference](api-4.1.1.md) |
 | Changes that Wi-Lab makes on the host network | [Networking](networking.md) |
 
 Terms: an *antenna* is a Wi-Fi interface that Wi-Lab manages. A *client* is a Wi-Fi station.
@@ -154,7 +154,7 @@ command can stay blocked. The table shows how the server finds each fault, what 
 what the API client sees. The sections after the table give the details.
 
 The rules for the API client (when to repeat a request) are in the
-[API client guide](api-client-guide-4.1.0.md). The codes are in
+[API client guide](api-client-guide-4.1.1.md). The codes are in
 [Error codes](error-codes.md).
 
 **During the start of an access point** (sections [5](#5-start-of-an-access-point) and
@@ -163,7 +163,7 @@ The rules for the API client (when to repeat a request) are in the
 | Fault | How the server finds it | What the server does | What the API client sees |
 |---|---|---|---|
 | hostapd stops with `SIGSEGV`, or stops after its output shows a failed beacon setup and a failed interface initialization | hostapd is a foreground child process. The server reads its exit status between two status probes and reads its output continuously. | Radio failure. Rollback, then a new start: a maximum of 3 starts 1 s apart, then one start after 5 s and one after 10 s. After the third failed round: quarantine. | `state: starting`, then the access point. If all starts fail: `404` with `reservation_invalidated`. |
-| hostapd does not answer, reports `DISABLED`, or is not `ENABLED` in time | `hostapd_cli status` on the private control socket, 1 s for each probe. Time limit 10 s, or 75 s with a DFS channel. | Same as above. | Same as above. |
+| hostapd does not answer, reports `DISABLED`, or is not `ENABLED` in time | `hostapd_cli status` on the private control socket, 1 s for each probe. Time limit of the driver of the antenna ([5.2](#52-hostapd-start-and-readiness)): 10 s, or 75 s with a DFS channel, by default. | Same as above. | Same as above. |
 | `ip link down`, `iw set type managed` or `ip addr flush` does not end before the start of hostapd | Time limit of the command (8 s). | Same as above (`HostapdRadioFailure`, "radio preparation timed out"). | Same as above. |
 | The interface of the antenna disappears (USB antenna lost, reset by the driver) | `/sys/class/net/<interface>` is absent after a failed attempt or at the interface check. | Radio failure, whatever hostapd reported. No immediate new start. The pauses of 5 s and 10 s give the antenna time to come back. After the third failed round: quarantine with a radio fault, thus USB recovery. | Same as above. |
 | hostapd stops with another exit status | Exit status of the child process, without a radio symptom in its output. | Rollback. No retry. The reservation stays valid. | `state: start_failed`, `error.code: 1013`, `error.stage: hostapd`. |
@@ -182,7 +182,7 @@ The rules for the API client (when to repeat a request) are in the
 | dnsmasq stops | The watcher thread reads the exit status of the process every 5 s. | It starts dnsmasq again and keeps the leases. Budget: 3 restarts in 60 minutes. If the budget is used or the restart fails, it restores the full access point. | `state: restoring_dhcp`, then possibly `dhcp_failed` for one tick. `restarts.dhcp` increases. |
 | The gateway address, `net.ipv4.ip_forward`, the NAT rules, the Internet block rules or the isolation rules are gone (for example after a firewall reload) | Check every 30 s on a healthy access point. | Repair in place and a `WARNING` in the journal. The access point is not interrupted. | Nothing. `restarts` does not change. |
 | The captive portal server, its rules, or the host guard are gone | Same check every 30 s. | Restore of the full access point, through the restore budget. | `state: restoring_ap`; `restarts.last_reason: network_check_failed`. |
-| A radar event on a DFS channel | The `STATUS` answer shows state `DFS` or another channel. | This is not a fault. The watchdog counts no miss for a maximum of 75 s and records the new channel. | The access point stays. Its answer shows the channel that hostapd uses. |
+| A radar event on a DFS channel | The `STATUS` answer shows state `DFS` or another channel. | This is not a fault. The watchdog counts no miss for a maximum of `dfs_ready_seconds` of the antenna (75 s by default) and records the new channel. | The access point stays. Its answer shows the channel that hostapd uses. |
 | The USB antenna disappears | hostapd stops or does not answer; then the cleanup or the new start finds that the interface is absent. | The cleanup skips the interface reset. Quarantine with a radio fault, then USB recovery. If the interface stays absent, the antenna becomes `unavailable` and discovery retires it. | `404` with `reservation_invalidated`. |
 
 **Stop, release and expiry** (sections [4](#4-reservation-lifecycle) and
@@ -218,7 +218,7 @@ This is a rule for all the code. Each time that the API sends obeys it.
 `YYYY-MM-DDTHH:MM:SSZ`, for example `2026-12-01T23:00:49Z`. The string always has 20
 characters. It has no fraction of a second and no offset such as `+00:00`. A time that is not
 known is `null`. The contract for the API client is in the
-[API reference, Rules for all the operations](api-4.1.0.md#rules-for-all-the-operations).
+[API reference, Rules for all the operations](api-4.1.1.md#rules-for-all-the-operations).
 
 **Two types of time.** The server keeps each time in Unix seconds, with a fraction. The
 conversion to the API string removes the fraction in one of two directions:
@@ -637,7 +637,7 @@ stateDiagram-v2
   (`_pending_keys`). Thus two requests with the same key never reserve two antennas. The store
   forgets a key when its ended ID leaves the ended IDs (`ENDED_TTL`, one hour). Like the
   reservations, the keys are in memory only. The client procedure is in
-  [API client guide, 12](api-client-guide-4.1.0.md#12-what-to-do-after-a-lost-answer).
+  [API client guide, 12](api-client-guide-4.1.1.md#12-what-to-do-after-a-lost-answer).
 - **Backoff of a failed cleanup (WD-6).** When the cleanup of an antenna fails, the expiry loop
   tries again after 5, 15, 60 s, then every 300 s (`CLEANUP_BACKOFF`), not every 5 s. An
   explicit release by the API client always does a real cleanup attempt. The server writes the
@@ -654,7 +654,7 @@ stateDiagram-v2
 ## 5. Start of an access point
 
 What the API client sends and how it reads the result is in the
-[API client guide](api-client-guide-4.1.0.md). This section describes the server.
+[API client guide](api-client-guide-4.1.1.md). This section describes the server.
 
 ### 5.1 Request pipeline
 
@@ -695,7 +695,7 @@ sequenceDiagram
     HA->>HA: write hostapd.conf (ssid2 in hex) in a private directory with the control socket
     HA->>OS: ip link down, iw set type managed, ip addr flush
     HA->>OS: start hostapd -d as a foreground child
-    loop until ENABLED, DISABLED or time limit (10 s, 75 s for DFS)
+    loop until ENABLED, DISABLED or time limit (by default 10 s, 75 s for DFS)
         HA->>OS: process alive? hostapd_cli status on the private socket
     end
     HA-->>NM: access point enabled on this interface
@@ -795,8 +795,14 @@ Details:
   bytes that are not ASCII, `\"`, `\\`), thus an SSID such as `Caffè` never agrees. The control
   directory is private to the instance, thus the state and the interface identify the access
   point. The watchdog probe uses the same rule.
-- The time limit is 10 seconds (`AP_READY_TIMEOUT`). It is 75 seconds (`DFS_READY_TIMEOUT`)
-  when the channel block contains a 5 GHz DFS channel (52 to 144), because of the radar check.
+- The time limit is `ready_seconds`. It is `dfs_ready_seconds` when the channel block contains
+  a 5 GHz DFS channel (52 to 144), because of the radar check. Both are in the section
+  `access_point_start` of `config.yaml`: 10 s and 75 s in `config.example.yaml`.
+- A kernel driver can have its own limits in `access_point_start.drivers`. The limits of an
+  antenna come from its driver (`Device.driver`), else from the default values
+  (`NetworkManager.start_limits`). Some drivers need more time to set the beacon: an
+  `rtw88_8822bu` antenna on a USB 2.0 port of a virtual machine needs about 14 s. The journal
+  shows the limits of each antenna when discovery adds it.
 - The configuration enables `ieee80211d` on all bands and `ieee80211h` on 5 GHz.
 
 Wi-Lab assigns the gateway and starts DHCP only after the access point is ready. The order is
@@ -913,7 +919,7 @@ sequenceDiagram
 
 Wi-Lab recovers from radio problems at three levels, from the fastest to the strongest. The API
 client sends one create and polls. It does not repeat a create because a start failed (see the
-[API client guide](api-client-guide-4.1.0.md)).
+[API client guide](api-client-guide-4.1.1.md)).
 
 ```mermaid
 flowchart TD
@@ -944,7 +950,7 @@ flowchart TD
 | Layer | Where | Cause | Limit |
 |---|---|---|---|
 | 1. Internal retry | In one round (`RetryPolicy` and `run_startup` in `wifi/startup.py`) | Radio failure of the `hostapd` stage, on the two bands: hostapd segfault, failed beacon setup and interface initialization (`HostapdInitFailure`), failed scan of the neighbour access points (`HostapdScanFailure`), time limit of the radio preparation or of the readiness. First round of the create only. | A maximum of 3 starts (`STARTUP_ATTEMPTS`), 1 s apart (`STARTUP_RETRY_DELAY`), while the reservation is valid. There is no time budget (REV-5): each start has its full readiness time limit. If the last start fails, the round counts as **one** radio failure. |
-| 2. Paused retry | Same create job (`_start_with_retries` in `api/routes/network.py`, `CREATE_RETRY_DELAYS`) | Radio failure of a round | 3 rounds for each create, with pauses of 5 s and 10 s. Each pause occurs only if the reservation has time for the pause and one start (`AP_READY_TIMEOUT` or `DFS_READY_TIMEOUT`, plus `START_MARGIN` of 5 s). The job holds the antenna lock during the pauses. |
+| 2. Paused retry | Same create job (`_start_with_retries` in `api/routes/network.py`, `CREATE_RETRY_DELAYS`) | Radio failure of a round | 3 rounds for each create, with pauses of 5 s and 10 s. Each pause occurs only if the reservation has time for the pause and one start (`ready_seconds` or `dfs_ready_seconds` of the antenna, plus `START_MARGIN` of 5 s). The job holds the antenna lock during the pauses. |
 | 3. Quarantine and USB recovery | Background worker | Third radio failure of a create, a rollback that failed, or a failed watchdog restore | 10 rounds, a minimum of 60 s apart, USB antennas only. After that, and for each other quarantine, a periodic re-probe ([8.1](#81-re-probe-of-unavailable-antennas)). |
 
 Notes:
@@ -952,10 +958,11 @@ Notes:
 - Layer 1 exists because these failures are short. In test runs, almost each one was successful
   on an immediate new start.
 - **Durations.** A start without failures takes approximately 0.5 s. One internal retry adds
-  approximately 2 to 3 s, two add approximately 5 to 6 s. With every round of layer 2, the
-  worst case is approximately 80 s on a channel that is not DFS (approximately 100 s if the read
-  of the host routes is repeated). On a DFS channel each start
-  can wait 75 s for the radar check, thus the worst case is some minutes.
+  approximately 2 to 3 s, two add approximately 5 to 6 s. With every round of layer 2 and the
+  default time limits, the worst case is approximately 80 s on a channel that is not DFS
+  (approximately 100 s if the read of the host routes is repeated). On a DFS channel each start
+  can wait 75 s for the radar check, thus the worst case is some minutes. With a longer limit
+  for a driver, the worst case is approximately 5 times the limit, plus 20 s.
 - **The read of the host routes.** It is repeated inside one start (a maximum of 3 reads, see
   the `subnet` step above), not with the rounds of layer 2.
 - **What is not retried.** Failures of the gateway, DHCP, captive portal, NAT, isolation and
@@ -987,7 +994,7 @@ Notes:
 ### 6.1 End-to-end sequence (server view)
 
 This is the flow of the diagram in
-[API client guide, 9](api-client-guide-4.1.0.md#9-sequence-diagram), seen from the server:
+[API client guide, 9](api-client-guide-4.1.1.md#9-sequence-diagram), seen from the server:
 which component decides each answer, which lock is held, and which background loop acts by
 itself.
 
@@ -1086,7 +1093,7 @@ sequenceDiagram
     NM->>NM: subnet (a maximum of 3 reads in round 1), interface check
     loop Layer 1: a maximum of 3 starts, no time budget (round 1 only)
         NM->>H: ip link down, iw set type managed, hostapd -d hostapd.conf
-        H-->>NM: output events, control socket, state ENABLED (time limit 10 s, 75 s on DFS)
+        H-->>NM: output events, control socket, state ENABLED (time limit by default 10 s, 75 s on DFS)
         alt radio failure (segfault, beacon or init failure, readiness time limit)
             NM->>NM: report in hostapd_debug_dir if set, rollback, wait 1 s, start again
         end
@@ -1258,7 +1265,7 @@ flowchart TD
     SF -->|no| P{"hostapd process alive?"}
     P -->|no| RA
     P -->|yes| E{"ENABLED?<br/>(STATUS on the control connection,<br/>else hostapd_cli, 1 s)"}
-    E -->|"state DFS (radar check, a maximum of 75 s)"| T
+    E -->|"state DFS (radar check, a maximum of dfs_ready_seconds)"| T
     E -->|"no answer in 1 s"| MH["misses += 1/2"] --> M3
     E -->|"not ENABLED"| M["misses += 1"] --> M3{"3 misses in sequence?"}
     M3 -->|no| T
@@ -1355,8 +1362,8 @@ Rules:
   If the interface is gone, the failure is a radio fault (USB recovery).
 - **Radar event (REV-12).** On a DFS channel, a radar event makes hostapd move to another
   channel (the state stays `ENABLED`) or do a new radar check (state `DFS`). These are not
-  faults. The watchdog counts no miss during the check, for a maximum of 75 s
-  (`DFS_READY_TIMEOUT`), and records the channel that hostapd uses.
+  faults. The watchdog counts no miss during the check, for a maximum of `dfs_ready_seconds`
+  of the antenna (75 s by default), and records the channel that hostapd uses.
 - **A stop that did not complete.** The watchdog does not repair an access point with
   `stop_failed`. A repair cancels the stop that the API client requested.
 - The restore keeps the reservation and its expiry. The clients must connect again. The

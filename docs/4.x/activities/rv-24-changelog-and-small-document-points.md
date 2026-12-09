@@ -9,7 +9,7 @@
   `docs/ap-creation-procedure.md`. The release 4.1.0 removed that document, because the API client
   guide replaced it. The three names are now code text, not links.
 - `CHANGELOG.md`, section of 4.1.0: the line of `radio.enable_generation_fallback` does not tell
-  the error code. The details of the API are in [the API reference](../../api-4.1.0.md).
+  the error code. The details of the API are in [the API reference](../../api-4.1.1.md).
 - `README.md`: the sentence about the folder of the open work is removed.
 
 The code does not change.

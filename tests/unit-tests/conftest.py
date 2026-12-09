@@ -40,6 +40,7 @@ REQUIRED_SETTINGS = {
     "antenna_selection": "round_robin",
     "watchdog": {"ap_restores": {"limit": 3, "window_minutes": 60},
                  "dhcp_restarts": {"limit": 3, "window_minutes": 60}},
+    "access_point_start": {"ready_seconds": 10, "dfs_ready_seconds": 75},
 }
 REQUIRED_YAML = "".join(
     f"{key}: {'null' if value is None else str(value).lower() if isinstance(value, bool) else value}\n"
@@ -48,6 +49,9 @@ REQUIRED_YAML = "".join(
     "watchdog:\n"
     "  ap_restores: {limit: 3, window_minutes: 60}\n"
     "  dhcp_restarts: {limit: 3, window_minutes: 60}\n"
+    "access_point_start:\n"
+    "  ready_seconds: 10\n"
+    "  dfs_ready_seconds: 75\n"
 )
 
 

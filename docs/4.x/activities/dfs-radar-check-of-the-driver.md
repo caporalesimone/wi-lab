@@ -39,6 +39,6 @@ gets it.
 ## Where the details are
 
 - The rule and how Wi-Lab reads the driver: [architecture, DFS channels](../../architecture.md#dfs-channels).
-- The channel list of an antenna: [API reference, `get_antenna_capabilities`](../../api-4.1.0.md#get_antenna_capabilities).
-- What an API client must know: [API client guide, 8.1 Read what the antenna can use](../../api-client-guide-4.1.0.md#81-read-what-the-antenna-can-use).
+- The channel list of an antenna: [API reference, `get_antenna_capabilities`](../../api-4.1.1.md#get_antenna_capabilities).
+- What an API client must know: [API client guide, 8.1 Read what the antenna can use](../../api-client-guide-4.1.1.md#81-read-what-the-antenna-can-use).
 - The configuration field: `config.example.yaml`, section `customize_antennas`.

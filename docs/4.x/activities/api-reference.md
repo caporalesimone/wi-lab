@@ -5,7 +5,7 @@
 
 ## What changed
 
-[docs/api-4.1.0.md](../../api-4.1.0.md) has one section for each operation, with two tables:
+[docs/api-4.1.1.md](../../api-4.1.1.md) has one section for each operation, with two tables:
 
 - The inputs: field, location, type and values, required, default and rules.
 - The fields of the successful answer (`200` or `202`): field, type and values, and meaning. If two
@@ -14,7 +14,7 @@
 A unit test (`test_api_md.py`) compares the two tables with the OpenAPI schema. For an input: the
 sections, the location, the requirement, the default, the values and the limits. For an answer:
 each field, the type, the values, the limits and `null`. A change of an input or of a field of an
-answer that does not update `docs/api-4.1.0.md` fails the test.
+answer that does not update `docs/api-4.1.1.md` fails the test.
 
 ## Why
 

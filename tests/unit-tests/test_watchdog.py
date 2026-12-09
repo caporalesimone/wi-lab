@@ -867,7 +867,7 @@ def test_a_new_access_point_does_not_inherit_the_radar_wait(monkeypatch, context
     monkeypatch.setattr(manager.hostapd_manager, "probe", Mock(return_value=Probe(False, state="DFS")))
     restart = Mock()
     monkeypatch.setattr(manager.watchdog, "_restart", restart)
-    now = 12.0 + watchdog_module.DFS_READY_TIMEOUT + 1
+    now = 12.0 + manager.config.access_point_start.dfs_ready_seconds + 1
     monkeypatch.setattr(watchdog_module.time, "monotonic", lambda: now)
     watch = watchdog_module.DeviceWatch(device)
     watch.current = active_network(interface=device)   # the access point before

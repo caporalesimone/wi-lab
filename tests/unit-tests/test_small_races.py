@@ -9,7 +9,7 @@ from conftest import active_network
 from wilab import heartbeat, runtime_cleanup
 from wilab.wifi import watchdog as watchdog_module
 from wilab.wifi.channels import ChannelManager
-from wilab.wifi.hostapd import DFS_READY_TIMEOUT, Probe
+from wilab.wifi.hostapd import Probe
 
 
 @pytest.fixture(autouse=True)
@@ -92,7 +92,8 @@ def test_a_radar_check_is_not_a_fault(monkeypatch, context):
 
 def test_a_radar_check_that_never_ends_restores_the_ap(monkeypatch, context):
     dfs = Probe(False, "DFS", 52)
-    times = [0.0, DFS_READY_TIMEOUT + 1, DFS_READY_TIMEOUT + 6, DFS_READY_TIMEOUT + 11]
+    limit = context.manager.config.access_point_start.dfs_ready_seconds
+    times = [0.0, limit + 1, limit + 6, limit + 11]
     _status, restore = _watch(context, monkeypatch, [dfs] * 4, times)
     restore.assert_called_once()
 

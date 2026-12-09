@@ -1,6 +1,6 @@
 # Documents: The Swagger Texts and Some Documents Are Not in STE (RV-22)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** Swagger: ~1 day. Other documents: ~3 hours  
 
@@ -27,7 +27,7 @@ create (`routes/network.py` lines 406 to 490), of the release-all
 
 Other documents:
 
-- `docs/api-client-guide-4.1.0.md`: 17 sentences with more than 25 words (the worst: lines near
+- `docs/api-client-guide-4.1.1.md`: 17 sentences with more than 25 words (the worst: lines near
   1391, 1205 and 532); "client logic" and "generated client" for the API client; the example of
   `GET /status` near line 793 does not show `checks` (rule "show every field"); an example shows
   `reported_dbm: 20.0` while the guide tells that the MT7921U always reports 3 dBm.

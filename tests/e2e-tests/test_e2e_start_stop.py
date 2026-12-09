@@ -39,7 +39,7 @@ def test_non_radio_failure_ends_in_start_failed(wilab: WiLab, server: Server) ->
     with server.hold_dhcp_port(antenna.interface):
         accepted = wilab.post_network(antenna)
         assert accepted.status_code == 202, accepted.text
-        response = wilab.wait_start(antenna, timeout=120)
+        response = wilab.wait_start(antenna, timeout=180)
         assert response.status_code == 200, response.text
         state = response.json()
         assert state["state"] == "start_failed", state

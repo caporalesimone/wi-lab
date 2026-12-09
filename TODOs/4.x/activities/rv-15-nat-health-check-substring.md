@@ -1,6 +1,6 @@
 # Status: The NAT Health Check Compares a Part of the Name (RV-15)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 

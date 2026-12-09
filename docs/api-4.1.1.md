@@ -11,7 +11,7 @@ Use it to know exactly which data each operation needs, accepts and gives.
 | If you look for | Read |
 |---|---|
 | The examples, the error answers and the HTTP codes of each operation | Swagger UI (`http://<host>:8080/docs`) |
-| The sequence of the operations, the retry rules, and a short path for a simple API client | [API client guide](api-client-guide-4.1.0.md) |
+| The sequence of the operations, the retry rules, and a short path for a simple API client | [API client guide](api-client-guide-4.1.1.md) |
 | The meaning of each error code | [Error codes](error-codes.md) |
 
 A unit test (`tests/unit-tests/test_api_md.py`) compares this document with the OpenAPI schema.
@@ -69,7 +69,7 @@ If two operations give the same object, the second section links the first one.
 |---|---|---|---|---|---|
 | `duration_seconds` | body | integer | yes | — | `0`: unlimited, only if `reservation_policy.allow_unlimited` of `GET /antennas` is `true`. Other values: from `reservation_policy.min_seconds` to `reservation_policy.max_seconds`. Else `422`. |
 | `interface` | body | string or `null` | no | `null` | `null`: the server selects a free antenna. An `interface` from `antennas[]` of `GET /antennas`: the server reserves that antenna, or answers an error (`409 / 1005` if it is reserved, `503 / 1002` or `1003` if it is quarantined, `422` if it is not an antenna of Wi-Lab). |
-| `Idempotency-Key` | header | string, pattern `^[A-Za-z0-9_-]{8,64}$` | yes | — | A new random UUID for each new reservation. Each repeat of the same reservation uses the same key and the same body: the answer is the same reservation, never a second antenna. The same key with a different `duration_seconds` or `interface`, or with a reservation that ended, answers `409 / 1014`. While a request with the same key runs: a wait of 10 s, then `503 / 1006`. Missing or not valid: `422`. Rules: [API client guide, 7.2](api-client-guide-4.1.0.md#72-the-idempotency-key). |
+| `Idempotency-Key` | header | string, pattern `^[A-Za-z0-9_-]{8,64}$` | yes | — | A new random UUID for each new reservation. Each repeat of the same reservation uses the same key and the same body: the answer is the same reservation, never a second antenna. The same key with a different `duration_seconds` or `interface`, or with a reservation that ended, answers `409 / 1014`. While a request with the same key runs: a wait of 10 s, then `503 / 1006`. Missing or not valid: `422`. Rules: [API client guide, 7.2](api-client-guide-4.1.1.md#72-the-idempotency-key). |
 
 **Answer `200`:** the reservation. A repeat with the same `Idempotency-Key` gives the same reservation.
 
@@ -315,7 +315,7 @@ the values that the antenna accepts.
 | `internet` | body | object | yes | — | The Internet settings. `null` is not accepted. |
 | `internet.enabled` | body | boolean | yes | — | `true`: the clients can get to the Internet (NAT). `false`: no Internet access. `null` is not accepted. You can change it later with `set_internet`. |
 | `captive_portal` | body | object | yes | — | The captive portal settings. `null` is not accepted. |
-| `captive_portal.enabled` | body | boolean | yes | — | `true`: each new client stays behind a portal page until it pushes the sign-in button. `false`: no portal. `null` is not accepted. See the [API client guide, 8.8](api-client-guide-4.1.0.md#88-captive-portal). |
+| `captive_portal.enabled` | body | boolean | yes | — | `true`: each new client stays behind a portal page until it pushes the sign-in button. `false`: no portal. `null` is not accepted. See the [API client guide, 8.8](api-client-guide-4.1.1.md#88-captive-portal). |
 
 **Answer `202`:** the start began. `state` is `starting` and `active` is `false`. The same
 answer comes if you send the same body again while the start runs.
@@ -345,7 +345,7 @@ If `active` is `false`, and during `restoring_dhcp`, only `interface`, `active`,
 |---|---|---|
 | `interface` | string | The Linux interface name of the antenna. |
 | `active` | boolean | `true`: the access point runs and the clients can connect. |
-| `state` | `starting`, `start_failed`, `restoring_ap`, `restoring_dhcp`, `dhcp_failed`, `restore_failed`, `stop_failed`, `active`, `reserved` | The state of the access point now. The meaning of each value and the action of the API client are in the [API client guide](api-client-guide-4.1.0.md#87-read-the-access-point-and-the-watchdog). |
+| `state` | `starting`, `start_failed`, `restoring_ap`, `restoring_dhcp`, `dhcp_failed`, `restore_failed`, `stop_failed`, `active`, `reserved` | The state of the access point now. The meaning of each value and the action of the API client are in the [API client guide](api-client-guide-4.1.1.md#87-read-the-access-point-and-the-watchdog). |
 | `reservation` | object | The time of the reservation. |
 | `reservation.expires_at` | string or `null` | The time when the reservation and the access point end. `null`: no time limit. |
 | `reservation.expires_in` | integer or `null` | The seconds until the reservation and the access point end. `null`: no time limit. |

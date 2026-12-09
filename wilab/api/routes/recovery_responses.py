@@ -34,7 +34,8 @@ def device_busy_detail() -> dict:
 DEVICE_BUSY_RESPONSE = {
     "description": (
         "`detail.code: 1006` (`device_busy`): another operation on the same antenna, such "
-        "as the start of an access point (a maximum of about 80 s, about 7 minutes on a DFS channel), "
+        "as the start of an access point (with the default time limits, a maximum of about 80 s, "
+        "about 7 minutes on a DFS channel), "
         "held the antenna for more than 5 s. "
         "Nothing was changed. Repeat the same request after `Retry-After` (2 s)."
     ),

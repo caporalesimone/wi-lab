@@ -1,6 +1,6 @@
 # Documents: `README.md` and the Frontend Documents Are Not Up to Date and Not in STE (RV-21)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** README: ~4 hours. Frontend documents: ~2 hours  
 

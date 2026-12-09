@@ -4,7 +4,7 @@ This guide is for a developer who changes Wi-Lab. It shows how to set up a devel
 which rules the code must obey, and which checks to do before a commit.
 
 An API client developer does not need this guide. The API client procedure is in
-[api-client-guide-4.1.0.md](api-client-guide-4.1.0.md). The API reference is Swagger UI at `/docs`.
+[api-client-guide-4.1.1.md](api-client-guide-4.1.1.md). The API reference is Swagger UI at `/docs`.
 
 ---
 
@@ -126,7 +126,7 @@ When the service runs, these pages are available (the port is `api_port` of `con
 - **ReDoc:** `http://localhost:8080/redoc`
 
 The sequence of calls for an API client is in
-[api-client-guide-4.1.0.md](api-client-guide-4.1.0.md).
+[api-client-guide-4.1.1.md](api-client-guide-4.1.1.md).
 
 ---
 
@@ -238,12 +238,12 @@ reads the OpenAPI schema and makes sure that each operation obeys these rules:
    `API_DESCRIPTION`.
 6. Write the texts that Swagger shows (descriptions, summaries, examples, error messages) in
    ASD-STE100.
-7. Add a section for the operation to [api-4.1.0.md](api-4.1.0.md): one row for each input and
+7. Add a section for the operation to [api-4.1.1.md](api-4.1.1.md): one row for each input and
    one row for each field of the successful answer. `test_api_md.py` checks it.
 8. Add unit tests for each status that the operation can answer.
 9. If an API client can see the change, add one short line to the open version in `CHANGELOG.md`.
    Do not write the API details there. If the change touches the API client procedure, update
-   [api-client-guide-4.1.0.md](api-client-guide-4.1.0.md).
+   [api-client-guide-4.1.1.md](api-client-guide-4.1.1.md).
 10. Do the [checks before a commit](#before-a-commit).
 
 ---
@@ -367,10 +367,10 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 
   | Content | Home |
   |---|---|
-  | API client procedure and retry rules | [api-client-guide-4.1.0.md](api-client-guide-4.1.0.md) |
+  | API client procedure and retry rules | [api-client-guide-4.1.1.md](api-client-guide-4.1.1.md) |
   | Error codes | [error-codes.md](error-codes.md) |
   | API reference | Swagger UI at `/docs`, generated from the code in `wilab/api/` |
-  | Inputs and answer fields of each operation | [api-4.1.0.md](api-4.1.0.md) |
+  | Inputs and answer fields of each operation | [api-4.1.1.md](api-4.1.1.md) |
   | What entered each release | [4.x/4.x-implemented.md](4.x/4.x-implemented.md) |
 
 - `scripts/export_api_docs.py --out <directory>` builds the offline API documentation.

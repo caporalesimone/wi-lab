@@ -100,7 +100,7 @@ def test_create_is_asynchronous_and_idempotent(wilab: WiLab) -> None:
     assert time.monotonic() - started < 3
     assert accepted.json()["state"] == "starting"
     assert set(accepted.json()) == set(wilab.http.get(url).json())  # the schema of GET
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 180   # the recommended limit of the API client guide
     while (state := wilab.http.get(url).json())["state"] == "starting":
         assert time.monotonic() < deadline
         time.sleep(1)

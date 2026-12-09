@@ -81,11 +81,13 @@ class DeviceDiscovery:
             budgets = self.config.watchdog
             for device in added:
                 ap, dhcp = budgets.budget("ap_restores", device.driver), budgets.budget("dhcp_restarts", device.driver)
+                start = self.config.access_point_start.limits(device.driver)
                 logger.info(
                     "Added %s as %r (%s, driver %s; watchdog: %d AP restores and %d DHCP restarts "
-                    "per %d/%d min)", device.interface, device.display_name,
+                    "per %d/%d min; access point start: %d s, %d s on DFS)", device.interface, device.display_name,
                     f"USB port {device.usb_port}" if device.usb_port else "non-USB",
                     device.driver or "unknown", ap.limit, dhcp.limit, ap.window_minutes, dhcp.window_minutes,
+                    start.ready_seconds, start.dfs_ready_seconds,
                 )
             threading.Thread(
                 target=_warm_channels, args=(self.channels, [d.interface for d in added]),

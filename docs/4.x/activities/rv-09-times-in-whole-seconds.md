@@ -27,4 +27,4 @@ same refusal again.
 ## Where the details are
 
 - The rule and the list of the fields: [architecture, Times in the API](../../architecture.md#times-in-the-api).
-- The contract for the API client: [api-4.1.0.md, Rules for all the operations](../../api-4.1.0.md#rules-for-all-the-operations).
+- The contract for the API client: [api-4.1.1.md, Rules for all the operations](../../api-4.1.1.md#rules-for-all-the-operations).

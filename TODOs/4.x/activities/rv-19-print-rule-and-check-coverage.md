@@ -1,6 +1,6 @@
 # Code Rules: `print` in the CLI, and Rules That No Check Enforces (RV-19)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~2 hours  
 
