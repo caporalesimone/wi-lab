@@ -34,4 +34,4 @@ comes from the server configuration is different on each server.
 
 ## Where the details are
 
-- The fields and their values: [api-4.1.0.md, `create_access_point`](../../api-4.1.0.md#create_access_point).
+- The fields and their values: [api-4.1.1.md, `create_access_point`](../../api-4.1.1.md#create_access_point).

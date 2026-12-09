@@ -1,6 +1,6 @@
 # Wi-Fi: The Station List of the hostapd Monitor Has No Reader (RV-06)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** A: ~1 hour. B: ~4 hours, with an e2e check  
 

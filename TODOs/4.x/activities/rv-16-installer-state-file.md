@@ -1,6 +1,6 @@
 # Installer: The State File in `/tmp` and Its Helpers That Nobody Calls (RV-16)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** A: ~30 minutes. B: ~2 hours  
 

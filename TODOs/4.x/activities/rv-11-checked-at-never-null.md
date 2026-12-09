@@ -1,14 +1,14 @@
 # API: `checks.checked_at` Is Never `null`, and `GET /status` Can Run the Checks (RV-11)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~30 minutes  
 
-**Severity:** Low · **Confidence:** Confirmed · **Files:** `wilab/api/routes/status.py` (near line 82), `wilab/health.py` (`HealthChecks.current`, lines 170 to 176), `docs/api-4.1.0.md`
+**Severity:** Low · **Confidence:** Confirmed · **Files:** `wilab/api/routes/status.py` (near line 82), `wilab/health.py` (`HealthChecks.current`, lines 170 to 176), `docs/api-4.1.1.md`
 
 ## What the review found
 
-The schema and `docs/api-4.1.0.md` tell that `checked_at` is `null` before the first run of the
+The schema and `docs/api-4.1.1.md` tell that `checked_at` is `null` before the first run of the
 checks. `HealthChecks.current()` calls `refresh()` when there is no result, thus the field always
 has a value.
 

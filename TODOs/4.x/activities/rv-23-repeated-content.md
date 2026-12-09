@@ -1,10 +1,10 @@
 # Documents: The Same Fact in More Than One Document (RV-23)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~3 hours  
 
-**Severity:** Low · **Confidence:** Confirmed · **Files:** `wilab/api/__init__.py` (`API_DESCRIPTION`), `docs/architecture.md`, `docs/qos.md`, `docs/networking.md`, `docs/readme-dev.md`, `docs/api-4.1.0.md`
+**Severity:** Low · **Confidence:** Confirmed · **Files:** `wilab/api/__init__.py` (`API_DESCRIPTION`), `docs/architecture.md`, `docs/qos.md`, `docs/networking.md`, `docs/readme-dev.md`, `docs/api-4.1.1.md`
 
 ## What the review found
 
@@ -15,10 +15,10 @@ The review replaced the clear copies with links. These cases need a decision:
 |---|---|---|
 | Swagger introduction (`API_DESCRIPTION` lines 120 to 145): the retry rules, the table of the lost answers, the times | API client guide (Conventions, 12, 14) | The rules of the project ask only for the error table in the Swagger introduction. Three sentences of this copy were wrong (corrected by the review). Keep: Swagger alone is sufficient for a reader. Reduce: one place to maintain. |
 | `docs/architecture.md` lines 523 to 550: the answers of the reserve, the table of the idempotency key | `error-codes.md`, guide 7.2 | It is the view from the server. Keep, or reduce to the mechanism (`_key_done`, `_pending_keys`) with links. |
-| `docs/qos.md` lines 385 to 396 (error table) and lines 152 to 193 (fields) | `error-codes.md`, `api-4.1.0.md` | QoS is experimental and changes in 4.6.0. |
+| `docs/qos.md` lines 385 to 396 (error table) and lines 152 to 193 (fields) | `error-codes.md`, `api-4.1.1.md` | QoS is experimental and changes in 4.6.0. |
 | `docs/networking.md` lines 188 to 191, 233 to 238, 403 to 414 | `architecture.md` chapter 6, the guide, `error-codes.md` | Clear replacements exist; the review did not apply them because they remove full paragraphs. |
 | `docs/readme-dev.md` lines 370 to 381: the documentation rules | `CLAUDE.md` | — |
-| The table of the antenna `state` | 3 places: the guide, the docstring of `GET /antennas`, `api-4.1.0.md` | — |
+| The table of the antenna `state` | 3 places: the guide, the docstring of `GET /antennas`, `api-4.1.1.md` | — |
 | The list of `error.stage` | 5 places | The review updated all of them for `subnet`. |
 | "5 s, 15 s, 60 s, then every 5 minutes" (cleanup backoff) | 5 places | — |
 | `docs/4.x/activities/api-11-idempotency-key.md` lines 8 to 17 | guide 7.2, `error-codes.md` | An activity file must link, not repeat. |

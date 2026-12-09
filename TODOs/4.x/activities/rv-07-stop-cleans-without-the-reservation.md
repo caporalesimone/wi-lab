@@ -1,6 +1,6 @@
 # API: The Stop Cleans the Antenna Without the Hold of the Reservation (RV-07)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 

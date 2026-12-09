@@ -34,4 +34,4 @@ limits (one limit for each operation, not for each code).
 
 ## Where the details are
 
-- The limits and the rules: [API client guide, 14](../../api-client-guide-4.1.0.md#14-times-and-timeouts).
+- The limits and the rules: [API client guide, 14](../../api-client-guide-4.1.1.md#14-times-and-timeouts).

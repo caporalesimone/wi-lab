@@ -1,6 +1,6 @@
 # Reliability: A Stop During `restore_failed` Does Not Always Stop the Retries of the Watchdog (RV-01)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~4 hours, with unit tests  
 

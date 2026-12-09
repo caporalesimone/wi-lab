@@ -23,7 +23,7 @@ Now:
 
 The lock rules are in [architecture.md](../../architecture.md). The meaning of
 `radio.channel_width.reported` and `radio.tx_power.reported_dbm` is in
-[api-4.1.0.md](../../api-4.1.0.md). `test_watchdog.py` checks both changes.
+[api-4.1.1.md](../../api-4.1.1.md). `test_watchdog.py` checks both changes.
 
 ## Why
 

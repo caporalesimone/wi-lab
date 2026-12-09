@@ -1,6 +1,6 @@
 # Wi-Fi: The Thread of the hostapd Monitor Has No Catch-All (RV-13)
 
-**Priority:** 4.1.1  
+**Priority:** 4.1.2  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 

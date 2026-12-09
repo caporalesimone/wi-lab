@@ -27,10 +27,10 @@ Wi-Lab stopped it after 5 s. The create failed at once, without a retry and with
    last read, or no free `/24`), the start ends in `start_failed` with `stage: subnet` and the
    message `Failed to select the subnet: ...`. It is not a radio failure: no quarantine.
 
-The new value of `error.stage` is in [api-4.1.0.md](../../api-4.1.0.md),
+The new value of `error.stage` is in [api-4.1.1.md](../../api-4.1.1.md),
 [error-codes.md](../../error-codes.md) and Swagger. The step is in
 [architecture.md](../../architecture.md). What the API client does is in
-[api-client-guide-4.1.0.md](../../api-client-guide-4.1.0.md): no change of its rules, a start can
+[api-client-guide-4.1.1.md](../../api-client-guide-4.1.1.md): no change of its rules, a start can
 take approximately 20 s more, and `error.stage` can be `null`.
 
 `test_wifi.py` and `test_subnet.py` check the repetition, the stage, the cancel and the output that

@@ -57,7 +57,7 @@ After installation Wi-Lab is running on port **8080** and will autostart on rebo
 Open `http://<host>:8080` for the web UI or `http://<host>:8080/docs` for the Swagger API.
 
 For retry behavior and automatic USB reset, see
-[API client guide](docs/api-client-guide-4.1.0.md) and [Architecture](docs/architecture.md).
+[API client guide](docs/api-client-guide-4.1.1.md) and [Architecture](docs/architecture.md).
 
 To **uninstall** and remove the systemd service:
 
@@ -84,8 +84,8 @@ The repository has no CI until 5.0.0: it needs a refactoring.
 Run `make test-local-quick`, `make lint` and `make type-check` before each commit.
 
 Every setting is required: the service does not start if one is missing, so each value is a
-deliberate choice. Only `hostapd_debug_dir` (diagnostics), the `customize_antennas` section and
-`watchdog.drivers` may be left out; `protected_commands_password` and `cors_origins` may be `null` to turn their feature off.
+deliberate choice. Only `hostapd_debug_dir` (diagnostics), the `customize_antennas` section,
+`watchdog.drivers` and `access_point_start.drivers` may be left out; `protected_commands_password` and `cors_origins` may be `null` to turn their feature off.
 `config.example.yaml` documents each one.
 
 `log_level` sets what the journal keeps. `INFO` (recommended) keeps the history: networks,
@@ -119,6 +119,15 @@ country_code: "IT"                      # WiFi regulatory domain
 watchdog:
   ap_restores:   {limit: 3, window_minutes: 60}
   dhcp_restarts: {limit: 3, window_minutes: 60}
+
+# Maximum time to start an access point; a driver can have its own limits (both required)
+access_point_start:
+  ready_seconds: 10
+  dfs_ready_seconds: 75
+  # drivers:
+  #   rtw88_8822bu:
+  #     ready_seconds: 30
+  #     dfs_ready_seconds: 90
 
 # Optional names and DFS choice; every AP-capable Wi-Fi interface is discovered automatically
 customize_antennas:
@@ -200,10 +209,10 @@ Detailed guides live in the `docs/` folder:
 | Document | Topic |
 |----------|-------|
 | [4.x/4.x-implemented.md](docs/4.x/4.x-implemented.md) | What entered each 4.x release, one document for each activity |
-| [api-4.1.0.md](docs/api-4.1.0.md) | API reference: every parameter and body field of each operation, with its requirement, default, values and rules, and every field of its answer |
-| [api-client-guide-4.1.0.md](docs/api-client-guide-4.1.0.md) | API client guide: the simple path (reserve, create an access point, Internet on and off), then all the rules: retry rules, error scenarios, Swagger UI |
+| [api-4.1.1.md](docs/api-4.1.1.md) | API reference: every parameter and body field of each operation, with its requirement, default, values and rules, and every field of its answer |
+| [api-client-guide-4.1.1.md](docs/api-client-guide-4.1.1.md) | API client guide: the simple path (reserve, create an access point, Internet on and off), then all the rules: retry rules, error scenarios, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
-| Swagger UI (`/docs`) | API reference, generated from the code. See [section 17 of the API client guide](docs/api-client-guide-4.1.0.md#17-swagger-ui-and-the-openapi-schema) |
+| Swagger UI (`/docs`) | API reference, generated from the code. See [section 17 of the API client guide](docs/api-client-guide-4.1.1.md#17-swagger-ui-and-the-openapi-schema) |
 | [error-codes.md](docs/error-codes.md) | Every API error code (`detail.code`), its HTTP status and the client action |
 | [networking.md](docs/networking.md) | Subnet layout, iptables, NAT internals |
 | [qos.md](docs/qos.md) | QoS profiles (experimental): catalogue, playback modes, API |

@@ -9,7 +9,7 @@ The server closes an HTTP connection that is idle for 60 s (`KEEP_ALIVE_SECONDS`
 the `timeout_keep_alive` of uvicorn). Before, it used the default of uvicorn: 5 s.
 
 The value is longer than the longest polling interval that the
-[API client guide](../../api-client-guide-4.1.0.md#14-times-and-timeouts) recommends (30 s). The
+[API client guide](../../api-client-guide-4.1.1.md#14-times-and-timeouts) recommends (30 s). The
 guide also tells the API client to keep an idle connection for less time, and to send a `GET`
 again after a network error. `test_keep_alive.py` checks the value and that uvicorn gets it.
 

@@ -103,6 +103,7 @@ the work items.
 | File | Subject |
 |---|---|
 | `test_config.py` | Load of `config.yaml`: necessary settings, limits, watchdog section, `log_level` |
+| `test_access_point_start.py` | `access_point_start`: the time limits of a start, for each driver; their use in hostapd, the retries of a create and the watchdog |
 | `test_config_validation.py` | `main.py --validate-config`: errors without values, no secrets in the output |
 | `test_startup.py` | `main.py` uses one configuration and listens on the configured port |
 | `test_precheck.py` | Startup prechecks: a fatal result stops the service with exit code 78 (NM-1) |

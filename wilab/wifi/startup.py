@@ -176,6 +176,7 @@ class StartAttempt:
             capabilities=plan.band_capabilities if req.enable_ht_vht_capab else None,
             layout=plan.layout,
             **({"cancelled": plan.cancelled} if plan.cancelled is not None else {}),
+            limits=mgr.start_limits(device_id),
         )
         self.stage = "assign gateway IP"
         execute_ip(["addr", "add", gateway, "dev", interface])

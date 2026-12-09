@@ -9,15 +9,35 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
-## [4.1.1] - Unreleased
+## [4.1.1] - 2026-12-09
+
+### ⚠️ Breaking Changes
+
+**Configuration**
+
+- The section `access_point_start` is required. Add it to `config.yaml` before the restart: copy it from `config.example.yaml`. With `ready_seconds: 10` and `dfs_ready_seconds: 75`, the server operates as in 4.1.0.
+
+**API clients** (the API does not change; only the recommended times change)
+
+- The recommended limit for the poll of a start is 180 s (before: 120 s). On a DFS channel it stays 8 minutes. Update the poll limit of your API client. Refer to [API client guide, 14](docs/api-client-guide-4.1.1.md#14-times-and-timeouts).
+- An antenna with longer time limits in `config.yaml` makes a start longer: refer to [API client guide, 8.4](docs/api-client-guide-4.1.1.md#84-the-start-in-the-background).
 
 ### 🐛 Bug Fixes
 
+- The time limit of an access point start is a setting, also for each driver. A slow antenna (`rtw88_8822bu`: about 14 s) no longer fails each start at 10 s.
 - The installer does not stop if `config.yaml` lists no antenna. If the host has no antenna yet, it shows a warning.
 - The installer installs `make`. The `Makefile` starts, stops and restarts the service.
 - The installer stops at the start if `config.yaml` is not valid YAML, and shows the line and the column of the error. Before, the error showed only when the service did not start.
 - `--validate-config` shows the line and the column of a YAML error.
 - The API test of the installer does not fail when the API answers: it examines `service.health`, not a `status` field.
+
+### 🔌 API documentation (4.1.1)
+
+| Document | Content |
+|---|---|
+| [docs/api-client-guide-4.1.1.md](docs/api-client-guide-4.1.1.md) | The recommended limit for the poll of a start: 180 s ([14](docs/api-client-guide-4.1.1.md#14-times-and-timeouts)). The time limits of a start for each driver ([8.4](docs/api-client-guide-4.1.1.md#84-the-start-in-the-background)). |
+| [docs/api-4.1.1.md](docs/api-4.1.1.md) | No change of the inputs and of the answers. |
+| Swagger (`/docs` on the server) | No change of the contract. |
 
 ---
 

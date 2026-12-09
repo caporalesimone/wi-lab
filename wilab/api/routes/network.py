@@ -39,7 +39,6 @@ from ...reservation import EXPIRED, Reservation, ReservationManager
 from ...timestamps import utc_deadline, utc_timestamp
 from ...wifi.channels import ChannelManager, FieldError, is_dfs_channel
 from ...wifi.failures import FailureKind
-from ...wifi.hostapd import AP_READY_TIMEOUT, DFS_READY_TIMEOUT
 from ...wifi.manager import (
     UNKNOWN_ANTENNA,
     NetworkManager,
@@ -433,8 +432,9 @@ def start_network(
     **Radio failures are retried by the server, never by the client:** after a
     hostapd crash, beacon setup failure, radio or readiness timeout the server
     rolls back and starts again, up to 3 times 1 s apart, then after
-    5 s and after 10 s. A normal start takes about 0.5 s; with every retry about
-    80 s, several minutes on DFS channels (radar check). Expiry is not extended.
+    5 s and after 10 s. A normal start takes about 0.5 s; with every retry and the
+    default time limits about 80 s, several minutes on DFS channels (radar check).
+    An antenna with longer time limits takes longer. Expiry is not extended.
 
     **Lost answer:** send the same body again. It is safe: `202` while that
     start runs, `200` with the access point when it runs. The same body never
@@ -625,7 +625,7 @@ def _start_with_retries(
             failures += 1
             if action == "retry" and failures <= len(CREATE_RETRY_DELAYS):
                 delay = CREATE_RETRY_DELAYS[failures - 1]
-                if _time_left(reservation) >= delay + _start_time(req):
+                if _time_left(reservation) >= delay + _start_time(manager, device_id, req):
                     logger.info(
                         "AP start on %s failed (%d/%d); starting again in %d s: %s",
                         device_id, failures, len(CREATE_RETRY_DELAYS) + 1, delay, e,
@@ -715,10 +715,11 @@ def _time_left(reservation: Reservation) -> float:
     return reservation.deadline - monotonic()
 
 
-def _start_time(req: NetworkCreateRequest) -> float:
-    """Longest wait for one AP start on this channel, plus a margin for the rest."""
+def _start_time(manager: NetworkManager, device_id: str, req: NetworkCreateRequest) -> float:
+    """Longest wait for one AP start on this channel and antenna, plus a margin for the rest."""
+    limits = manager.start_limits(device_id)
     dfs = is_dfs_channel(req.band, req.channel)
-    return (DFS_READY_TIMEOUT if dfs else AP_READY_TIMEOUT) + START_MARGIN
+    return (limits.dfs_ready_seconds if dfs else limits.ready_seconds) + START_MARGIN
 
 
 @router.delete(

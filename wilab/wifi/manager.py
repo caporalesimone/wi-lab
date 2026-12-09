@@ -9,7 +9,7 @@ from ipaddress import IPv4Network
 from typing import Any
 
 from .. import heartbeat, log
-from ..config import AppConfig
+from ..config import AppConfig, StartLimits
 from ..devices import Device, DeviceRegistry
 from ..health import HealthChecks
 from ..models import ClientInfo, NetworkCreateRequest, NetworkStatus, NetworkTxPower
@@ -385,6 +385,11 @@ class NetworkManager:
                 device_id, req, expires_at_timestamp, allow_internal_retry, cancelled, deadline,
             )
 
+    def start_limits(self, device_id: str) -> StartLimits:
+        """The time limits of an access point start on *device_id*, from the driver of the antenna."""
+        managed = self.devices.get(device_id)
+        return self.config.access_point_start.limits(managed.driver if managed is not None else None)
+
     def quarantine_radio(
         self, reservations: ReservationManager, reservation: Reservation, *, radio_fault: bool,
         band: str, channel: int,
@@ -418,6 +423,7 @@ class NetworkManager:
                 net_id=device, interface=device, ssid=f"wilab-check-{secrets.token_hex(4)}",
                 channel=channel, encryption="wpa2", password=secrets.token_hex(24),
                 hidden=True, band=band, country_code=self.config.country_code,
+                limits=self.start_limits(device),
             )
             execute_ip(["addr", "add", f"{net[1]}/{net.prefixlen}", "dev", device])
             self.dhcp_server.start(device, device, subnet, self.config.dns_server, probe=True)

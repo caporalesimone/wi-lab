@@ -110,7 +110,7 @@ Help:
 - For a blocked interface, do the
   [manual recovery procedure](architecture.md#82-manual-recovery) of the USB antenna.
 - For the meaning of each answer of the create, refer to
-  [API client guide](api-client-guide-4.1.0.md).
+  [API client guide](api-client-guide-4.1.1.md).
 
 ### Issue 3: Clients cannot connect
 
@@ -180,7 +180,17 @@ Do these checks in sequence:
    `journalctl -u wi-lab | grep -E "re-probe|allocatable again|USB recovery|disappeared"`.
    Wi-Lab examines an `unavailable` antenna again after 30 s, then at longer intervals, up to
    15 min. The text `passed the probe and is allocatable again` shows that the antenna is back.
-4. If the antenna is present but the probe continues to fail, do the
+4. Look for `hostapd startup failure on <interface>` in the Wi-Lab log. If each failure has
+   `elapsed` equal to `budget` and `last_probe=timed_out`, the antenna needs more time to start
+   than the time limit. Do these steps:
+   1. Find the time that the antenna needs: the time from `Preparing interface` to
+      `hostapd started` in a start that was successful, or in the log of an older version.
+   2. Read the driver of the antenna: `device.driver` in `GET /api/v2/antennas/{interface}`.
+   3. Add the driver to `access_point_start.drivers` in `config.yaml`, with a limit of
+      approximately 2 times the time that the antenna needs. Refer to `config.example.yaml`.
+   4. Restart Wi-Lab: `sudo systemctl restart wi-lab`.
+   5. Make sure that the journal shows the new limits in the line `Added <interface>`.
+5. If the antenna is present but the probe continues to fail, do the
    [manual recovery procedure](architecture.md#82-manual-recovery).
 
 Observed on 2026-11-23:
@@ -190,6 +200,12 @@ Observed on 2026-11-23:
   until a restart of the service.
 - Later, a stall of the VM (`rcu_preempt ... starved`) removed the antenna from the guest. In
   this condition, you must attach the antenna to the VM again.
+
+Observed from 2026-12-04 to 2026-12-08:
+
+- An `rtw88_8822bu` antenna on a USB 2.0 port of a VMware guest needed about 14 s to start.
+  hostapd was still at `nl80211: Set beacon` when the time limit of 10 s ended. Each start
+  failed and the antenna stayed `unavailable`. A limit of 30 s for the driver corrected it.
 
 ### Issue 7: hostapd crashes at the start (`hostapd segfault`)
 
@@ -314,5 +330,5 @@ For the networking model and its protections, refer to [Networking](networking.m
 2. Run [view_service_logs.sh](../diagnostics/troubleshooting/view_service_logs.sh) with `errors`.
 3. Run the script for your issue from this document.
 4. Read the API reference in Swagger UI (`http://localhost:8080/docs`) and the
-   [API client guide](api-client-guide-4.1.0.md).
+   [API client guide](api-client-guide-4.1.1.md).
 5. If the problem continues, open a GitHub issue and attach the output of the scripts.

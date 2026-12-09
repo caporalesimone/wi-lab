@@ -15,7 +15,7 @@ from ..network.commands import CommandError
 from ..network.dhcp import DhcpServerError
 from ..reservation import Reservation, ReservationManager
 from .failures import FailureKind
-from .hostapd import DFS_READY_TIMEOUT, Probe
+from .hostapd import Probe
 from .interface import interface_present
 from .startup import StartupFailure
 
@@ -273,7 +273,7 @@ class NetworkWatchdog:
         """Follow a radar event on a DFS channel (REV-12); True while hostapd is in its radar check.
 
         A radar makes hostapd leave the channel: it moves to another one (the AP
-        stays `ENABLED`) or runs a new radar check (`DFS`, up to DFS_READY_TIMEOUT).
+        stays `ENABLED`) or runs a new radar check (`DFS`, up to `dfs_ready_seconds` of the antenna).
         Neither is a fault: misses are not counted during the check, and the
         channel in use is what GET /access-point/{reservation_id} shows. A check that lasts longer
         counts as misses again.
@@ -290,10 +290,11 @@ class NetworkWatchdog:
             watch.dfs_since = None
             return False
         now = time.monotonic()
+        limit = self.manager.start_limits(watch.device).dfs_ready_seconds
         if watch.dfs_since is None:
             watch.dfs_since = now
-            logger.warning("hostapd on %s is checking for radar; waiting up to %.0f s", watch.device, DFS_READY_TIMEOUT)
-        return now - watch.dfs_since < DFS_READY_TIMEOUT
+            logger.warning("hostapd on %s is checking for radar; waiting up to %d s", watch.device, limit)
+        return now - watch.dfs_since < limit
 
     def _restart(
         self, reservations: ReservationManager, watch: "DeviceWatch", reservation: Reservation,

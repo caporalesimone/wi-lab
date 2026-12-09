@@ -15,7 +15,7 @@ call, in which sequence, which answers to expect, and when you can repeat a requ
 | The idempotency key of the reservation: why, the rules, an example | [7.2](#72-the-idempotency-key) |
 | **The retry rules**: each answer, each lost answer, the intervals and the timeouts | [10](#10-what-to-do-with-each-answer) to [14](#14-times-and-timeouts) |
 | The full flow in one diagram | [9. Sequence diagram](#9-sequence-diagram) |
-| Each input and each field of the answer of an operation | [API reference](api-4.1.0.md) |
+| Each input and each field of the answer of an operation | [API reference](api-4.1.1.md) |
 | The meaning of each error code | [Error codes](error-codes.md) |
 | The examples of each operation | Swagger UI, see [17](#17-swagger-ui-and-the-openapi-schema) |
 | The server internals behind each step | [Architecture](architecture.md) |
@@ -36,7 +36,7 @@ the program that calls the API.
 - **JSON types are strict.** A number sent as a string (`"6"`), `true` for a number, or a number
   for a boolean gives `422`. A field that the schema does not have gives `422` too.
 - **Time:** each time is a string in UTC, in whole seconds (`2026-11-19T23:00:00Z`). The rules are in
-  the [API reference](api-4.1.0.md#rules-for-all-the-operations).
+  the [API reference](api-4.1.1.md#rules-for-all-the-operations).
   `expires_in`, `next_available_in` and the `Retry-After` header are in seconds.
 - **Answers without data** are `{"detail": "a sentence"}`. Do not parse the sentence.
 - **Maintenance operations** (`DELETE /api/v2/reservations/all`) are for operators. An API client
@@ -165,7 +165,7 @@ sequenceDiagram
     C->>W: POST /access-point/{id} {radio, wifi, internet, captive_portal}
     W-->>C: 202 state starting
     Note over W: The access point starts in the background.<br/>The server starts the radio again if it fails
-    loop Every 1 s to 2 s, while state is starting (limit 120 s, 8 minutes on DFS)
+    loop Every 1 s to 2 s, while state is starting (limit 180 s, 8 minutes on DFS)
         C->>W: GET /access-point/{id}
         W-->>C: 200 state starting
     end
@@ -223,7 +223,7 @@ the service is not the cause of a `503 / 1003`: STOP.
    [12](#12-what-to-do-after-a-lost-answer).
 
 All the inputs and the fields of the answer:
-[API reference, `create_reservation`](api-4.1.0.md#create_reservation). The rules of the key, and
+[API reference, `create_reservation`](api-4.1.1.md#create_reservation). The rules of the key, and
 an example: [7.2](#72-the-idempotency-key).
 
 Select a limited duration that is sufficient for the full test. A create or a restart of the
@@ -268,7 +268,7 @@ simple API client does not need to read the capabilities.
 
 **Each type of access point.** To make each type of access point, change the fields of the body.
 Each field, with its requirement, its default, its values and its rules, is in the
-[API reference, `create_access_point`](api-4.1.0.md#create_access_point). If a required field is
+[API reference, `create_access_point`](api-4.1.1.md#create_access_point). If a required field is
 missing, the answer is `422`.
 
 **When the settings are not the safe default**, read the capabilities of your antenna first
@@ -305,7 +305,7 @@ background.
 
 | Channel | Usual time from the `202` to the result | Recommended limit for the poll |
 |---|---|---|
-| 2.4 GHz, and 5 GHz that is not DFS | 0.5 s to 6 s | 120 s |
+| 2.4 GHz, and 5 GHz that is not DFS | 0.5 s to 6 s | 180 s |
 | 5 GHz DFS (52 to 144) | about 60 s | 8 minutes |
 
 During the start, the server makes a maximum of 5 starts. The API client does
@@ -531,11 +531,12 @@ generation, then width, then channel.
   lab cannot. If a DFS channel is not in the list, a create that asks for it answers `422`. The
   rule is in [architecture, DFS channels](architecture.md#dfs-channels). Before the radio
   transmits on a DFS channel, it listens for radar (CAC), usually for about 60 seconds. The
-  startup timeout of Wi-Lab for these channels is 75 seconds.
+  startup timeout of Wi-Lab for these channels is 75 seconds by default
+  ([8.4](#84-the-start-in-the-background)).
 - **Weather-radar channels 120, 124 and 128** are never in the list. In Europe they need a radar check of 10 minutes. A create that asks
   for one of them, or for a 40 MHz or 80 MHz block that contains one, answers `422`.
 - The fields of `GET /api/v2/antennas/{interface}` (`device`, `health`) are in the
-  [API reference, `get_antenna`](api-4.1.0.md#get_antenna).
+  [API reference, `get_antenna`](api-4.1.1.md#get_antenna).
 
 ### 8.2 The checks of the body
 
@@ -614,6 +615,12 @@ If the host routes cannot be read, a create can take approximately 20 s more, on
 include this time.
 
 For one start, the server waits a maximum of 10 s for the access point (75 s on a DFS channel).
+These are the default time limits. The times in the table above use them.
+
+An operator can set longer time limits for a driver of antenna (`access_point_start` in
+`config.yaml`), because some antennas need more time to start. On such an antenna the worst
+case is longer: approximately 5 times the limit, plus 20 s. For example, a limit of 30 s gives
+approximately 3 minutes. The API does not show the limits: ask the operator of Wi-Lab.
 
 It is possible that you do not see each intermediate state: a state is what the server does at
 the moment of the read. There is no percentage of progress, because the duration cannot be
@@ -625,7 +632,7 @@ give a failure of the start: `error` in `GET /access-point/{reservation_id}` giv
 `state: start_failed`. The server rolled back the start. The reservation is **still valid**.
 `start_failed` stays until a new create, a `DELETE /access-point/{reservation_id}` or the end of
 the reservation. The fields of `error`:
-[API reference, `get_access_point`](api-4.1.0.md#get_access_point).
+[API reference, `get_access_point`](api-4.1.1.md#get_access_point).
 
 ### 8.5 The rules of a repeated create
 
@@ -701,7 +708,7 @@ Retry-After: 2
 ```
 
 The meaning of each field, and when a section is `null`:
-[API reference, `get_access_point`](api-4.1.0.md#get_access_point).
+[API reference, `get_access_point`](api-4.1.1.md#get_access_point).
 
 **The watchdog.** The watchdog of Wi-Lab examines each access point about every 5 seconds. If the
 access point failed, the watchdog restarts it with the same settings and the same reservation.
@@ -786,8 +793,8 @@ Notes:
 To show if each antenna is usable, a dashboard reads `GET /api/v2/status` every 10 s to 30 s.
 `service` is the state of Wi-Lab. `GET /api/v2/antennas` gives the state of each antenna, the
 same `free_antennas`, and `reservation_policy`. The meaning of each field is in the API
-reference: [`get_status`](api-4.1.0.md#get_status) and
-[`list_antennas`](api-4.1.0.md#list_antennas).
+reference: [`get_status`](api-4.1.1.md#get_status) and
+[`list_antennas`](api-4.1.1.md#list_antennas).
 
 ```json
 GET /api/v2/status
@@ -976,7 +983,7 @@ sequenceDiagram
     C->>W: POST /access-point/{id} {radio, wifi, internet, captive_portal}
     alt 202 state starting
         W-->>C: accepted, same schema as GET /access-point/{id}
-        Note over W: In the background: prepares the radio, starts hostapd, waits for the access point<br/>(10 s, 75 s on DFS), gateway, DHCP, NAT, isolation. Radio failure: a maximum of<br/>3 starts 1 s apart, then one after 5 s, then one after 10 s
+        Note over W: In the background: prepares the radio, starts hostapd, waits for the access point<br/>(by default 10 s, 75 s on DFS), gateway, DHCP, NAT, isolation. Radio failure: a maximum of<br/>3 starts 1 s apart, then one after 5 s, then one after 10 s
         loop every 1 s to 2 s while state is starting
             C->>W: GET /access-point/{id}
             alt state starting
@@ -1272,7 +1279,7 @@ client sees and what it must do.
 | 10 | The radio fails during all the starts. | `404` with `reason: reservation_invalidated` during the poll. | RESERVE AGAIN. Do not release the ID. The new reservation gets a different antenna. |
 | 11 | The start fails for a cause that is not the radio (subnet, DHCP, gateway, NAT, captive portal, hostapd configuration). | `200` with `state: start_failed` and `error`. | STOP. Show `error.message` and `error.stage`. The reservation is still valid: release it, or send a create with a different body. To try one different antenna: [8.10](#810-move-to-a-different-antenna-after-start_failed). |
 | 12 | The reservation has too little time for the start. | `404` with `reason: reservation_expired` during the poll. | Reserve again with a longer `duration_seconds`. |
-| 13 | The poll does not end in the recommended time. | `state: starting` after 120 s (8 minutes on DFS). | Release the reservation, read `GET /status`, and tell an operator. |
+| 13 | The poll does not end in the recommended time. | `state: starting` after 180 s (8 minutes on DFS). | Release the reservation, read `GET /status`, and tell an operator. |
 | 14 | You send a different create while an access point runs or starts. | `409 / 1008`. | Stop the access point first ([3.3](#33-change-the-settings-of-the-access-point)). |
 | 15 | You send the same create two times. | `202` while it starts, `200` when it runs. | Nothing. No second access point starts. |
 | 16 | A different operation holds the antenna. | `503 / 1006` with `Retry-After: 2`. | Repeat the same request after `Retry-After`, until the limit of the operation ([14](#14-times-and-timeouts)). |
@@ -1292,7 +1299,7 @@ client sees and what it must do.
 
 | What | Interval | Until |
 |---|---|---|
-| `GET /access-point/{reservation_id}` during a start (`starting`) | 1 s to 2 s | A result ([10.5](#105-read-the-access-point)). Usual: 0.5 s to 6 s. Worst case: about 80 s (about 100 s if the host routes cannot be read for some seconds), or about 7 minutes on a DFS channel. Recommended limit: 120 s, or 8 minutes on DFS. |
+| `GET /access-point/{reservation_id}` during a start (`starting`) | 1 s to 2 s | A result ([10.5](#105-read-the-access-point)). Usual: 0.5 s to 6 s. Worst case with the default time limits: about 80 s (about 100 s if the host routes cannot be read for some seconds), or about 7 minutes on a DFS channel. Worst case on an antenna with a time limit of 30 s (90 s on DFS): about 3 minutes, or about 8 minutes on DFS ([8.4](#84-the-start-in-the-background)). Recommended limit: 180 s, or 8 minutes on DFS. If the operator sets longer time limits, use a longer limit. |
 | `GET /access-point/{reservation_id}` during a repair (`restoring_ap`, `restoring_dhcp`, `dhcp_failed`, `restore_failed`) | 1 s to 2 s | `state` is `active` or `reserved`, or the answer is `404`. |
 | `GET /access-point/{reservation_id}` while the access point is in use | 5 s to 30 s | The end of the test. Or read `restarts` before and after the test only. |
 | `GET /status` | 10 s to 30 s | Always, in a dashboard. The server refreshes its checks every 10 s (`check_interval_seconds`). |
@@ -1409,14 +1416,14 @@ def reserve(api, duration_seconds, interface=None):
     return r.json()
 
 
-def create_ap(api, reservation_id, body, poll_limit=120):
+def create_ap(api, reservation_id, body, poll_limit=180):
     url = f"/access-point/{reservation_id}"
     # After a lost answer, the same body never starts a second access point.
     r = send_after_lost_answers(lambda: api.post(url, json=body, timeout=30), ACCESS_POINT_LIMIT)
     if r.status_code not in (200, 202):
         raise CreateFailed(r.status_code, r.json())  # 422, 409, 404: no automatic retry.
     access_point = r.json()
-    limit = monotonic() + poll_limit  # 120 s, or 480 s on a DFS channel
+    limit = monotonic() + poll_limit  # 180 s, or 480 s on a DFS channel
     while access_point["state"] == "starting":
         if monotonic() > limit:
             raise GiveUp("the start did not end")  # Release, read GET /status, tell an operator.

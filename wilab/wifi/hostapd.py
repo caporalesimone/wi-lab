@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import NotRequired, TypedDict
 
+from ..config import StartLimits
 from ..network.commands import (
     CommandError,
     CommandTimeout,
@@ -28,7 +29,7 @@ from .interface import interface_present
 logger = logging.getLogger(__name__)
 
 HOSTAPD_CONFIG_DIR = HOSTAPD_RUNTIME_DIR   # configuration and control sockets (STAB-2)
-AP_READY_TIMEOUT = 10.0
+# The time limits of a start come from `access_point_start` in config.yaml, per kernel driver.
 # hostapd_cli waits for a reply that never comes if hostapd exits meanwhile,
 # so each status probe is short and the process is checked between probes.
 STATUS_PROBE_TIMEOUT = 1.0
@@ -37,7 +38,6 @@ _TRANSIENT_INIT_EVENTS = frozenset({"beacon_failed", "interface_init_failed"})
 _RADIO_EVENTS = frozenset({"neighbor_scan_failed"})
 # Seconds to wait for hostapd to exit after it reports DISABLED (HAP-2).
 DISABLED_SETTLE = 0.5
-DFS_READY_TIMEOUT = 75.0
 # Hold a persistent control connection per running AP (PERF-4); the unit tests
 # turn it off where hostapd is a fake without a control socket.
 MONITOR_CONTROL = True
@@ -466,6 +466,8 @@ class HostapdManager:
         capabilities: BandCapabilities | None = None,
         layout: ChannelLayout | None = None,
         cancelled: Callable[[], bool] | None = None,
+        *,
+        limits: StartLimits,
     ) -> HostapdInstance:
         """
         Start hostapd for an AP network.
@@ -482,6 +484,8 @@ class HostapdManager:
             country_code: ISO 3166-1 alpha-2 country code
             channel_width, wifi_generation, generation_fallback, capabilities, layout: see
                 :meth:`_generate_config`
+            limits: the time limits of the start for the driver of the antenna
+                (`access_point_start` in config.yaml)
 
         Returns:
             Dictionary with hostapd instance info
@@ -526,7 +530,7 @@ class HostapdManager:
             instance["process"] = process
             sub_channels = layout.channels if layout is not None else (channel,)
             dfs = any(is_dfs_channel(band, c) for c in sub_channels)
-            timeout = DFS_READY_TIMEOUT if dfs else AP_READY_TIMEOUT
+            timeout = float(limits.dfs_ready_seconds if dfs else limits.ready_seconds)
             try:
                 self._wait_until_ready(process, interface, control_dir, timeout, cancelled)
             except HostapdCancelled:

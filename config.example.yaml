@@ -188,6 +188,39 @@ watchdog:
   # drivers:
   #   mt7921u:
   #     ap_restores: {limit: 5}
+  #   rtw88_8822bu:
+  #     ap_restores:   {limit: 5, window_minutes: 30}
+  #     dhcp_restarts: {limit: 5}
+
+# ==================================================================================================
+# ACCESS POINT START
+# ==================================================================================================
+# The maximum time that Wi-Lab waits for hostapd to start the access point on an antenna.
+# If the time ends, the start is a radio failure: Wi-Lab starts the access point again and,
+# after the last failure, puts the antenna in quarantine.
+#
+# ready_seconds:     The limit on a channel that is not DFS. Required. 5 to 120.
+# dfs_ready_seconds: The limit on a 5 GHz DFS channel (52 to 144). It includes the radar
+#                    check of about 60 s. Required. 65 to 300.
+# drivers:           Optional. A kernel driver (device.driver in
+#                    GET /api/v2/antennas/{interface}) can have its own limits. If you use
+#                    `drivers`, it must contain at least one driver, and each driver must give
+#                    both limits.
+#
+# Some antennas need more time. For example, an rtw88_8822bu antenna on a USB 2.0 port of a
+# virtual machine needs about 14 s to set the beacon.
+# A higher limit makes a real failure show later: a create can make 5 starts.
+# The journal shows the limits of each antenna when Wi-Lab adds it.
+access_point_start:
+  ready_seconds: 10
+  dfs_ready_seconds: 75
+  # drivers:
+  #   mt7921u:
+  #     ready_seconds: 10
+  #     dfs_ready_seconds: 75
+  #   rtw88_8822bu:
+  #     ready_seconds: 30
+  #     dfs_ready_seconds: 90
 
 # ==================================================================================================
 # ANTENNA SELECTION

@@ -92,6 +92,44 @@ class WatchdogConfig(BaseModel):
         )
 
 
+class StartLimits(BaseModel):
+    """The maximum time that the server waits for hostapd to start an access point, in seconds.
+
+    `dfs_ready_seconds` applies when the channel block has a 5 GHz DFS channel: it
+    includes the radar check (about 60 s), thus its minimum is higher.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ready_seconds: int = Field(..., ge=5, le=120)
+    dfs_ready_seconds: int = Field(..., ge=65, le=300)
+
+
+class AccessPointStartConfig(StartLimits):
+    """The start limits (`access_point_start:` in config.yaml, required).
+
+    Some drivers need more time to set the beacon (rtw88_8822bu on a USB 2.0 port of
+    a virtual machine: about 14 s), thus a kernel driver can have its own limits in
+    the optional `drivers`. A driver gives both limits: nothing comes from the default.
+    """
+
+    drivers: dict[str, StartLimits] | None = None
+
+    @field_validator("drivers")
+    @classmethod
+    def _drivers_not_empty(cls, value: dict[str, StartLimits] | None) -> dict[str, StartLimits] | None:
+        if value is not None and not value:
+            raise ValueError("drivers must list at least one driver, or be left out")
+        return value
+
+    def limits(self, driver: str | None) -> StartLimits:
+        """The start limits of an antenna with *driver*."""
+        override = (self.drivers or {}).get(driver or "") if driver else None
+        if override is not None:
+            return override
+        return StartLimits(ready_seconds=self.ready_seconds, dfs_ready_seconds=self.dfs_ready_seconds)
+
+
 # How a reservation without `interface` chooses among the free antennas (antenna_selection).
 AntennaSelection = Literal["sequential", "round_robin", "least_reserved", "random"]
 
@@ -100,7 +138,8 @@ class AppConfig(BaseModel):
     # Every rule lives here, so `--validate-config` and the service startup give
     # the same verdict (BUG-3). Messages never repeat the configured values.
     # Every setting is required, so whoever writes config.yaml chooses it: only
-    # hostapd_debug_dir and the customize_antennas section may be left out (and watchdog.drivers).
+    # hostapd_debug_dir and the customize_antennas section may be left out (and watchdog.drivers,
+    # access_point_start.drivers).
     # protected_commands_password and cors_origins may be null (feature off).
     # Level of the service log (wilab/log.py): DEBUG, INFO, WARNING or ERROR.
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"]
@@ -129,6 +168,9 @@ class AppConfig(BaseModel):
     # Required: repair budgets of the watchdog (ap_restores, dhcp_restarts); per
     # kernel driver in the optional `drivers`.
     watchdog: WatchdogConfig
+    # Required: how long the server waits for hostapd to start an access point; per
+    # kernel driver in the optional `drivers`.
+    access_point_start: AccessPointStartConfig
     # Required: how POST /reservations without `interface` chooses an antenna.
     antenna_selection: AntennaSelection
     cors_origins: list[str] | None = Field(
