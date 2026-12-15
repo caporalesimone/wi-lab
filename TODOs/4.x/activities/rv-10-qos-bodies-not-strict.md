@@ -1,6 +1,6 @@
 # API: The QoS Bodies Are Not Strict (RV-10)
 
-**Priority:** 4.1.2  
+**Priority:** 4.4.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 
@@ -27,4 +27,4 @@ The documents tell a rule that one group of operations does not obey. QoS is exp
 
 ## Recommendation
 
-Option A, or leave it for the QoS release (4.6.0) and take option B now.
+Option A, or leave it for the QoS release (4.8.0) and take option B now.

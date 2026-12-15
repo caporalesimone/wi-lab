@@ -1,6 +1,6 @@
 # API: The MAC Address of the Antenna and a Live Counter of the TX and RX Traffic (TRAFFIC-1)
 
-**Priority:** 4.1.2  
+**Priority:** 4.2.0 (roadmap of 2026-12-16: decision 6, option B; the user can change it)  
 **Status:** DECISION OF THE USER (request of the user, 2026-12-14). The API contract changes: get an explicit agreement before you change the code.  
 **Estimated Effort:** ~1 day (MAC and counters), plus ~0.5 day for the rates and ~0.5 day for the web UI  
 
@@ -104,7 +104,7 @@ start again from `0`: the server must detect a counter that goes down and keep t
 | 3 | Packets, errors and drops too? | **A.** No. **B.** Yes, in the same section. | A now. The larger proposal (decision 5) can add them later, only with additions. |
 | 4 | Must the web UI show the values? | **A.** API only. **B.** API and web UI (the MAC in the antenna card, the live counter in the access point card). | B. The request says "show". |
 | 5 | What to do with [interface-traffic.md](../../observability/interface-traffic.md)? | **A.** Keep it as the next step (averages, packets, errors). **B.** Remove it: this activity replaces it. | A. Update it so that it starts from the fields of this activity. |
-| 6 | Which release? | **A.** 4.1.2, as the user asked. **B.** 4.2.0 (a minor release for the new fields). **C.** 4.5.0, with the usage statistics, a release with "only additions to the contract". | The user selects. |
+| 6 | Which release? | **A.** 4.1.2, as the user asked. **B.** 4.2.0 (a minor release for the new fields). **C.** 4.7.0, with the usage statistics, a release with "only additions to the contract". | The user selects. |
 
 ## After the decision
 

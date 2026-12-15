@@ -1,4 +1,4 @@
-# Feature: Legacy Modes and Basic Rates
+# Feature: Basic Rates and Supported Rates
 
 **Priority:** 5  
 **Status:** PROPOSED  
@@ -6,13 +6,15 @@
 
 ## Description
 
-Pure 802.11b/g or 802.11a networks without 802.11n, and control over the data
-rates the AP supports and requires. Today the oldest mode is `wpa1` (802.11a/g
-only because TKIP turns HT off) and the rate set is hostapd's default.
+Control of the data rates that the access point supports and requires. Today the rate set is the
+default of hostapd.
+
+The access point without 802.11n (`radio.wifi_generation: 3`, 802.11a/g) is in
+[wifi-generation-3.md](../../4.x/activities/wifi-generation-3.md) (GEN-3, 4.2.0). This TODO needs
+it for the legacy rate sets.
 
 ## Implementation Tasks
 
-- [ ] `radio.wifi_generation` value for legacy (e.g. `3`: 802.11a/g, no HT), with any encryption
 - [ ] Optional `radio.supported_rates` and `radio.basic_rates` (hostapd `supported_rates`, `basic_rates`)
 - [ ] A preset to drop the 802.11b rates on 2.4 GHz (no 1, 2, 5.5, 11 Mbit/s)
 - [ ] Validation: basic rates are a subset of supported rates; rates valid for the band
@@ -94,7 +96,7 @@ Response `200`:
 }
 ```
 
-`wifi_generation: 3` means 802.11a/g without HT. Rates are in Mbit/s; `basic_rates` must be a subset of `supported_rates`.
+Rates are in Mbit/s; `basic_rates` must be a subset of `supported_rates`.
 
 ## Testing
 
@@ -103,7 +105,7 @@ Response `200`:
 
 ## Benefits
 
-- **Coverage:** Old and embedded devices; networks without 802.11b
+- **Coverage:** Old and embedded devices; access points without 802.11b
 
 ## Breaking Changes
 
@@ -111,4 +113,4 @@ Response `200`:
 
 ## Success Criteria
 
-- ✅ Legacy networks and custom rate sets work on the real radio
+- ✅ Custom rate sets work on the real radio

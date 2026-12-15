@@ -1,6 +1,6 @@
 # Documents: The Swagger Texts and Some Documents Are Not in STE (RV-22)
 
-**Priority:** 4.1.2  
+**Priority:** 4.6.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** Swagger: ~1 day. Other documents: ~3 hours  
 

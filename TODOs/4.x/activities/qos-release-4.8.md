@@ -1,6 +1,6 @@
-# QoS: Ready for Release (4.6.0)
+# QoS: Ready for Release (4.8.0)
 
-**Priority:** 4.6.0  
+**Priority:** 4.8.0  
 **Status:** TO DEFINE when the work starts  
 **Estimated Effort:** to define  
 

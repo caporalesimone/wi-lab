@@ -1,6 +1,6 @@
 # Testing: Acceptance Test of the Series 4 (H-12)
 
-**Priority:** 4.4.0  
+**Priority:** 4.6.0  
 **Status:** NOT STARTED  
 **Estimated Effort:** 7 days on the machine, plus the preparation  
 

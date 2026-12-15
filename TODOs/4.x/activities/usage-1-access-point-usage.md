@@ -1,6 +1,6 @@
 # Feature: Usage Statistics of the Access Points (USAGE-1)
 
-**Priority:** 4.5.0  
+**Priority:** 4.7.0  
 **Status:** PROPOSED (2026-11-29). The combinations to measure are TBD.  
 **Estimated Effort:** ~2 days (in memory), ~3 days (kept across restarts)  
 
@@ -44,7 +44,7 @@ Each value is counted for each antenna and for each dimension below. The selecti
 | Hidden SSID | `true`, `false` | `wifi.hidden` |
 | Internet | `true`, `false` (time with Internet on) | `internet.enabled` and `PUT .../internet` |
 | Captive portal | `true`, `false` | `captive_portal.enabled` |
-| QoS profile | profile `id`, or none | Only after 4.6.0 (QoS releasable) |
+| QoS profile | profile `id`, or none | Only after 4.8.0 (QoS releasable) |
 
 Proposal for the combinations: store the time for each full settings key (band, width, generation,
 encryption, and the other dimensions). Compute the total of one dimension, or of a pair of

@@ -1,6 +1,6 @@
 # Reliability: Probable Cases, Not Confirmed (FS-23)
 
-**Priority:** 4.2.0  
+**Priority:** 4.3.0  
 **Status:** HYPOTHESIS (reproduce each case first)  
 **Estimated Effort:** ~half a day  
 
