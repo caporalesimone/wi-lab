@@ -330,6 +330,35 @@ def test_a_create_quarantines_when_the_stale_network_cannot_be_cleaned(monkeypat
     assert reservations.recovery_snapshot() == {device: False}   # no USB reset: the antenna is present
 
 
+# --------------------------------------------------------------------------- RV-14
+
+
+def _retired_watcher(monkeypatch, context, came_back: bool) -> str:
+    """The watcher of a retired antenna ends; the antenna is absent, or a new one has the same name."""
+    manager = context.manager
+    device = manager.devices.all()[0]
+    name = device.device_id
+    later = Mock(device_id=name) if came_back else None
+    answers = iter([device])
+    monkeypatch.setattr(manager.devices, "get", lambda _n: next(answers, later))
+    monkeypatch.setattr(manager.watchdog, "_pause", lambda _d: False)
+    manager.watchdog.retire(name)   # wakes the watcher: this makes the Event again
+    assert name in manager.watchdog._wakeups
+    manager.watchdog._watch(context.reservations, name)
+    return name
+
+
+def test_the_watcher_of_a_retired_antenna_removes_its_wakeup(monkeypatch, context):
+    """RV-14: before, one `Event` stayed for each retired interface name."""
+    name = _retired_watcher(monkeypatch, context, came_back=False)
+    assert name not in context.manager.watchdog._wakeups
+
+
+def test_the_wakeup_stays_when_the_antenna_came_back(monkeypatch, context):
+    name = _retired_watcher(monkeypatch, context, came_back=True)
+    assert name in context.manager.watchdog._wakeups   # the new watcher uses it
+
+
 # --------------------------------------------------------------------------- WD-3
 
 def _dhcp_setup(context, monkeypatch, ticks, dhcp_restart_works=True):

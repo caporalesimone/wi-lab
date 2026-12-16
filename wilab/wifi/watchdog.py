@@ -155,6 +155,16 @@ class NetworkWatchdog:
         with self._wakeups_lock:
             return self._wakeups.setdefault(device, threading.Event())
 
+    def _drop_wakeup(self, device: str) -> None:
+        """Remove the wake-up of a retired device, if it did not come back (RV-14).
+
+        `retire` wakes the watcher, and this makes the `Event` again: without this, one stayed for
+        each retired interface name. If the device came back, its new watcher uses the `Event`.
+        """
+        with self._wakeups_lock:
+            if self.manager.devices.get(device) is None:
+                self._wakeups.pop(device, None)
+
     def _wake_all(self) -> None:
         with self._wakeups_lock:
             for event in self._wakeups.values():
@@ -203,6 +213,7 @@ class NetworkWatchdog:
             if self.manager.devices.get(device) is not me:
                 # Retired (WD-5); if it came back, a new watcher started for it.
                 heartbeat.forget(f"watchdog:{device}")
+                self._drop_wakeup(device)
                 return
             heartbeat.beat(f"watchdog:{device}")
             self.tick(reservations, watch)
