@@ -8,10 +8,10 @@ This document describes the server only. The other topics have their own home do
 
 | Topic | Home document |
 |---|---|
-| What an API client does with each answer, and the retry rules | [API client guide](api-client-guide-4.1.1.md) |
+| What an API client does with each answer, and the retry rules | [API client guide](api/4.1.1/api-client-guide-4.1.1.md) |
 | Error codes | [Error codes](error-codes.md) |
 | API reference | Swagger UI at `/docs` |
-| Inputs and answer fields of each operation | [API reference](api-4.1.1.md) |
+| Inputs and answer fields of each operation | [API reference](api/4.1.1/api-4.1.1.md) |
 | Changes that Wi-Lab makes on the host network | [Networking](networking.md) |
 
 Terms: an *antenna* is a Wi-Fi interface that Wi-Lab manages. A *client* is a Wi-Fi station.
@@ -154,7 +154,7 @@ command can stay blocked. The table shows how the server finds each fault, what 
 what the API client sees. The sections after the table give the details.
 
 The rules for the API client (when to repeat a request) are in the
-[API client guide](api-client-guide-4.1.1.md). The codes are in
+[API client guide](api/4.1.1/api-client-guide-4.1.1.md). The codes are in
 [Error codes](error-codes.md).
 
 **During the start of an access point** (sections [5](#5-start-of-an-access-point) and
@@ -218,7 +218,7 @@ This is a rule for all the code. Each time that the API sends obeys it.
 `YYYY-MM-DDTHH:MM:SSZ`, for example `2026-12-01T23:00:49Z`. The string always has 20
 characters. It has no fraction of a second and no offset such as `+00:00`. A time that is not
 known is `null`. The contract for the API client is in the
-[API reference, Rules for all the operations](api-4.1.1.md#rules-for-all-the-operations).
+[API reference, Rules for all the operations](api/4.1.1/api-4.1.1.md#rules-for-all-the-operations).
 
 **Two types of time.** The server keeps each time in Unix seconds, with a fraction. The
 conversion to the API string removes the fraction in one of two directions:
@@ -248,7 +248,7 @@ conversion to the API string removes the fraction in one of two directions:
 3. Convert the time with `utc_timestamp` or `utc_deadline`. Do not format a time in other
    code.
 4. Add the field to the table above.
-5. In the examples of Swagger and of `docs/api-<version>.md`, show whole seconds.
+5. In the examples of Swagger and of `docs/api/<version>/api-<version>.md`, show whole seconds.
 
 `test_timestamps.py` checks the two functions. It also makes sure that no other module of
 `wilab/` formats a time (`isoformat`, `fromtimestamp`, `strftime`, `gmtime`). The name of a
@@ -637,7 +637,7 @@ stateDiagram-v2
   (`_pending_keys`). Thus two requests with the same key never reserve two antennas. The store
   forgets a key when its ended ID leaves the ended IDs (`ENDED_TTL`, one hour). Like the
   reservations, the keys are in memory only. The client procedure is in
-  [API client guide, 12](api-client-guide-4.1.1.md#12-what-to-do-after-a-lost-answer).
+  [API client guide, 12](api/4.1.1/api-client-guide-4.1.1.md#12-what-to-do-after-a-lost-answer).
 - **Backoff of a failed cleanup (WD-6).** When the cleanup of an antenna fails, the expiry loop
   tries again after 5, 15, 60 s, then every 300 s (`CLEANUP_BACKOFF`), not every 5 s. An
   explicit release by the API client always does a real cleanup attempt. The server writes the
@@ -654,7 +654,7 @@ stateDiagram-v2
 ## 5. Start of an access point
 
 What the API client sends and how it reads the result is in the
-[API client guide](api-client-guide-4.1.1.md). This section describes the server.
+[API client guide](api/4.1.1/api-client-guide-4.1.1.md). This section describes the server.
 
 ### 5.1 Request pipeline
 
@@ -919,7 +919,7 @@ sequenceDiagram
 
 Wi-Lab recovers from radio problems at three levels, from the fastest to the strongest. The API
 client sends one create and polls. It does not repeat a create because a start failed (see the
-[API client guide](api-client-guide-4.1.1.md)).
+[API client guide](api/4.1.1/api-client-guide-4.1.1.md)).
 
 ```mermaid
 flowchart TD
@@ -994,7 +994,7 @@ Notes:
 ### 6.1 End-to-end sequence (server view)
 
 This is the flow of the diagram in
-[API client guide, 9](api-client-guide-4.1.1.md#9-sequence-diagram), seen from the server:
+[API client guide, 9](api/4.1.1/api-client-guide-4.1.1.md#9-sequence-diagram), seen from the server:
 which component decides each answer, which lock is held, and which background loop acts by
 itself.
 

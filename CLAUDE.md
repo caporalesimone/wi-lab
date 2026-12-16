@@ -39,42 +39,81 @@ The rules that matter most:
 
 - A document must agree with the code. Change the document in the same commit as the code.
 - Do not repeat content. Each fact has one home document; other documents link to it:
-  - API client procedure and retry rules: `docs/api-client-guide-<version>.md`
+  - API client procedure and retry rules: `docs/api/<version>/api-client-guide-<version>.md`
+  - Changes of the API since the previous version, for the API client developers:
+    `docs/api/<version>/changelog-api.md`
   - Error codes: `docs/error-codes.md`
   - API reference: Swagger (`/docs`), generated from the code in `wilab/api/`
-  - What entered each release, one file for each activity: `docs/4.x/` (later `docs/5.x/`).
+  - What entered each release, one file for each activity: `docs/<N>.x/` (see "Series").
   - Inputs of each operation (field, requirement, default, values, rules) and the fields of each
-    successful answer (type, values, meaning): `docs/api-<version>.md`. `test_api_md.py` checks it
-    against the schema. Other documents link to it.
-- **Version in the file name.** `<version>` is the content of `VERSION` (`X.Y.Z`). The API
-  reference and the API client guide have it in their file names. `scripts/update_version.sh`
-  renames the two files and updates each reference. `test_docs_version.py` checks the names and
-  the references.
+    successful answer (type, values, meaning): `docs/api/<version>/api-<version>.md`.
+    `test_api_md.py` checks it against the schema. Other documents link to it.
 - Everything in the repository is in English.
 - **Never refer to a file in `TODOs/`** from the code, the tests, `docs/`, `README.md`,
   `CHANGELOG.md` or this file: no link, no path, no test that reads it. The files in `TODOs/` are
   volatile: they can change or disappear at any time. A fact that other documents need goes in
   `docs/`. Files in `TODOs/` can refer to each other.
-- The open work is in `TODOs/`. Each release series has a folder: a roadmap (a table of the
-  releases, then one chapter for each release) and `activities/`, with one file for each activity
-  (a subfolder if an activity has more files). The roadmap links each file of `activities/`. A TODO
-  that no release plans stays in its folder.
-- **A completed activity is not deleted: it moves to `docs/`.** `docs/` has the same structure for
-  each series (`docs/4.x/`, later `docs/5.x/`): `<series>-implemented.md` (for example
-  `docs/4.x/4.x-implemented.md`) with a table of the releases and one chapter for each release,
-  and `activities/` with one file for each activity. It contains only the activities that really
-  entered a release, thus it is a structured and documented changelog. In
-  the same commit as the code:
-  1. Move the file from `TODOs/<series>/activities/` to `docs/<series>/activities/`.
+- **Series.** Each major version `N` has a series `N.x` (`4.x`, `5.x`, `6.x` …), with the same
+  structure in two folders:
+
+  | Folder | Content |
+  |---|---|
+  | `TODOs/<N>.x/` | The open work: `<N>.x-roadmap.md` (a table of the releases, then one chapter for each release) and `activities/`, with one file for each activity (a subfolder if an activity has more files). The roadmap links each file of `activities/`. |
+  | `docs/<N>.x/` | The completed work: `<N>.x-implemented.md` (a table of the releases, then one chapter for each release) and `activities/`, with one file for each activity that really entered a release. It is a structured and documented changelog. |
+
+  When the work on a new major version starts, make the two folders with this structure. A TODO
+  that no release plans stays in its folder in `TODOs/`.
+- **A completed activity is not deleted: it moves to `docs/<N>.x/`.** In the same commit as the
+  code:
+  1. Move the file from `TODOs/<N>.x/activities/` to `docs/<N>.x/activities/`.
   2. Rewrite it for what entered: what changed and why. Remove the proposals, the open decisions and
      the alternatives that were not selected. Link the home document of each fact (for example
-     `docs/api-<version>.md`, `docs/error-codes.md`); do not repeat its content.
-  3. Remove its row from the roadmap in `TODOs/`, and add a row to the chapter of its release in
-     `docs/<series>/<series>-implemented.md`.
+     `docs/api/<version>/api-<version>.md`, `docs/error-codes.md`); do not repeat its content.
+  3. Remove its row from `TODOs/<N>.x/<N>.x-roadmap.md`, and add a row to the chapter of its
+     release in `docs/<N>.x/<N>.x-implemented.md`.
 - **Show every field.** Each request body example, in Swagger and in the documents, contains
   every field, also the optional ones (with `null` or the default). Each response example
   contains every field that the server sends. `test_swagger_examples_complete.py` checks
-  Swagger. The table of every field of each operation is in `docs/api-<version>.md`.
+  Swagger. The table of every field of each operation is in `docs/api/<version>/api-<version>.md`.
+
+## Documentation: the API documents of each version (very important)
+
+This is one of the most important rules of the project. It keeps the API clients aligned with the
+server. The team that develops an API client must be able to start its work from the documents of
+one version, and read almost nothing else.
+
+- **One folder for each version.** `docs/api/<version>/` (`<version>` = `X.Y.Z`, the content of
+  `VERSION`) has three files:
+
+  | File | Content |
+  |---|---|
+  | `api-<version>.md` | The API reference: the inputs and the answer fields of each operation. |
+  | `api-client-guide-<version>.md` | The API client guide: the procedure and the retry rules. |
+  | `changelog-api.md` | The changes of the API since the previous version, for the API client developers. |
+
+  The first folder (`4.1.1`) has no `changelog-api.md`.
+- **Only the folder of `VERSION` changes.** The folders of the previous versions document what
+  was released. Do not change them.
+- **The start of a version.** `scripts/update_version.sh` makes `docs/api/<new version>/`: a copy
+  of the two documents with the new version in their names, and a `changelog-api.md` that tells
+  "no change". It updates each reference, except in `CHANGELOG.md`, in `docs/<N>.x/` (they name the
+  documents of their time) and in the folders of the previous versions.
+- **`changelog-api.md` tells each difference that an API client can see**, between the previous
+  version and this one:
+  1. Summary: one row for each change, with its effect on an API client (none, a check, a change of
+     the code).
+  2. Changes of the contract: a new, changed or removed operation, parameter, header, body field,
+     answer field, value, status code or error code.
+  3. Changes of the behavior: the same contract, but a different result (for example a different
+     state, a different answer in a special case, a longer time before the answer).
+  4. What to do in an API client: numbered steps.
+
+  For each change, write what changes, the effect on an API client, and what to do. Link the
+  section of `api-<version>.md` or of `api-client-guide-<version>.md`: do not copy their tables.
+- **Same commit.** Each change that an API client can see (contract or behavior, also the fix of
+  a defect) updates `changelog-api.md`, `api-<version>.md` and `api-client-guide-<version>.md` in
+  the same commit as the code.
+- `test_docs_version.py` checks the folders, the file names and the references.
 
 ## Code
 
@@ -93,9 +132,10 @@ The rules that matter most:
   data is, and get an explicit confirmation before you make a change.
 - Every new error code goes in `ApiErrorCode`, in `docs/error-codes.md` and in the error table
   of the Swagger introduction (`API_DESCRIPTION` in `wilab/api/__init__.py`).
-- **Strong rule: keep `docs/api-<version>.md` up to date.** Each change to an API input (a new, changed or
-  removed operation, parameter, header or body field, or a change of its requirement, default,
-  values or rules) updates `docs/api-<version>.md` in the same commit. Each change to a field of a successful
+- **Strong rule: keep `docs/api/<version>/api-<version>.md` up to date.** Each change to an API
+  input (a new, changed or removed operation, parameter, header or body field, or a change of its
+  requirement, default, values or rules) updates `docs/api/<version>/api-<version>.md` and
+  `docs/api/<version>/changelog-api.md` in the same commit. Each change to a field of a successful
   answer (a new, changed or removed field, or a change of its type, values or meaning) does the
   same. Update the Rules and Meaning columns too: `test_api_md.py` checks the structure, not the
   text.
@@ -116,7 +156,8 @@ The rules that matter most:
   only. Each fix of a defect that the released version has adds one short line, in the same
   commit. A defect made and corrected during development
   gets no line. Keep each line short and clear. Do not write the details of
-  an API change there: they go in Swagger and in `docs/api-client-guide-<version>.md`.
+  an API change there: they go in `docs/api/<version>/changelog-api.md`, in Swagger and in
+  `docs/api/<version>/api-client-guide-<version>.md`.
 - Use `scripts/update_version.sh` to change the version.
 - Never commit `copilot.md`, `config.yaml`, tokens or passwords. Never print a token or a
   password.

@@ -12,7 +12,7 @@ Use it to know exactly which data each operation needs, accepts and gives.
 |---|---|
 | The examples, the error answers and the HTTP codes of each operation | Swagger UI (`http://<host>:8080/docs`) |
 | The sequence of the operations, the retry rules, and a short path for a simple API client | [API client guide](api-client-guide-4.1.1.md) |
-| The meaning of each error code | [Error codes](error-codes.md) |
+| The meaning of each error code | [Error codes](../../error-codes.md) |
 
 A unit test (`tests/unit-tests/test_api_md.py`) compares this document with the OpenAPI schema.
 For an input: each field, its requirement, its default and its values must agree. For an answer:
@@ -34,7 +34,7 @@ each field, its values, its limits and `null` must agree.
   `2026-11-25T18:30:00Z`. The string always has 20 characters and no fraction of a second. A
   time of an event is rounded down. A deadline (`expires_at`, `frees_at`, `next_available_at`)
   is rounded up: if you wait until it, you are not early. The rule for the server is in the
-  [architecture, Times in the API](architecture.md#times-in-the-api).
+  [architecture, Times in the API](../../architecture.md#times-in-the-api).
 - A `detail` or `message` text is for display. Do not parse it: the text can change between
   versions.
 
@@ -140,7 +140,7 @@ must not use it.
 | `service.health` | `good`, `degraded` | `good`: no problem. `degraded`: `degraded_reasons` has one or more entries. |
 | `service.free_antennas` | integer | The number of antennas that a reservation can get now: not reserved, not quarantined, and not held by a failed cleanup. `0`: a reservation answers `409 / 1005` or `503`. |
 | `service.degraded_reasons` | array of objects | Why `health` is `degraded`. Empty when `health` is `good`. |
-| `service.degraded_reasons[].code` | string | A stable code. The codes and their meaning are in [Error codes](error-codes.md). |
+| `service.degraded_reasons[].code` | string | A stable code. The codes and their meaning are in [Error codes](../../error-codes.md). |
 | `service.degraded_reasons[].interface` | string or `null` | The antenna that has the problem. `null`: the problem is not on one antenna. |
 | `service.degraded_reasons[].message` | string | A sentence for display. |
 | `service.restart_required` | object or `null` | `null`: no restart is necessary. An object: security updates are installed on the host and a restart is necessary. Wi-Lab does not restart by itself. This field does not make `health` `degraded`. |
@@ -267,7 +267,7 @@ Wi-Fi generations, channel widths, channels).
 | `bands.2.4ghz.wifi_generations` | array of objects | The Wi-Fi generations that the antenna can use on this band. |
 | `bands.2.4ghz.wifi_generations[].wifi_generation` | integer | `4`: Wi-Fi 4 (802.11n). `5`: Wi-Fi 5 (802.11ac). `6`: Wi-Fi 6 (802.11ax). |
 | `bands.2.4ghz.wifi_generations[].channel_widths` | array of integer | The channel widths in MHz that this generation can use on this band. |
-| `bands.2.4ghz.channels` | array of objects | The channels that a create can use. A disabled channel is not in the list. A DFS channel is in the list only if the antenna has `enable_dfs_channels: true` in the server configuration and its driver can do the radar check ([architecture, DFS channels](architecture.md#dfs-channels)). |
+| `bands.2.4ghz.channels` | array of objects | The channels that a create can use. A disabled channel is not in the list. A DFS channel is in the list only if the antenna has `enable_dfs_channels: true` in the server configuration and its driver can do the radar check ([architecture, DFS channels](../../architecture.md#dfs-channels)). |
 | `bands.2.4ghz.channels[].channel` | integer | The channel number. |
 | `bands.2.4ghz.channels[].frequency_mhz` | integer | The center frequency in MHz. |
 | `bands.2.4ghz.channels[].max_power_dbm` | number | The maximum transmit power in dBm on this channel. |
@@ -277,7 +277,7 @@ Wi-Fi generations, channel widths, channels).
 | `bands.5ghz.wifi_generations` | array of objects | The Wi-Fi generations that the antenna can use on this band. |
 | `bands.5ghz.wifi_generations[].wifi_generation` | integer | `4`: Wi-Fi 4 (802.11n). `5`: Wi-Fi 5 (802.11ac). `6`: Wi-Fi 6 (802.11ax). |
 | `bands.5ghz.wifi_generations[].channel_widths` | array of integer | The channel widths in MHz that this generation can use on this band. |
-| `bands.5ghz.channels` | array of objects | The channels that a create can use. A disabled channel is not in the list. A DFS channel is in the list only if the antenna has `enable_dfs_channels: true` in the server configuration and its driver can do the radar check ([architecture, DFS channels](architecture.md#dfs-channels)). |
+| `bands.5ghz.channels` | array of objects | The channels that a create can use. A disabled channel is not in the list. A DFS channel is in the list only if the antenna has `enable_dfs_channels: true` in the server configuration and its driver can do the radar check ([architecture, DFS channels](../../architecture.md#dfs-channels)). |
 | `bands.5ghz.channels[].channel` | integer | The channel number. |
 | `bands.5ghz.channels[].frequency_mhz` | integer | The center frequency in MHz. |
 | `bands.5ghz.channels[].max_power_dbm` | number | The maximum transmit power in dBm on this channel. |
@@ -427,14 +427,14 @@ access point.
 ## QoS (experimental)
 
 All of QoS can change in a future version. Do not use it in a stable test setup. The details
-are in [QoS](qos.md).
+are in [QoS](../../qos.md).
 
 ### `list_qos_profiles`
 
 `GET /qos/profiles`: read the catalogue of the QoS profiles. No parameters.
 
 **Answer `200`:** an array with one item for each profile of the catalogue. The meaning of the
-modes and of the steps is in [QoS](qos.md).
+modes and of the steps is in [QoS](../../qos.md).
 
 | Field | Type and values | Meaning |
 |---|---|---|

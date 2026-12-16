@@ -27,7 +27,7 @@ create (`routes/network.py` lines 406 to 490), of the release-all
 
 Other documents:
 
-- `docs/api-client-guide-4.1.1.md`: 17 sentences with more than 25 words (the worst: lines near
+- `docs/api/4.1.1/api-client-guide-4.1.1.md`: 17 sentences with more than 25 words (the worst: lines near
   1391, 1205 and 532); "client logic" and "generated client" for the API client; the example of
   `GET /status` near line 793 does not show `checks` (rule "show every field"); an example shows
   `reported_dbm: 20.0` while the guide tells that the MT7921U always reports 3 dBm.

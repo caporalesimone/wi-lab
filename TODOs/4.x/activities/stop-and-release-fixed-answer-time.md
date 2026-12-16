@@ -4,7 +4,7 @@
 **Status:** TO DESIGN (agreed in principle with the team of the API client on 2026-12-02)  
 **Estimated Effort:** ~1 day, and an e2e run  
 
-**Files:** `wilab/api/routes/network.py` (`stop_network`, `STOP_RETRY_BUDGET`), `wilab/reservation.py` (`_delete`), `wilab/wifi/manager.py` (`cancel_start`, `CANCEL_TIMEOUT`), `docs/api-client-guide-4.1.1.md` (chapter 14), [rv-03 of 4.1.0](../../../docs/4.x/activities/rv-03-time-limits-of-the-repeats.md)
+**Files:** `wilab/api/routes/network.py` (`stop_network`, `STOP_RETRY_BUDGET`), `wilab/reservation.py` (`_delete`), `wilab/wifi/manager.py` (`cancel_start`, `CANCEL_TIMEOUT`), `docs/api/4.1.1/api-client-guide-4.1.1.md` (chapter 14), [rv-03 of 4.1.0](../../../docs/4.x/activities/rv-03-time-limits-of-the-repeats.md)
 
 ## Problem
 

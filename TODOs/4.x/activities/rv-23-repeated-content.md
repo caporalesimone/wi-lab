@@ -4,7 +4,7 @@
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~3 hours  
 
-**Severity:** Low · **Confidence:** Confirmed · **Files:** `wilab/api/__init__.py` (`API_DESCRIPTION`), `docs/architecture.md`, `docs/qos.md`, `docs/networking.md`, `docs/readme-dev.md`, `docs/api-4.1.1.md`
+**Severity:** Low · **Confidence:** Confirmed · **Files:** `wilab/api/__init__.py` (`API_DESCRIPTION`), `docs/architecture.md`, `docs/qos.md`, `docs/networking.md`, `docs/readme-dev.md`, `docs/api/4.1.1/api-4.1.1.md`
 
 ## What the review found
 

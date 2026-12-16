@@ -4,7 +4,7 @@ This guide is for a developer who changes Wi-Lab. It shows how to set up a devel
 which rules the code must obey, and which checks to do before a commit.
 
 An API client developer does not need this guide. The API client procedure is in
-[api-client-guide-4.1.1.md](api-client-guide-4.1.1.md). The API reference is Swagger UI at `/docs`.
+[api-client-guide-4.1.1.md](api/4.1.1/api-client-guide-4.1.1.md). The API reference is Swagger UI at `/docs`.
 
 ---
 
@@ -126,7 +126,7 @@ When the service runs, these pages are available (the port is `api_port` of `con
 - **ReDoc:** `http://localhost:8080/redoc`
 
 The sequence of calls for an API client is in
-[api-client-guide-4.1.1.md](api-client-guide-4.1.1.md).
+[api-client-guide-4.1.1.md](api/4.1.1/api-client-guide-4.1.1.md).
 
 ---
 
@@ -238,12 +238,14 @@ reads the OpenAPI schema and makes sure that each operation obeys these rules:
    `API_DESCRIPTION`.
 6. Write the texts that Swagger shows (descriptions, summaries, examples, error messages) in
    ASD-STE100.
-7. Add a section for the operation to [api-4.1.1.md](api-4.1.1.md): one row for each input and
+7. Add a section for the operation to [api-4.1.1.md](api/4.1.1/api-4.1.1.md): one row for each input and
    one row for each field of the successful answer. `test_api_md.py` checks it.
 8. Add unit tests for each status that the operation can answer.
-9. If an API client can see the change, add one short line to the open version in `CHANGELOG.md`.
-   Do not write the API details there. If the change touches the API client procedure, update
-   [api-client-guide-4.1.1.md](api-client-guide-4.1.1.md).
+9. Tell the change in `changelog-api.md`, in the [folder of the current version](api/4.1.1/): what
+   changes, the effect on an API client, and what to do. If the change touches the API client
+   procedure, update [api-client-guide-4.1.1.md](api/4.1.1/api-client-guide-4.1.1.md). If the
+   change corrects a defect of the released version, add one short line to the open version in
+   `CHANGELOG.md`, without the API details.
 10. Do the [checks before a commit](#before-a-commit).
 
 ---
@@ -367,10 +369,11 @@ More procedures are in [troubleshooting.md](troubleshooting.md).
 
   | Content | Home |
   |---|---|
-  | API client procedure and retry rules | [api-client-guide-4.1.1.md](api-client-guide-4.1.1.md) |
+  | API client procedure and retry rules | [api-client-guide-4.1.1.md](api/4.1.1/api-client-guide-4.1.1.md) |
   | Error codes | [error-codes.md](error-codes.md) |
   | API reference | Swagger UI at `/docs`, generated from the code in `wilab/api/` |
-  | Inputs and answer fields of each operation | [api-4.1.1.md](api-4.1.1.md) |
+  | Inputs and answer fields of each operation | [api-4.1.1.md](api/4.1.1/api-4.1.1.md) |
+  | Changes of the API since the previous version | `changelog-api.md` in the folder of the version ([api/](api/)) |
   | What entered each release | [4.x/4.x-implemented.md](4.x/4.x-implemented.md) |
 
 - `scripts/export_api_docs.py --out <directory>` builds the offline API documentation.
@@ -392,10 +395,14 @@ Do these checks. All must be clean. No CI does them for you ([Make Targets](#mak
    last released version has. A defect made during development gets no line.
 
 To change the version, use `scripts/update_version.sh`. The file `VERSION` is the only source of
-the version. The script updates `VERSION`, `frontend/package.json`, the root package of
-`frontend/package-lock.json`, and the versioned API documents. Before it writes, the
-script examines that the two frontend files have the current version. If they do not, it stops
-with an error and changes nothing.
+the version. The script updates `VERSION`, `frontend/package.json` and the root package of
+`frontend/package-lock.json`. It makes the folder of the API documents of the new version,
+`docs/api/<new version>/`: a copy of the API reference and of the API client guide with the new
+version in their names, and a `changelog-api.md` to fill during the development. The folder of
+the previous version does not change. Then each reference names the new folder, except in
+`CHANGELOG.md` and in `docs/<N>.x/`. Before it writes, the script examines that the two frontend
+files have the current version and that the new folder does not exist. If not, it stops with an
+error and changes nothing.
 
 ### Commit Messages
 

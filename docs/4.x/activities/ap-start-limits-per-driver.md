@@ -22,12 +22,12 @@ constants in the code: 10 s, and 75 s on a DFS channel.
 The values and their ranges are in `config.example.yaml`. The rules are in
 [architecture, 5.2](../../architecture.md#52-hostapd-start-and-readiness). The effect on the
 times of a create is in
-[API client guide, 8.4](../../api-client-guide-4.1.1.md#84-the-start-in-the-background).
+[API client guide, 8.4](../../api/4.1.1/api-client-guide-4.1.1.md#84-the-start-in-the-background).
 The API did not change.
 
 The recommended limit for the poll of a start in the API client guide changed from 120 s to
 180 s: with a limit of 30 s for a driver, the worst case of a create is approximately 3 minutes.
-Refer to [API client guide, 14](../../api-client-guide-4.1.1.md#14-times-and-timeouts).
+Refer to [API client guide, 14](../../api/4.1.1/api-client-guide-4.1.1.md#14-times-and-timeouts).
 
 ## Why
 

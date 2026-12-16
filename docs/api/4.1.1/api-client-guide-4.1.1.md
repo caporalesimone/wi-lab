@@ -16,9 +16,9 @@ call, in which sequence, which answers to expect, and when you can repeat a requ
 | **The retry rules**: each answer, each lost answer, the intervals and the timeouts | [10](#10-what-to-do-with-each-answer) to [14](#14-times-and-timeouts) |
 | The full flow in one diagram | [9. Sequence diagram](#9-sequence-diagram) |
 | Each input and each field of the answer of an operation | [API reference](api-4.1.1.md) |
-| The meaning of each error code | [Error codes](error-codes.md) |
+| The meaning of each error code | [Error codes](../../error-codes.md) |
 | The examples of each operation | Swagger UI, see [17](#17-swagger-ui-and-the-openapi-schema) |
-| The server internals behind each step | [Architecture](architecture.md) |
+| The server internals behind each step | [Architecture](../../architecture.md) |
 
 In this guide, "client" is a Wi-Fi station that connects to the access point. "API client" is
 the program that calls the API.
@@ -50,7 +50,7 @@ logic on them.
   2026-11-28). `radio.tx_power.reported_dbm` comes from a driver value that is always 3 dBm on
   that chipset: it is not a measurement. Send `4`. No operation changes the power of an access
   point that runs.
-- **QoS profiles** ([QoS](qos.md)) are experimental and not tested. All of QoS will change in a
+- **QoS profiles** ([QoS](../../qos.md)) are experimental and not tested. All of QoS will change in a
   future version. Do not use it in a stable test setup.
 
 ### Read each answer in this sequence
@@ -72,11 +72,11 @@ logic on them.
 
 Use the HTTP status, `detail.code` and `detail.reason` for the logic of the API client. Use
 `detail.message` only to show it to a person. The message can change between versions. All the
-codes are in [Error codes](error-codes.md).
+codes are in [Error codes](../../error-codes.md).
 
 ### The six actions
 
-Each answer leads to one of six actions. The [Error codes](error-codes.md) use the same words.
+Each answer leads to one of six actions. The [Error codes](../../error-codes.md) use the same words.
 
 | Action | What the API client does |
 |---|---|
@@ -529,7 +529,7 @@ generation, then width, then channel.
   the driver of the antenna can do the radar check of an access point. The default of
   `enable_dfs_channels` is `false`. Many antennas cannot do the radar check: the antennas of the
   lab cannot. If a DFS channel is not in the list, a create that asks for it answers `422`. The
-  rule is in [architecture, DFS channels](architecture.md#dfs-channels). Before the radio
+  rule is in [architecture, DFS channels](../../architecture.md#dfs-channels). Before the radio
   transmits on a DFS channel, it listens for radar (CAC), usually for about 60 seconds. The
   startup timeout of Wi-Lab for these channels is 75 seconds by default
   ([8.4](#84-the-start-in-the-background)).
@@ -832,7 +832,7 @@ GET /api/v2/antennas
 ```
 
 The codes of `degraded_reasons`, with their meaning and the client action, are in
-[Error codes](error-codes.md#servicedegraded_reasons-codes-get-status).
+[Error codes](../../error-codes.md#servicedegraded_reasons-codes-get-status).
 
 - `free_antennas` is a hint for a dashboard or a queue. To get an antenna, reserve it
   (`POST /api/v2/reservations`): a different API client can take the last free antenna before you.
@@ -1114,7 +1114,7 @@ Sections 10 to 14 are **the retry rules** of the API. The six actions are in
 [the conventions](#the-six-actions). The column **Maximum** is a recommendation for the API
 client: after it, change to **STOP**. For an answer with `Retry-After`, the maximum is a time
 limit for the operation, not a number of repeats: see the limits of the repeats in [14](#14-times-and-timeouts). The
-meaning of each code is in [Error codes](error-codes.md).
+meaning of each code is in [Error codes](../../error-codes.md).
 
 ### 10.1 All the operations
 
@@ -1461,7 +1461,7 @@ def create_ap(api, reservation_id, body, poll_limit=180):
 ## 16. What happens on the server
 
 The API client sees only the result. This section helps you to understand it. The details and
-the diagrams are in [Architecture](architecture.md).
+the diagrams are in [Architecture](../../architecture.md).
 
 - **Radio failures.** These are a hostapd crash (segfault), a beacon that is rejected during the
   interface setup, a timeout during the preparation of the radio, an antenna that disappears, and
@@ -1486,8 +1486,8 @@ the diagrams are in [Architecture](architecture.md).
 - **Quarantine and USB recovery.** Wi-Lab can reset a quarantined USB antenna automatically in
   the background. Until Wi-Lab examines it with success, the antenna is `recovering` and cannot
   be reserved. The other antennas stay available. See
-  [Architecture](architecture.md#8-quarantine-and-automatic-usb-recovery) and the
-  [manual recovery procedure](architecture.md#82-manual-recovery).
+  [Architecture](../../architecture.md#8-quarantine-and-automatic-usb-recovery) and the
+  [manual recovery procedure](../../architecture.md#82-manual-recovery).
 
 ## 17. Swagger UI and the OpenAPI schema
 

@@ -4,7 +4,7 @@
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 
-**Severity:** Medium · **Confidence:** Confirmed · **Files:** `wilab/api/routes/antennas.py` (near line 437), `docs/api-client-guide-4.1.1.md` (Conventions, 10.3, 14), `docs/error-codes.md`, `wilab/api/__init__.py` (`API_DESCRIPTION`)
+**Severity:** Medium · **Confidence:** Confirmed · **Files:** `wilab/api/routes/antennas.py` (near line 437), `docs/api/4.1.1/api-client-guide-4.1.1.md` (Conventions, 10.3, 14), `docs/error-codes.md`, `wilab/api/__init__.py` (`API_DESCRIPTION`)
 
 ## What the review found
 
@@ -32,4 +32,4 @@ Option A.
 
 ## After the decision
 
-Add the header to the `responses` of the operation, to `docs/api-4.1.1.md` if it lists headers of answers, and update the contract snapshot.
+Add the header to the `responses` of the operation, to `docs/api/4.1.1/api-4.1.1.md` if it lists headers of answers, and update the contract snapshot.
