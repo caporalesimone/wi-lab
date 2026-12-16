@@ -21,6 +21,7 @@ that an API client can see are in [docs/api/4.1.2/changelog-api.md](docs/api/4.1
 - The stop of what a failed start left answers `503 / 1012` only after 15 s of repeats, and sets `state: stop_failed`. Before, it answered at once, the state showed `reserved`, and a create could send the antenna to quarantine.
 - An unexpected error in the hostapd monitor does not end its thread silently. Before, the watchdog then detected a stopped hostapd more slowly for the life of the access point.
 - The watchdog does not keep one object in memory for each antenna name that went away.
+- The NAT check of `GET /status` finds a missing rule of `wlan1` also when `wlan10` has one.
 
 ---
 

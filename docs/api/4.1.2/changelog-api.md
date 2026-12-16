@@ -17,6 +17,7 @@ rare cases now operate as the guide of 4.1.1 already tells.
 | RV-01 | A stop during `restore_failed` stops the access point. The watchdog does not start it again. | None. Make sure that your code does not expect `active: true` with `state: restore_failed`. |
 | RV-07 | The stop after a start that failed never stops the access point of another API client. In a rare case, it answers `404` or `503 / 1006`. | None, if your code obeys the answers of the stop that the guide tells. |
 | RV-08 | The `503 / 1012` of the stop of the leftovers of a start comes after 15 s, and sets `state: stop_failed`. A create then answers `409 / 1012`. | Make sure that your HTTP timeout for the stop is the value of the guide. |
+| RV-15 | `GET /status` finds a missing NAT rule also when another antenna has a longer name with the same start. | None. A monitoring tool can see a correct `degraded` that 4.1.1 did not show. |
 
 ## 2. Changes of the contract
 
@@ -76,6 +77,20 @@ This is the behavior that the guide of 4.1.1 already tells for each `503 / 1012`
 
 **Effect.** After `1012`, the state tells that the stop did not complete. The antenna does not go to
 quarantine because of a create.
+
+### 3.4 RV-15: the NAT check of `GET /status`
+
+**The case.** An access point with Internet access has no NAT rule, and another antenna has a
+name that starts with the same characters (for example `wlan1` and `wlan10`). The USB antennas
+(`wlx<mac>`) are not affected: their names have the same length.
+
+| 4.1.1 | 4.1.2 |
+|---|---|
+| `checks.iptables_nat.configured: true`, `service.health` can be `good`. | `checks.iptables_nat.missing` has the antenna, `configured: false`, `service.health: degraded`. |
+
+The fields: [API reference, `get_status`](api-4.1.2.md#get_status).
+
+**Effect.** `GET /status` tells the truth in this case.
 
 ## 4. What to do in an API client
 
