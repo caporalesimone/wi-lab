@@ -512,17 +512,18 @@ def start_network(
             ApiErrorCode.ACCESS_POINT_ALREADY_ACTIVE,
             f"An access point with other settings is starting on {device_id}",
         ))
+    if manager.stop_failed(device_id):
+        # Its own code, not 1008: the client must repeat the DELETE, then the create. Also
+        # for the leftovers of a start, which are not in `active` (RV-08).
+        raise HTTPException(status_code=409, detail=domain_error(
+            ApiErrorCode.STOP_INCOMPLETE,
+            f"The stop of the access point on {device_id} did not complete: repeat DELETE /access-point/{{reservation_id}} first",
+        ))
     if device_id in manager.active and manager.watchdog.stale(device_id) is None:
         if manager.runs(device_id, req):
             # The same create again, usually after a lost answer: it already succeeded.
             with hold_reservation(reservation_mgr, reservation):
                 return _json(200, _network_response(manager, reservation))
-        if manager.stop_failed(device_id):
-            # Its own code, not 1008: the client must repeat the DELETE, then the create.
-            raise HTTPException(status_code=409, detail=domain_error(
-                ApiErrorCode.STOP_INCOMPLETE,
-                f"The stop of the access point on {device_id} did not complete: repeat DELETE /access-point/{{reservation_id}} first",
-            ))
         raise HTTPException(status_code=409, detail=domain_error(
             ApiErrorCode.ACCESS_POINT_ALREADY_ACTIVE,
             f"An access point with other settings is already active on {device_id}. Stop it first.",
@@ -812,8 +813,9 @@ def stop_network(
         if not st:
             raise HTTPException(status_code=500, detail=UNKNOWN_ANTENNA)   # valid reservation: never a 404 (REV-11)
         if not st.active:
-            if manager.has_leftovers(device_id):
-                # A start that failed and could not roll back left hostapd or rules (REV-1).
+            if manager.has_leftovers(device_id) or manager.stop_failed(device_id):
+                # A start that failed and could not roll back left hostapd or rules (REV-1),
+                # or the repeat of a stop of these leftovers that did not complete (RV-08).
                 _release_leftovers(manager, device_id)
                 manager.watchdog.forget(device_id)
                 return {"detail": f"Access point on {device_id} stopped"}
@@ -828,35 +830,43 @@ def stop_network(
         # next tick of the watchdog starts the network again (RV-01). The device lock
         # held here keeps the watchdog out until the stop ends.
         manager.watchdog.forget(device_id)
-        deadline = monotonic() + STOP_RETRY_BUDGET
-        while True:
-            try:
-                manager.stop_network(device_id, client=True)
-                break
-            except NetworkStopError as exc:
-                # Usually hostapd stuck in the kernel for a few seconds (driver
-                # firmware timeout): repeating the stop finishes it.
-                if monotonic() + STOP_RETRY_PAUSE >= deadline:
-                    raise HTTPException(
-                        status_code=503,
-                        detail=domain_error(ApiErrorCode.STOP_INCOMPLETE, str(exc)),
-                        headers={"Retry-After": str(STOP_RETRY_AFTER)},
-                    ) from exc
-                logger.info("Stop of %s did not complete; repeating it: %s", device_id, exc)
-                sleep(STOP_RETRY_PAUSE)
+        _stop_repeating(manager, device_id)
         return {"detail": f"Access point on {device_id} stopped"}
 
 
+def _stop_repeating(manager: NetworkManager, device_id: str) -> None:
+    """The stop of the API client: repeated for STOP_RETRY_BUDGET, then 503 / 1012 and `stop_failed`.
+
+    Each `503 / 1012` of the stop comes from here (RV-08): `stop_network(client=True)` marks
+    the network `stop_failed` when it fails, and a create answers `409 / 1012` until a stop
+    completes.
+    """
+    deadline = monotonic() + STOP_RETRY_BUDGET
+    while True:
+        try:
+            manager.stop_network(device_id, client=True)
+            return
+        except NetworkStopError as exc:
+            # Usually hostapd stuck in the kernel for a few seconds (driver
+            # firmware timeout): repeating the stop finishes it.
+            if monotonic() + STOP_RETRY_PAUSE >= deadline:
+                raise HTTPException(
+                    status_code=503,
+                    detail=domain_error(ApiErrorCode.STOP_INCOMPLETE, str(exc)),
+                    headers={"Retry-After": str(STOP_RETRY_AFTER)},
+                ) from exc
+            logger.info("Stop of %s did not complete; repeating it: %s", device_id, exc)
+            sleep(STOP_RETRY_PAUSE)
+
+
 def _release_leftovers(manager: NetworkManager, device_id: str) -> None:
-    """Stop what a failed start left on a device that is not active (REV-1); 503 / 1012 if it fails."""
-    try:
-        manager.release_device(device_id)
-    except RuntimeError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=domain_error(ApiErrorCode.STOP_INCOMPLETE, str(exc)),
-            headers={"Retry-After": str(STOP_RETRY_AFTER)},
-        ) from exc
+    """Stop what a failed or cancelled start left on a device that is not active (REV-1).
+
+    The same stop as for an active network (RV-08): repeated, then `503 / 1012` and
+    `stop_failed`. A repeated stop after `stop_failed` stops again, also if nothing is left.
+    """
+    if manager.has_leftovers(device_id) or manager.stop_failed(device_id):
+        _stop_repeating(manager, device_id)
 
 
 _GET_RESPONSES: dict = {

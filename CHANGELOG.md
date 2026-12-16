@@ -18,6 +18,7 @@ that an API client can see are in [docs/api/4.1.2/changelog-api.md](docs/api/4.1
 
 - A stop during `restore_failed` always stops the retries of the watchdog. Before, when the cleanup of the old access point failed, the watchdog started the access point again some seconds after the stop.
 - The stop after a start that failed cleans the antenna only for its own reservation. Before, in a narrow window, it could wait for up to 40 s and stop the access point of another API client.
+- The stop of what a failed start left answers `503 / 1012` only after 15 s of repeats, and sets `state: stop_failed`. Before, it answered at once, the state showed `reserved`, and a create could send the antenna to quarantine.
 
 ---
 

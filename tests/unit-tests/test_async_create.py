@@ -576,6 +576,8 @@ def test_start_whose_channels_cannot_be_read_is_a_radio_fault_when_the_antenna_i
 def stuck_rollback(api, monkeypatch):
     """A start whose rollback fails when it is cancelled: hostapd is left and cannot be stopped."""
     client, headers, url, script, manager = api
+    monkeypatch.setattr(network, "STOP_RETRY_BUDGET", 0.05)   # the repeats of the stop (RV-08)
+    monkeypatch.setattr(network, "STOP_RETRY_PAUSE", 0.01)
     device = manager.config.customize_antennas[0].device_id
 
     def start_network(dev, req, *args, cancelled=None, **kwargs):
@@ -626,4 +628,28 @@ def test_stop_during_a_start_whose_rollback_fails_is_1012_and_keeps_the_reservat
                             or (r.json()["detail"]["code"] != 1006 and r))
     assert (first.status_code, first.json()["detail"]["code"]) == (503, 1012)
     assert client.get(url, headers=headers).status_code == 200
+    quarantine.assert_not_called()
+
+
+def test_the_1012_of_the_leftovers_sets_stop_failed_as_each_1012(stuck_rollback, monkeypatch):
+    """RV-08: before, this 1012 came at once, the read showed `reserved` and a create answered 202."""
+    client, headers, url, manager, device, quarantine = stuck_rollback
+
+    def stop_after_the_rollback():
+        # 503 / 1006 while the rollback of the cancelled start runs; then the answer of the stop.
+        answer = client.delete(ap(url), headers=headers)
+        busy = answer.status_code == 503 and answer.json()["detail"]["code"] == 1006
+        return None if busy else answer
+
+    first = _wait_until(stop_after_the_rollback)
+    assert (first.status_code, first.json()["detail"]["code"]) == (503, 1012)
+    assert first.headers["Retry-After"] == "5"
+    assert _state(client, headers, url).json()["state"] == "stop_failed"
+    again = client.post(ap(url), headers=headers, json=BODY)
+    assert (again.status_code, again.json()["detail"]["code"]) == (409, 1012)
+    # hostapd stops at last: the repeated stop completes, then a create is possible.
+    monkeypatch.setattr(manager.hostapd_manager, "stop", lambda net_id: manager.hostapd_manager._instances.pop(net_id, None))
+    assert client.delete(ap(url), headers=headers).status_code == 200
+    assert _state(client, headers, url).json()["state"] == "reserved"
+    assert not manager.stop_failed(device)
     quarantine.assert_not_called()

@@ -16,6 +16,7 @@ rare cases now operate as the guide of 4.1.1 already tells.
 |---|---|---|
 | RV-01 | A stop during `restore_failed` stops the access point. The watchdog does not start it again. | None. Make sure that your code does not expect `active: true` with `state: restore_failed`. |
 | RV-07 | The stop after a start that failed never stops the access point of another API client. In a rare case, it answers `404` or `503 / 1006`. | None, if your code obeys the answers of the stop that the guide tells. |
+| RV-08 | The `503 / 1012` of the stop of the leftovers of a start comes after 15 s, and sets `state: stop_failed`. A create then answers `409 / 1012`. | Make sure that your HTTP timeout for the stop is the value of the guide. |
 
 ## 2. Changes of the contract
 
@@ -57,6 +58,28 @@ The two answers were already possible for the stop. The rules:
 **Effect.** The stop does not wait for a long time, and it does not stop the access point of
 another API client.
 
+### 3.3 RV-08: `503 / 1012` on the stop of the leftovers of a start
+
+**The case.** `DELETE /access-point/{reservation_id}` after a start that failed or that the stop
+cancelled, when the server cannot stop what the start left (usually hostapd stuck in the kernel).
+
+| Item | 4.1.1 | 4.1.2 |
+|---|---|---|
+| The answer of the stop | `503 / 1012` immediately. | `503 / 1012` after up to 15 s of server repeats, as for an active access point. |
+| `GET /access-point/{reservation_id}` | `state: reserved`. | `state: stop_failed`. |
+| A create | `202`. If the leftovers were still there, the antenna went to quarantine. | `409 / 1012`: repeat the stop first. |
+| The repeated stop | It stopped the leftovers again. | The same, and `200` also if nothing is left. |
+
+This is the behavior that the guide of 4.1.1 already tells for each `503 / 1012`:
+[API client guide, 10.6](api-client-guide-4.1.2.md#106-stop-the-access-point) and
+[14](api-client-guide-4.1.2.md#14-times-and-timeouts).
+
+**Effect.** After `1012`, the state tells that the stop did not complete. The antenna does not go to
+quarantine because of a create.
+
 ## 4. What to do in an API client
 
 1. Make sure that your code does not expect `active: true` with `state: restore_failed` (RV-01).
+2. Make sure that the HTTP timeout of the stop is the value of
+   [API client guide, 14](api-client-guide-4.1.2.md#14-times-and-timeouts): the stop of the
+   leftovers of a start can take up to approximately 60 s (RV-08).
