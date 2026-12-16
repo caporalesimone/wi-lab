@@ -19,7 +19,6 @@ deliberate defence:
 | `wilab/wifi/discovery.py` (line 168) | A `return []` that cannot be reached. | — |
 | `wilab/api/routes/*.py`, the `404` entries of `responses` for paths with `{reservation_id}` | `document_errors` replaces them at the build of the schema. Three of the texts are wrong (`qos_profile.py` lines 161 and 278). | Remove them, or keep them as a mark that the status is documented. |
 | `wilab/api/routes/qos_profile.py` (line 79) | The `responses={503: ...}` of the router is replaced by the `503` of each route. | — |
-| `wilab/wifi/hostapd.py`, `HostapdManager.stations` and `control_connected` | No caller. | Decide with RV-06. |
 
 ## Why it is important
 

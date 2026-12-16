@@ -1234,9 +1234,9 @@ events, one for commands.
 ```mermaid
 stateDiagram-v2
     [*] --> connecting: access point ENABLED
-    connecting --> connected: ATTACH OK, STATUS, STA-FIRST/STA-NEXT
+    connecting --> connected: ATTACH OK, STATUS
     connecting --> connecting: failed, backoff 0.2, 0.5, 1, 2 s, then 2 s
-    connected --> connected: events (stations, AP-ENABLED/AP-DISABLED)
+    connected --> connected: events (AP-ENABLED/AP-DISABLED)
     connected --> lost: socket error, or PING without answer in 1 s after 2 s of silence
     lost --> connecting: wake the watchdog
     connected --> [*]: access point stopped (the stop closes the monitor first)
@@ -1249,8 +1249,8 @@ stateDiagram-v2
   on disk after hostapd is gone. The monitor only makes the detection faster. A lost
   connection, `AP-DISABLED` or `CTRL-EVENT-TERMINATING` wakes the watchdog of the antenna,
   which then runs a tick after 0.5 s (`WAKE_GAP`) and does not wait for the end of its 5 s.
-- After each reconnection the monitor reads the full station list again, because the events of
-  the interval are lost.
+- After each reconnection the monitor reads `STATUS` again, because the events of the interval
+  are lost. The monitor does not keep the list of the stations: the client list reads `iw`.
 
 ### One tick
 

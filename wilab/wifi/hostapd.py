@@ -812,17 +812,6 @@ class HostapdManager:
             int(channel) if channel.isdigit() else None,
         )
 
-    def stations(self, net_id: str) -> set[str] | None:
-        """Associated stations from the control connection; None when it is not connected."""
-        instance = self._instances.get(net_id)
-        monitor = instance.get("monitor") if instance is not None else None
-        return monitor.stations() if monitor is not None else None
-
-    def control_connected(self, net_id: str) -> bool:
-        instance = self._instances.get(net_id)
-        monitor = instance.get("monitor") if instance is not None else None
-        return monitor is not None and monitor.connected
-
     def _changed(self, net_id: str) -> None:
         if self.on_change is not None:
             self.on_change(net_id)

@@ -8,13 +8,15 @@ The `HostapdMonitor` of a network holds two such sockets for the life of the
 network, so the watchdog's status probe no longer starts a `hostapd_cli`
 process every 5 s, and events arrive as they happen:
 
-- `connected`: events update the station list and the AP state; a `PING`
-  without an answer within PING_TIMEOUT, or any socket error, means `lost`.
+- `connected`: events update the AP state; a `PING` without an answer within
+  PING_TIMEOUT, or any socket error, means `lost`.
 - `lost`: the sockets are closed and the monitor reconnects with a backoff
   (RECONNECT_BACKOFF, then the last value forever) until the network is
-  stopped (`close`). After each reconnection it sends `ATTACH` again and
-  rebuilds the station list with `STA-FIRST`/`STA-NEXT`: events lost during
-  the gap never come back.
+  stopped (`close`). After each reconnection it sends `ATTACH` again and reads
+  `STATUS`: events lost during the gap never come back.
+
+The monitor does not keep the list of the stations: no code read it (RV-06). The
+client list reads `iw` (`wilab/wifi/clients.py`).
 
 A crash of hostapd is detected from the process (`poll()`), not from the
 socket: the socket file can stay on disk after hostapd died. The monitor only
@@ -43,7 +45,6 @@ PING_INTERVAL = 2.0       # seconds without any message from hostapd before a PI
 PING_TIMEOUT = 1.0        # a PING without an answer in this time: connection lost
 REQUEST_TIMEOUT = 1.0     # default wait for the reply to a command
 RECONNECT_BACKOFF = (0.2, 0.5, 1.0, 2.0)   # then 2 s forever, while the network exists
-STATION_LIMIT = 4096      # STA-NEXT walk limit: a confused hostapd cannot keep us looping
 _RECV_SIZE = 65536
 
 
@@ -127,7 +128,6 @@ class HostapdMonitor:
         self._connected = threading.Event()
         self._events: ControlSocket | None = None
         self._requests: ControlSocket | None = None
-        self._stations: set[str] = set()
         self._enabled: bool | None = None
         self.connections = 0                 # successful connections, the first included
         self._thread: threading.Thread | None = None
@@ -170,11 +170,6 @@ class HostapdMonitor:
     def status(self, timeout: float = REQUEST_TIMEOUT) -> dict[str, str]:
         return parse_fields(self.request("STATUS", timeout))
 
-    def stations(self) -> set[str] | None:
-        """MAC addresses of the associated stations; None while not connected."""
-        with self._lock:
-            return set(self._stations) if self._connected.is_set() else None
-
     def enabled(self) -> bool | None:
         """The AP state from the last STATUS or AP-ENABLED/AP-DISABLED event; None when unknown."""
         with self._lock:
@@ -204,7 +199,6 @@ class HostapdMonitor:
                 raise ControlError("ATTACH refused")
             requests = ControlSocket(self.server_path, self.client_dir, "req")
             enabled = parse_fields(requests.request("STATUS")).get("state") == "ENABLED"
-            stations = self._read_stations(requests)
         except ControlError as exc:
             for sock in (events, requests):
                 if sock is not None:
@@ -217,28 +211,15 @@ class HostapdMonitor:
                 requests.close()
                 return False
             self._events, self._requests = events, requests
-            self._stations, self._enabled = stations, enabled
+            self._enabled = enabled
             self.connections += 1
             self._connected.set()
         if self.connections > 1:
             logger.info(
-                "Control connection to hostapd on %s restored (%d stations, AP %s)",
-                self.interface, len(stations), "enabled" if enabled else "not enabled",
+                "Control connection to hostapd on %s restored (AP %s)",
+                self.interface, "enabled" if enabled else "not enabled",
             )
         return True
-
-    @staticmethod
-    def _read_stations(requests: ControlSocket) -> set[str]:
-        """The full station list, read again after every (re)connection."""
-        stations: set[str] = set()
-        reply = requests.request("STA-FIRST")
-        while reply.strip() and len(stations) < STATION_LIMIT:
-            mac = reply.splitlines()[0].strip().lower()
-            if mac in stations or mac.startswith("fail"):
-                break
-            stations.add(mac)
-            reply = requests.request(f"STA-NEXT {mac}")
-        return stations
 
     def _listen(self) -> None:
         events = self._events
@@ -271,11 +252,7 @@ class HostapdMonitor:
         event = words[0]
         changed = False
         with self._lock:
-            if event == "AP-STA-CONNECTED" and len(words) > 1:
-                self._stations.add(words[1].lower())
-            elif event == "AP-STA-DISCONNECTED" and len(words) > 1:
-                self._stations.discard(words[1].lower())
-            elif event == "AP-ENABLED":
+            if event == "AP-ENABLED":
                 self._enabled = True
             elif event in ("AP-DISABLED", "CTRL-EVENT-TERMINATING"):
                 self._enabled, changed = False, True
