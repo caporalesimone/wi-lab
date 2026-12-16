@@ -73,7 +73,8 @@ def _token() -> str:
 @pytest.fixture
 def wilab(_token: str) -> Iterator[WiLab]:
     """API client; skips when another run holds an antenna or an antenna is unhealthy."""
-    client = WiLab(os.environ.get("WILAB_E2E_URL", "http://localhost:8080"), _token)
+    exclude = frozenset(name.strip() for name in os.environ.get("WILAB_E2E_EXCLUDE", "").split(",") if name.strip())
+    client = WiLab(os.environ.get("WILAB_E2E_URL", "http://localhost:8080"), _token, exclude)
     listing = client.antennas()
     busy = [entry["display_name"] for entry in listing["antennas"] if entry.get("reservation")]
     unhealthy = [

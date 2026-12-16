@@ -59,6 +59,7 @@ Settings:
 | `WILAB_E2E_CONFIG` | `<repo>/config.yaml` | Configuration file from which the tests read the token. |
 | `WILAB_E2E_SUDO_FILE` | `~/.wilabsudo` | File whose first line is the sudo password, mode `600`. Necessary for each test that does a root action. |
 | `WILAB_E2E_CYCLES` | `10` | Create/delete cycles for each antenna in the stability test. |
+| `WILAB_E2E_EXCLUDE` | empty | Interfaces, separated by commas, that the tests do not select (for example an internal antenna: `wls16`). The check of an idle system still examines them. A test that reserves without an interface in its own request (the test of the idempotency key) can still get one of them. |
 
 A test that needs a flag has the marker of that flag. If the flag is not set, `pytest` skips the
 test.
