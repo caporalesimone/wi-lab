@@ -45,9 +45,12 @@ def test_lost_gateway_and_nat_rule_are_repaired_in_place(wilab: WiLab, server: S
     server.sudo(["iptables", "-w", "5", "-t", "nat", "-D", *rule[1:]])
     assert not _has_address(antenna.interface, gateway)
 
-    # The check runs every 30 s on a healthy network.
-    assert wait_for(lambda: _has_address(antenna.interface, gateway), timeout=45, interval=2)
-    assert _masquerade_rule(server, antenna.interface) is not None
+    # The check runs every 30 s on a healthy network. One repair puts back the address, then
+    # the rule some tenths of a second later: wait for both, not for the address only.
+    assert wait_for(
+        lambda: _has_address(antenna.interface, gateway) and _masquerade_rule(server, antenna.interface) is not None,
+        timeout=45, interval=2,
+    )
     body = wilab.http.get(f"/access-point/{antenna.reservation_id}").json()
     assert body["active"] is True and body["state"] == "active"
     journal = server.journal(start)
