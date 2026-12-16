@@ -1,6 +1,6 @@
 # Status: The NAT Health Check Compares a Part of the Name (RV-15)
 
-**Priority:** 4.4.0  
+**Priority:** 4.1.2 (moved from 4.4.0 on 2026-12-16: no change of the API contract)  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 

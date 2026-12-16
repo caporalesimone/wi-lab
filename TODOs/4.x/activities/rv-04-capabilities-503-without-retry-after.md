@@ -1,6 +1,6 @@
 # API: The `503` of the Capabilities Has No `Retry-After`, Against the Retry Rule (RV-04)
 
-**Priority:** 4.1.2  
+**Priority:** 4.2.0 (moved from 4.1.2 on 2026-12-16: 4.2.0 is the only release of the stabilization that changes the API contract)  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 

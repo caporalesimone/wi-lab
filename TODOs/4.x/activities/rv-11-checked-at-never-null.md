@@ -1,6 +1,6 @@
 # API: `checks.checked_at` Is Never `null`, and `GET /status` Can Run the Checks (RV-11)
 
-**Priority:** 4.4.0  
+**Priority:** 4.2.0 (moved from 4.4.0 on 2026-12-16: option B changes the API contract, and 4.2.0 has all the changes of the contract)  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~30 minutes  
 

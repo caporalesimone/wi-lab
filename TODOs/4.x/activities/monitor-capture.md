@@ -1,8 +1,7 @@
 # Feature: Frame Capture with a Free Antenna (MONITOR)
 
-**Priority:** 4.10.0 (planned on 2026-12-15; before, a TODO without a release)  
-**Status:** PROPOSED. It changes the API contract (new operations): agree it with the owner
-before the implementation.  
+**Priority:** 4.9.0 (planned on 2026-12-15 as 4.10.0; renumbered on 2026-12-16)  
+**Status:** PROPOSED. New operations only: accepted (user, 2026-12-16). The open decisions of the design stay.  
 **Estimated Effort:** ~1 day (management frames), ~1 day (Block Ack frames)  
 
 ## Description

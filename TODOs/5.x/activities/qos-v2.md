@@ -180,12 +180,12 @@ These defects are in the 4.0 code (IDs NET-12, NET-13, RACE-3, WD-8, FS-15).
 
 Release plan ([../../4.x/4.x-roadmap.md](../../4.x/4.x-roadmap.md) and [../5.x-roadmap.md](../5.x-roadmap.md)):
 
-- **4.8.0** is a patch release for QoS. It makes the QoS of today releasable and usable as it
+- **4.7.0** is a patch release for QoS. It makes the QoS of today releasable and usable as it
   is: it corrects these defects and probably revises the QoS routes. It is not QoS v2.
 - **5.x.0** is the full refactor of QoS (this proposal).
 
 The last column of the table is the guarantee that the code must give after the correction,
-in 4.8.0 and in the refactor.
+in 4.7.0 and in the refactor.
 
 | ID | Severity | Defect | Guarantee after the correction |
 |---|---|---|---|

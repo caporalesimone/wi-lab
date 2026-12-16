@@ -1,6 +1,6 @@
-# QoS: Ready for Release (4.8.0)
+# QoS: Ready for Release (4.7.0)
 
-**Priority:** 4.8.0  
+**Priority:** 4.7.0 (it was 4.8.0; renumbered on 2026-12-16, when USAGE-1 moved to 5.0.0)  
 **Status:** TO DEFINE when the work starts  
 **Estimated Effort:** to define  
 

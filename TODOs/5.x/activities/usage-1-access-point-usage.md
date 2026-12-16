@@ -1,6 +1,6 @@
 # Feature: Usage Statistics of the Access Points (USAGE-1)
 
-**Priority:** 4.7.0  
+**Priority:** 5.0.0, with the refactor of the web UI (moved from 4.7.0 on 2026-12-16: only the web UI uses these statistics)  
 **Status:** PROPOSED (2026-11-29). The combinations to measure are TBD.  
 **Estimated Effort:** ~2 days (in memory), ~3 days (kept across restarts)  
 
@@ -44,7 +44,7 @@ Each value is counted for each antenna and for each dimension below. The selecti
 | Hidden SSID | `true`, `false` | `wifi.hidden` |
 | Internet | `true`, `false` (time with Internet on) | `internet.enabled` and `PUT .../internet` |
 | Captive portal | `true`, `false` | `captive_portal.enabled` |
-| QoS profile | profile `id`, or none | Only after 4.8.0 (QoS releasable) |
+| QoS profile | profile `id`, or none | Only after 4.7.0 (QoS releasable) |
 
 Proposal for the combinations: store the time for each full settings key (band, width, generation,
 encryption, and the other dimensions). Compute the total of one dimension, or of a pair of
@@ -66,17 +66,19 @@ without a change of the data.
 - [ ] Count for each full settings key, for each antenna.
 - [ ] Use the monotonic clock, as `reserved_seconds` does.
 - [ ] Keep the values across restarts, if decision 1 says so.
-- [ ] API (additive, see below), Swagger texts, `docs/api-client-guide-4.1.1.md`.
+- [ ] An operation of the UI API (see below). No Swagger text, no change of the public API.
 - [ ] Web UI: the time of use on each card; the detail in a dialog.
 - [ ] Unit tests with a fake clock for each dimension; one e2e test.
 
 ## API Proposal
 
-Additive only: no field or operation of 4.0.0 changes.
+Only the web UI uses these statistics. Thus they are in the UI API of the series 5
+([ui-api.md](ui-api.md)): a separate URL, no Swagger, no guarantee of stability. The public API
+(`/api/v2`) does not change. The URL below is an example; `ui-api.md` gives the prefix.
 
-- `GET /antennas` and `GET /antennas/{interface}`: a new field `used_seconds`, the total time of use,
-  next to `reserved_seconds`.
-- `GET /antennas/{interface}/usage`: the detail.
+- `GET <UI prefix>/antennas/{interface}/usage`: the detail of one antenna.
+- The total of each antenna for the cards of the web UI: in the same answer, or in a list
+  operation of the UI API. Decide it with the design of the web UI.
 
 ```json
 {
