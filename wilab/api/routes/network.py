@@ -799,9 +799,12 @@ def stop_network(
                 status_code=503, detail=device_busy_detail(),
                 headers={"Retry-After": str(DEVICE_BUSY_RETRY_AFTER)},
             )
-        if reservation.device_id not in manager.active:
-            _release_leftovers(manager, reservation.device_id)
-            return {"detail": f"Access point on {reservation.device_id} stopped"}
+        # Inside the hold of the reservation, as each other change of the antenna (RV-07):
+        # if the reservation ended meanwhile, the antenna can belong to another API client.
+        with hold_reservation(reservation_mgr, reservation):
+            if reservation.device_id not in manager.active:
+                _release_leftovers(manager, reservation.device_id)
+                return {"detail": f"Access point on {reservation.device_id} stopped"}
         # The start completed just before the cancel: stop the network it left.
     with hold_reservation(reservation_mgr, reservation):
         device_id = reservation.device_id

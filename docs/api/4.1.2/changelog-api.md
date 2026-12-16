@@ -15,6 +15,7 @@ rare cases now operate as the guide of 4.1.1 already tells.
 | ID | Change | Effect on an API client |
 |---|---|---|
 | RV-01 | A stop during `restore_failed` stops the access point. The watchdog does not start it again. | None. Make sure that your code does not expect `active: true` with `state: restore_failed`. |
+| RV-07 | The stop after a start that failed never stops the access point of another API client. In a rare case, it answers `404` or `503 / 1006`. | None, if your code obeys the answers of the stop that the guide tells. |
 
 ## 2. Changes of the contract
 
@@ -40,6 +41,21 @@ In the other cases of `restore_failed`, 4.1.1 already operated in this way. The 
 
 **Effect.** An API client that stops the access point finds it stopped. A test that examines the
 disconnection of the Wi-Fi client after the stop gets the correct result.
+
+### 3.2 RV-07: the stop after a start
+
+**The case.** `DELETE /access-point/{reservation_id}` after `start_failed`, or during a start. The
+reservation ends at the same time (expiry or release), and the antenna is reserved again.
+
+| 4.1.1 | 4.1.2 |
+|---|---|
+| The stop waited for the start of the other API client (up to about 40 s), then stopped its access point. | `404` with the reason, or `503 / 1006` with `Retry-After` if the antenna is busy. The access point of the other API client stays active. |
+
+The two answers were already possible for the stop. The rules:
+[API client guide, 10.6](api-client-guide-4.1.2.md#106-stop-the-access-point).
+
+**Effect.** The stop does not wait for a long time, and it does not stop the access point of
+another API client.
 
 ## 4. What to do in an API client
 
