@@ -1251,6 +1251,8 @@ stateDiagram-v2
   which then runs a tick after 0.5 s (`WAKE_GAP`) and does not wait for the end of its 5 s.
 - After each reconnection the monitor reads `STATUS` again, because the events of the interval
   are lost. The monitor does not keep the list of the stations: the client list reads `iw`.
+- An unexpected error in the thread of the monitor does not end it: the monitor logs the error
+  one time, marks the connection lost (this wakes the watchdog) and connects again.
 
 ### One tick
 

@@ -59,10 +59,13 @@ class FakeHostapd:
         self.start()
 
     def event(self, text: str) -> None:
+        self.event_raw(f"<2>{text}")
+
+    def event_raw(self, message: str) -> None:
         for client in list(self.attached):
             try:
                 assert self._sock is not None
-                self._sock.sendto(f"<2>{text}".encode(), client)
+                self._sock.sendto(message.encode(), client)
             except OSError:
                 self.attached.discard(client)
 
@@ -192,6 +195,40 @@ def test_reconnects_after_a_crash_and_attaches_again(fake, monitor_of):
     assert monitor.connections == 2
     assert monitor.enabled() is True
     fake.event("AP-DISABLED ")   # events flow again
+    assert until(lambda: monitor.enabled() is False)
+
+
+def test_a_message_without_the_end_of_the_level_is_ignored(fake, monitor_of):
+    """RV-13: `<2AP-DISABLED` (no ">") raised IndexError in `_handle` and ended the thread."""
+    monitor = monitor_of(fake)
+    assert monitor.wait_connected(2)
+    fake.event_raw("<2AP-DISABLED")
+    fake.event("AP-DISABLED ")
+    assert until(lambda: monitor.enabled() is False)
+    assert monitor._thread is not None and monitor._thread.is_alive()
+
+
+def test_an_unexpected_error_does_not_end_the_thread(fake, monitor_of, monkeypatch, caplog):
+    """RV-13: the loop survives anything, as the other loops (WD-9): it reconnects."""
+    changed = Mock()
+    monitor = monitor_of(fake, on_change=changed)
+    assert monitor.wait_connected(2)
+    handle = monitor._handle
+    failures = iter([RuntimeError("unexpected")])
+
+    def handle_once_badly(message: str) -> None:
+        error = next(failures, None)
+        if error is not None:
+            raise error
+        handle(message)
+
+    monkeypatch.setattr(monitor, "_handle", handle_once_badly)
+    fake.event("AP-ENABLED ")
+    assert until(lambda: monitor.connections == 2)   # lost, then connected again
+    assert monitor._thread is not None and monitor._thread.is_alive()
+    assert until(lambda: changed.call_count >= 1)    # the watchdog is woken
+    assert "hostapd monitor on wlan0 failed" in caplog.text
+    fake.event("AP-DISABLED ")
     assert until(lambda: monitor.enabled() is False)
 
 

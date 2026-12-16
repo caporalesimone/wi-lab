@@ -180,16 +180,25 @@ class HostapdMonitor:
     def _run(self) -> None:
         log.bind(antenna=self._log_context[0] or self.interface, reservation=self._log_context[1])
         failures = 0
+        last_error = ""
         while not self._closed.is_set():
-            if not self._connected.is_set():
-                if self._connect():
-                    failures = 0
+            try:
+                if not self._connected.is_set():
+                    if self._connect():
+                        failures = 0
+                        continue
+                    delay = RECONNECT_BACKOFF[min(failures, len(RECONNECT_BACKOFF) - 1)]
+                    failures += 1
+                    self._closed.wait(delay)
                     continue
-                delay = RECONNECT_BACKOFF[min(failures, len(RECONNECT_BACKOFF) - 1)]
-                failures += 1
-                self._closed.wait(delay)
-                continue
-            self._listen()
+                self._listen()
+            except Exception as exc:  # this loop must survive anything, as the other loops (WD-9, RV-13)
+                if repr(exc) != last_error:
+                    logger.exception("hostapd monitor on %s failed; reconnecting", self.interface)
+                last_error = repr(exc)
+                with self._lock:
+                    self._lose(f"unexpected error: {exc!r}")
+                self._closed.wait(RECONNECT_BACKOFF[0])
 
     def _connect(self) -> bool:
         events = requests = None
@@ -245,7 +254,8 @@ class HostapdMonitor:
                 self._lose(f"unexpected PING reply {reply.strip()[:20]!r}")
 
     def _handle(self, message: str) -> None:
-        text = message.split(">", 1)[1] if message.startswith("<") else message
+        # `<level>EVENT ...`; partition, not split: a message without ">" gives no event (RV-13).
+        text = message.partition(">")[2] if message.startswith("<") else message
         words = text.split()
         if not words:
             return
