@@ -39,6 +39,7 @@ from ...reservation import EXPIRED, Reservation, ReservationManager
 from ...timestamps import utc_deadline, utc_timestamp
 from ...wifi.channels import ChannelManager, FieldError, is_dfs_channel
 from ...wifi.failures import FailureKind
+from ...wifi.interface import interface_present
 from ...wifi.manager import (
     UNKNOWN_ANTENNA,
     NetworkManager,
@@ -511,7 +512,7 @@ def start_network(
             ApiErrorCode.ACCESS_POINT_ALREADY_ACTIVE,
             f"An access point with other settings is starting on {device_id}",
         ))
-    if device_id in manager.active:
+    if device_id in manager.active and manager.watchdog.stale(device_id) is None:
         if manager.runs(device_id, req):
             # The same create again, usually after a lost answer: it already succeeded.
             with hold_reservation(reservation_mgr, reservation):
@@ -596,8 +597,21 @@ def _start_with_retries(
     reservation: Reservation, req: NetworkCreateRequest, cancel: threading.Event,
 ) -> StartOutcome:
     device_id = reservation.device_id
+    stale = manager.watchdog.stale(device_id)
     # A new network replaces one the watchdog failed to restore (WD-2).
     manager.watchdog.forget(device_id)
+    if stale is not None:
+        # The network that a failed cleanup of the watchdog left (RV-01): clean it first.
+        try:
+            manager.release_device(device_id)
+        except RuntimeError:
+            # The second failed cleanup in a row, as in the retry of the watchdog (ARCH-10).
+            logger.exception("Could not clean up the stale access point on %s before the create", device_id)
+            manager.quarantine_radio(
+                reservation_mgr, reservation, radio_fault=not interface_present(device_id),
+                band=stale.band, channel=stale.channel,
+            )
+            return StartOutcome("ended", reason="reservation_invalidated")
     failures = 0
     while True:
         try:
@@ -807,6 +821,10 @@ def stop_network(
                 ApiErrorCode.ACCESS_POINT_NOT_ACTIVE, f"No access point is active on {device_id}",
             ))
 
+        # The stop also ends the retries of an owed restore, before the stop: else the
+        # next tick of the watchdog starts the network again (RV-01). The device lock
+        # held here keeps the watchdog out until the stop ends.
+        manager.watchdog.forget(device_id)
         deadline = monotonic() + STOP_RETRY_BUDGET
         while True:
             try:
@@ -998,6 +1016,9 @@ def _network_response(manager: NetworkManager, reservation: Reservation) -> Netw
     st = manager.get_status(device_id)
     if not st:
         raise HTTPException(status_code=500, detail=UNKNOWN_ANTENNA)   # valid reservation: never a 404 (REV-11)
+    if manager.watchdog.stale(device_id) is not None:
+        # Not a running access point (RV-01): the sections stay null, as for each restore_failed.
+        return _state_response(reservation, "restore_failed")
     st.expires_at = utc_deadline(reservation.expires_at)
     st.expires_in = reservation.expires_in
     runtime_state = manager.watchdog.state(reservation) or (

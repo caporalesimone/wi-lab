@@ -177,6 +177,17 @@ class NetworkWatchdog:
         """True while a network is owed to a reservation after a failed restore."""
         return device in self._pending
 
+    def stale(self, device: str) -> "ActiveNetwork | None":
+        """The network that a failed cleanup left in `manager.active` while a restore is owed (RV-01).
+
+        It is not a running access point: the read answers `restore_failed` without its
+        sections, the stop stops the retries, and a create replaces it.
+        """
+        pending = self._pending.get(device)
+        if pending is None or pending.stale is None:
+            return None
+        return pending.stale if self.manager.active.get(device) is pending.stale else None
+
     def retire(self, device: str) -> None:
         """Drop the counters of a retired device (WD-5); its watcher thread ends by itself."""
         self._watches.pop(device, None)

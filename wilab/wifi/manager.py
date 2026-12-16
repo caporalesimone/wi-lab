@@ -678,7 +678,7 @@ class NetworkManager:
 
         For callers that only need to know whether the network runs and its
         settings: no `iw` and no lease file. None if no network runs (an
-        expired one is stopped here, like in get_status).
+        expired one is stopped here, like in get_status; a stale one is not running).
         """
         with self.devices.lock(device_id):
             st = self.active.get(device_id)
@@ -686,6 +686,9 @@ class NetworkManager:
                 return None
             if st.expired(time.monotonic()):
                 self._expire_held(device_id)
+                return None
+            if self.watchdog.stale(device_id) is st:
+                # Left by a failed cleanup of the watchdog: not a running network (RV-01).
                 return None
             return st if st.active else None
 

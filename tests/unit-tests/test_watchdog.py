@@ -246,6 +246,90 @@ def test_new_create_replaces_the_pending_restore(monkeypatch, context, app):
     assert manager.watchdog.state(reservation) is None
 
 
+# --------------------------------------------------------------------------- RV-01
+
+
+def _stale_restore(monkeypatch, faulty):
+    """RV-01: the cleanup of the watchdog fails with the antenna present: the old network stays in `active`."""
+    manager, reservations, reservation, device, _ = faulty
+    monkeypatch.setattr(watchdog_module, "interface_present", lambda _i: True)
+    monkeypatch.setattr(manager, "release_device", Mock(side_effect=RuntimeError("hostapd stuck in the kernel")))
+    start = Mock()
+    monkeypatch.setattr(manager, "start_network", start)
+    monkeypatch.setattr(watchdog_module.time, "monotonic", lambda: 1000.0)
+    stale = manager.active[device]
+    manager.watchdog._restore_ap(reservations, reservation, stale, False)
+    assert manager.watchdog._pending[device].stale is stale
+    return manager, reservations, reservation, device, start
+
+
+def test_a_stale_network_reads_as_restore_failed_without_sections(monkeypatch, faulty, app):
+    """RV-01: before, the read answered `restore_failed` with `active: true` and all the sections."""
+    manager, _, reservation, _, _ = _stale_restore(monkeypatch, faulty)
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    with TestClient(app) as client:
+        network = client.get(f"/api/v2/access-point/{reservation.reservation_id}", headers=headers).json()
+    assert (network["active"], network["state"]) == (False, "restore_failed")
+    assert (network["radio"], network["wifi"], network["ip"]) == (None, None, None)
+
+
+def test_the_stop_of_a_stale_network_ends_the_retries_of_the_watchdog(monkeypatch, faulty, app):
+    """RV-01: before, the stop took the branch "active" without `forget`, and the watchdog started the network again."""
+    manager, reservations, reservation, device, start = _stale_restore(monkeypatch, faulty)
+    monkeypatch.setattr(manager, "stop_network", lambda d, client=False: manager.active.pop(d))
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    with TestClient(app) as client:
+        assert client.delete(f"/api/v2/access-point/{reservation.reservation_id}", headers=headers).status_code == 200
+    assert not manager.watchdog.owes(device)
+    assert manager.watchdog.state(reservation) is None
+    # The ticks after the owed retry time (1015 s) do not start the network again.
+    monkeypatch.setattr(manager, "release_device", Mock())
+    _run_ticks(monkeypatch, manager, reservations, device, [1015.0, 1060.0])
+    start.assert_not_called()
+    assert device not in manager.active
+
+
+def test_internet_and_qos_refuse_a_stale_network(monkeypatch, faulty, app):
+    """RV-01: the guide tells `409 / 1007` during `restore_failed`; before, Internet changed the stale network."""
+    manager, _, reservation, _, _ = _stale_restore(monkeypatch, faulty)
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    with TestClient(app) as client:
+        answer = client.put(
+            f"/api/v2/access-point/{reservation.reservation_id}/internet", headers=headers, json={"enabled": False},
+        )
+    assert answer.status_code == 409
+    assert answer.json()["detail"]["code"] == 1007
+
+
+def test_a_create_replaces_a_stale_network(monkeypatch, faulty, app):
+    """RV-01: before, the create answered `200` (same body) or `409 / 1008`, not `202`."""
+    manager, _, reservation, device, start = _stale_restore(monkeypatch, faulty)
+    release = Mock(side_effect=lambda d: manager.active.pop(d, None))
+    monkeypatch.setattr(manager, "release_device", release)
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    body = network_body(ssid="new", channel=1, band="2.4ghz", encryption="open", tx_power_level=4)
+    with TestClient(app) as client:
+        created, _ = create_network(client, headers, f"/api/v2/access-point/{reservation.reservation_id}", body)
+        assert created.status_code == 202
+        release.assert_called_once_with(device)   # the stale network, before the start
+        start.assert_called_once()
+    assert not manager.watchdog.owes(device)
+
+
+def test_a_create_quarantines_when_the_stale_network_cannot_be_cleaned(monkeypatch, faulty, app):
+    """RV-01: the second failed cleanup in a row, as in the retry of the watchdog (ARCH-10)."""
+    manager, reservations, reservation, device, start = _stale_restore(monkeypatch, faulty)
+    monkeypatch.setattr("wilab.api.routes.network.interface_present", lambda _i: True)
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    body = network_body(ssid="new", channel=1, band="2.4ghz", encryption="open", tx_power_level=4)
+    with TestClient(app) as client:
+        _, outcome = create_network(client, headers, f"/api/v2/access-point/{reservation.reservation_id}", body)
+    assert outcome.status_code == 404
+    assert outcome.json()["detail"]["reason"] == "reservation_invalidated"
+    start.assert_not_called()
+    assert reservations.recovery_snapshot() == {device: False}   # no USB reset: the antenna is present
+
+
 # --------------------------------------------------------------------------- WD-3
 
 def _dhcp_setup(context, monkeypatch, ticks, dhcp_restart_works=True):

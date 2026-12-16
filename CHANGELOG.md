@@ -16,6 +16,8 @@ that an API client can see are in [docs/api/4.1.2/changelog-api.md](docs/api/4.1
 
 ### 🐛 Bug Fixes
 
+- A stop during `restore_failed` always stops the retries of the watchdog. Before, when the cleanup of the old access point failed, the watchdog started the access point again some seconds after the stop.
+
 ---
 
 ## [4.1.1] - 2026-12-09
