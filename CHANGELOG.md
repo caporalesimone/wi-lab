@@ -9,6 +9,15 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
+## [4.1.2] - Unreleased
+
+The API contract does not change: an API client of 4.1.1 operates without a change. The changes
+that an API client can see are in [docs/api/4.1.2/changelog-api.md](docs/api/4.1.2/changelog-api.md).
+
+### 🐛 Bug Fixes
+
+---
+
 ## [4.1.1] - 2026-12-09
 
 ### ⚠️ Breaking Changes

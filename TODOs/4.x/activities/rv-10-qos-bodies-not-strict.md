@@ -11,7 +11,7 @@
 `QosQualityAdvanced` and `QosProfileStartRequest` have `extra="forbid"` without `strict=True`.
 `{"download_speed_kbit": "1000"}` and `{"download_speed_kbit": true}` pass the validation.
 
-The Swagger introduction ("JSON types are strict"), the guide and `docs/api/4.1.1/api-4.1.1.md` tell that
+The Swagger introduction ("JSON types are strict"), the guide and `docs/api/4.1.2/api-4.1.2.md` tell that
 each body is strict. `test_strict_types.py` has no QoS case.
 
 ## Why it is important

@@ -110,7 +110,7 @@ Help:
 - For a blocked interface, do the
   [manual recovery procedure](architecture.md#82-manual-recovery) of the USB antenna.
 - For the meaning of each answer of the create, refer to
-  [API client guide](api/4.1.1/api-client-guide-4.1.1.md).
+  [API client guide](api/4.1.2/api-client-guide-4.1.2.md).
 
 ### Issue 3: Clients cannot connect
 
@@ -330,5 +330,5 @@ For the networking model and its protections, refer to [Networking](networking.m
 2. Run [view_service_logs.sh](../diagnostics/troubleshooting/view_service_logs.sh) with `errors`.
 3. Run the script for your issue from this document.
 4. Read the API reference in Swagger UI (`http://localhost:8080/docs`) and the
-   [API client guide](api/4.1.1/api-client-guide-4.1.1.md).
+   [API client guide](api/4.1.2/api-client-guide-4.1.2.md).
 5. If the problem continues, open a GitHub issue and attach the output of the scripts.

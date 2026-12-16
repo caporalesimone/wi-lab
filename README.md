@@ -57,7 +57,7 @@ After installation Wi-Lab is running on port **8080** and will autostart on rebo
 Open `http://<host>:8080` for the web UI or `http://<host>:8080/docs` for the Swagger API.
 
 For retry behavior and automatic USB reset, see
-[API client guide](docs/api/4.1.1/api-client-guide-4.1.1.md) and [Architecture](docs/architecture.md).
+[API client guide](docs/api/4.1.2/api-client-guide-4.1.2.md) and [Architecture](docs/architecture.md).
 
 To **uninstall** and remove the systemd service:
 
@@ -210,10 +210,10 @@ Detailed guides live in the `docs/` folder:
 |----------|-------|
 | [4.x/4.x-implemented.md](docs/4.x/4.x-implemented.md) | What entered each 4.x release, one document for each activity |
 | [api/](docs/api/) | The API documents of each version, one folder for each version. A folder has the API reference, the API client guide and `changelog-api.md`: the changes of the API since the previous version |
-| [api-4.1.1.md](docs/api/4.1.1/api-4.1.1.md) | API reference: every parameter and body field of each operation, with its requirement, default, values and rules, and every field of its answer |
-| [api-client-guide-4.1.1.md](docs/api/4.1.1/api-client-guide-4.1.1.md) | API client guide: the simple path (reserve, create an access point, Internet on and off), then all the rules: retry rules, error scenarios, Swagger UI |
+| [api-4.1.2.md](docs/api/4.1.2/api-4.1.2.md) | API reference: every parameter and body field of each operation, with its requirement, default, values and rules, and every field of its answer |
+| [api-client-guide-4.1.2.md](docs/api/4.1.2/api-client-guide-4.1.2.md) | API client guide: the simple path (reserve, create an access point, Internet on and off), then all the rules: retry rules, error scenarios, Swagger UI |
 | [architecture.md](docs/architecture.md) | Backend architecture, threads, AP pipeline, recovery, manual adapter recovery |
-| Swagger UI (`/docs`) | API reference, generated from the code. See [section 17 of the API client guide](docs/api/4.1.1/api-client-guide-4.1.1.md#17-swagger-ui-and-the-openapi-schema) |
+| Swagger UI (`/docs`) | API reference, generated from the code. See [section 17 of the API client guide](docs/api/4.1.2/api-client-guide-4.1.2.md#17-swagger-ui-and-the-openapi-schema) |
 | [error-codes.md](docs/error-codes.md) | Every API error code (`detail.code`), its HTTP status and the client action |
 | [networking.md](docs/networking.md) | Subnet layout, iptables, NAT internals |
 | [qos.md](docs/qos.md) | QoS profiles (experimental): catalogue, playback modes, API |
