@@ -54,7 +54,6 @@ def _run(tmp_path: Path, iw_dev: str) -> subprocess.CompletedProcess[str]:
     bin_dir = _fake_iw(tmp_path, iw_dev)
     env = {
         "PATH": f"{bin_dir}:/usr/bin:/bin",
-        "WILAB_SETUP_STATE_FILE": str(tmp_path / "state.env"),
     }
     return subprocess.run(
         ["bash", str(STAGE)], env=env, input="\n", capture_output=True, text=True, timeout=10
@@ -67,7 +66,6 @@ def test_finds_only_the_antennas_with_ap_mode(tmp_path: Path) -> None:
     assert "Wi-Fi antennas with AP mode: wlxap" in result.stdout
     assert "wlpnoap" not in result.stdout
     assert "Press Enter" not in result.stdout
-    assert "WIFI_ANTENNAS_FOUND=1" in (tmp_path / "state.env").read_text()
 
 
 @pytest.mark.parametrize("iw_dev", ["", "phy#0\n\tInterface wlpnoap\n"])
@@ -76,12 +74,11 @@ def test_no_antenna_warns_and_waits_for_a_key(tmp_path: Path, iw_dev: str) -> No
     assert result.returncode == 0
     assert "no Wi-Fi antenna with AP mode" in result.stdout
     assert "Press Enter to continue" in result.stdout
-    assert "WIFI_ANTENNAS_FOUND=0" in (tmp_path / "state.env").read_text()
 
 
 def test_no_input_does_not_stop_the_installation(tmp_path: Path) -> None:
     bin_dir = _fake_iw(tmp_path, "")
-    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "WILAB_SETUP_STATE_FILE": str(tmp_path / "state.env")}
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
     result = subprocess.run(
         ["bash", str(STAGE)], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10
     )

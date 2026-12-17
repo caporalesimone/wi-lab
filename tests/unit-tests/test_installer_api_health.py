@@ -59,7 +59,6 @@ def _run(tmp_path: Path, port: int) -> subprocess.CompletedProcess[str]:
         "PATH": "/usr/bin:/bin",
         "WILAB_DIR": str(tmp_path),
         "VENV_PATH": str(VENV),
-        "WILAB_SETUP_STATE_FILE": str(tmp_path / "state.env"),
         "WILAB_API_TEST_RETRIES": "2",
         "WILAB_API_TEST_DELAY": "0",
     }
@@ -71,7 +70,6 @@ def test_the_real_status_answer_passes(tmp_path: Path, server: tuple[ThreadingHT
     result = _run(tmp_path, httpd.server_address[1])
     assert result.returncode == 0, result.stdout + result.stderr
     assert "service.health is good" in result.stdout
-    assert "TEST_HEALTH_OK=1" in (tmp_path / "state.env").read_text()
     assert TOKEN not in result.stdout + result.stderr
 
 

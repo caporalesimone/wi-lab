@@ -32,7 +32,6 @@ while read -r first second _; do
     esac
 done < <(iw dev 2>/dev/null)
 
-state_set WIFI_ANTENNAS_FOUND "${#ANTENNAS[@]}"
 
 if [ "${#ANTENNAS[@]}" -gt 0 ]; then
     log_success "Wi-Fi antennas with AP mode: ${ANTENNAS[*]}"

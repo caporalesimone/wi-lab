@@ -250,52 +250,6 @@ reads the OpenAPI schema and makes sure that each operation obeys these rules:
 
 ---
 
-## Setup State Contract (Phase 1)
-
-The installer initializes a shared state file for all setup stages. A program can read the file.
-
-### File Path
-
-- Default: `/tmp/wilab-setup-state.env`
-- Override: set `WILAB_SETUP_STATE_FILE` before you run `install.sh`
-
-### Format
-
-- Bash `KEY=VALUE` lines (a script can `source` the file)
-- Each key must match `^[A-Z][A-Z0-9_]*$`
-- The helpers escape each value for the shell before they write it
-
-### Namespace Convention
-
-- `SYSTEM_*`
-- `DOCKER_*`
-- `CONFIG_*`
-- `TOOLS_*`
-- `NETWORK_*`
-- `INSTALL_*`
-- `TEST_*`
-
-### Available Helpers
-
-[install/common.sh](../install/common.sh) defines these helpers:
-
-- `state_init`
-- `state_set KEY VALUE`
-- `state_get KEY`
-- `state_has KEY`
-
-### Current Bootstrap Behavior
-
-When the installer starts, [install.sh](../install.sh) initializes the state file and sets:
-
-- `INSTALL_RUN_STARTED=1`
-- `INSTALL_RUN_STARTED_AT=<UTC ISO timestamp>`
-
-The setup stages below `install/` then write their own keys (for example `SYSTEM_ROOT_OK`,
-`DOCKER_PRESENT`, `DOCKER_DAEMON_OK`).
-
----
-
 ## Debugging
 
 ### Logging rules
