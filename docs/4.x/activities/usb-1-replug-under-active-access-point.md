@@ -64,3 +64,6 @@ network_manager` when NetworkManager is active
   address.
 - On the machine: the identity of the three antennas is readable (`wlx7419f8176286` (5, 1),
   `wlx7419f817651c` (6, 2), `wls16` (3, 0)).
+- Not verified on the machine: a new radio under an access point. In the test with an active access
+  point (2026-12-17), the VM lost the antenna and it did not come back. See
+  [test-06-full-campaign-4-2-0.md](test-06-full-campaign-4-2-0.md).

@@ -1,7 +1,7 @@
 # TEST-06: The Full Test Campaign of 4.2.0
 
 **Release:** 4.2.0  
-**Type:** test on the machine (2026-12-17, 00:58Z to 04:40Z)  
+**Type:** test on the machine (2026-12-17, 00:58Z to 04:37Z)  
 **Code:** the last code of 4.2.0, after a restart of the service. The checks before the first
 restart (H-06 and NET-14 step 5) used the code before RV-10.  
 **Antennas:** `wlx7419f8176286` (antenna-1, `mt7921u`), `wlx7419f817651c` (antenna-2, `mt7921u`),
@@ -17,6 +17,7 @@ restart (H-06 and NET-14 step 5) used the code before RV-10.
 | ARCH-11 D1 | `make stop`, `make reload-drivers`, `make start` | Passed. `OK mt7921u: reloaded (wlx7419f8176286, wlx7419f817651c)` and `OK rtw89_8852be: reloaded (wls16)`. After the start: 3 free antennas, `health: good`. `test_create_delete_cycles_on_all_antennas` passed. |
 | USB disconnection | `WILAB_E2E=1 WILAB_E2E_USB=1 .venv/bin/pytest tests/e2e-tests/test_e2e_device_loss.py` | 3 passed. |
 | WD-4, slow | The same, with `WILAB_E2E_SLOW=1`, `test_unavailable_antenna_is_reprobed_without_restart` | Failed: a defect of the test. See "The failed test". |
+| WD-5, active access point (the last test) | The same, with `WILAB_E2E_USB_ACTIVE_AP=1`, `test_antenna_gone_with_active_network` | Passed (1 min 58 s). The host stopped for approximately 65 s, and the VM lost antenna-2. See "The disconnection with an active access point". |
 
 ## The long run
 
@@ -50,3 +51,23 @@ recovery stops, and then waits for a re-probe. The server did this:
 The server obeys the design of WD-5: an antenna that goes away is removed, and it is added again
 when it comes back. The test was written for WD-4, before WD-5, and was not run with
 `WILAB_E2E_USB=1` and `WILAB_E2E_SLOW=1` after WD-5. The test must change. The server does not.
+
+## The disconnection with an active access point
+
+The test disconnected antenna-2 (`wlx7419f817651c`, USB port 2-2) while its access point was active,
+and then connected it again. The test passed: the server found the antenna again and did not
+leave it `unavailable`. The host shows the known defect of the `mt7921u` firmware:
+
+1. 04:34:58Z: the firmware stopped answering ("Message ... timeout", "marking bus hung").
+2. 04:35:14Z to 04:36:19Z: the kernel stopped for approximately 65 s ("soft lockup - CPU#3 stuck
+   for 22s", "Long readout interval"). The load average went to 17.
+3. 04:36:19Z: the stop at the end of the test answered `503 / 1012`: the removal of the NAT rule did
+   not end in time. The server released the reservation, and the next start of the service removes
+   what is left.
+4. 04:36:20Z: the VM disconnected the USB device 2-2. 04:36:49Z: the discovery retired antenna-2.
+
+A person must connect antenna-2 to the VM again. The service operates with antenna-1 and `wls16`,
+with `health: good`.
+
+The identity check of USB-1 (a new radio under an access point) did not run in this test: the
+antenna did not come back to the VM.
