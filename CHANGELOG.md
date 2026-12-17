@@ -29,6 +29,7 @@ that an API client can see are in [docs/api/4.2.0/changelog-api.md](docs/api/4.2
 - The body of the QoS profile start is strict, as the documents tell: `"1000"` or `true` for a number answers `422`.
 - The installer does not write the state file `/tmp/wilab-setup-state.env` as root any more: nothing read it.
 - A second run of the installer is an upgrade: it installs the packages of `requirements.lock` in the existing venv and restarts the service. Before, it kept the old packages and tested the old service.
+- The API test of the installer gives the token to `curl` through standard input: `ps` does not show it.
 - A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` at the start is a radio failure, as a `SIGSEGV`. Before, the create ended in `start_failed` without a retry.
 
 ---

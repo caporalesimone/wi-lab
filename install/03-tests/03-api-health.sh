@@ -37,7 +37,10 @@ trap 'rm -f "$RESPONSE"' EXIT
 HTTP_CODE=""
 for ATTEMPT in $(seq 1 $MAX_RETRIES); do
     # `|| true`: a refused connection (curl exit 7) must not end the script: the loop repeats.
-    HTTP_CODE=$(curl -s -o "$RESPONSE" -w "%{http_code}" -H "Authorization: Bearer $TOKEN" "$STATUS_URL" || true)
+    # The header comes from standard input (RV-18): `ps` shows the arguments of curl, never the token.
+    # printf is a shell builtin: it starts no process with the token in its arguments.
+    HTTP_CODE=$(printf 'Authorization: Bearer %s\n' "$TOKEN" \
+        | curl -s -o "$RESPONSE" -w "%{http_code}" -H @- "$STATUS_URL" || true)
     HEALTH=""
     if [ "$HTTP_CODE" = "200" ]; then
         HEALTH=$("$VENV_PATH/bin/python" -c 'import json, sys; print(json.load(open(sys.argv[1]))["service"]["health"])' \

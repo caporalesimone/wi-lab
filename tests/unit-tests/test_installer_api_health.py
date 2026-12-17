@@ -2,6 +2,7 @@
 
 import copy
 import json
+import shutil
 import subprocess
 import sys
 import threading
@@ -93,3 +94,25 @@ def test_an_error_answer_fails(tmp_path: Path, server: tuple[ThreadingHTTPServer
     result = _run(tmp_path, httpd.server_address[1])
     assert result.returncode == 1
     assert "last HTTP 503" in result.stdout
+
+
+def test_the_token_is_not_in_the_arguments_of_curl(tmp_path: Path, server: tuple[ThreadingHTTPServer, dict]) -> None:
+    """RV-18: `ps` showed the token while the test ran (`curl -H "Authorization: Bearer ..."`)."""
+    httpd, _ = server
+    real_curl = shutil.which("curl")
+    assert real_curl is not None
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "curl-args.log"
+    wrapper = bin_dir / "curl"
+    wrapper.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\nexec "{real_curl}" "$@"\n')
+    wrapper.chmod(0o755)
+    (tmp_path / "config.yaml").write_text(f"auth_token: {TOKEN}\napi_port: {httpd.server_address[1]}\n")
+    env = {
+        "PATH": f"{bin_dir}:/usr/bin:/bin", "WILAB_DIR": str(tmp_path), "VENV_PATH": str(VENV),
+        "WILAB_API_TEST_RETRIES": "2", "WILAB_API_TEST_DELAY": "0",
+    }
+    result = subprocess.run(["bash", str(STAGE)], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr   # the server still got the token
+    assert log.read_text()
+    assert TOKEN not in log.read_text()
