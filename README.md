@@ -59,6 +59,10 @@ Open `http://<host>:8080` for the web UI or `http://<host>:8080/docs` for the Sw
 For retry behavior and automatic USB reset, see
 [API client guide](docs/api/4.2.0/api-client-guide-4.2.0.md) and [Architecture](docs/architecture.md).
 
+To **upgrade**, run `git pull` and then `sudo bash install.sh` again. The second run installs the
+Python packages of `requirements.lock` in the existing venv and restarts the service. If access
+points run, it asks first: a restart stops them.
+
 To **uninstall** and remove the systemd service:
 
 ```bash
