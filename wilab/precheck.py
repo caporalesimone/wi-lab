@@ -128,16 +128,6 @@ def _wpa_supplicant_finding(radio: str) -> Finding:
     )
 
 
-def wpa_supplicant_findings(radios: Iterable[str], run_dir: Path = WPA_SUPPLICANT_RUN_DIR) -> list[Finding]:
-    """A warning for each radio that wpa_supplicant manages.
-
-    Radios are found by discovery after startup, so this runs when discovery
-    adds them, not in run_prechecks. The mere presence of the service is no
-    warning: it matters only when it holds a Wi-Lab radio.
-    """
-    return [_wpa_supplicant_finding(r) for r in sorted(set(radios)) if (run_dir / r).exists()]
-
-
 def warn_wpa_supplicant(radios: Iterable[str], run_dir: Path = WPA_SUPPLICANT_RUN_DIR) -> None:
     """Log the wpa_supplicant warning once per radio. Never raises."""
     try:
