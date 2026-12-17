@@ -15,6 +15,19 @@ The API contract does not change, except one rule of the experimental QoS operat
 body). An API client of 4.1.1 operates without a change. The changes that an API client can see are
 in [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md).
 
+### 📊 Statistics
+
+| Item | Count |
+|---|---:|
+| ⚠️ Breaking changes | 0 |
+| ✨ New features | 0 |
+| 🐛 Bug fixes | 13 |
+| 🔧 Maintenance changes | 5 |
+| ✅ Test changes | 0 |
+| 📦 Commits since 4.1.1 | ~35 |
+
+Counts are the entries of the sections below, as of 2026-12-17. The number of commits is `git rev-list --count 4.1.1..HEAD`, rounded to the nearest 5.
+
 ### 🐛 Bug Fixes
 
 - A stop during `restore_failed` always stops the retries of the watchdog. Before, when the cleanup of the old access point failed, the watchdog started the access point again some seconds after the stop.
