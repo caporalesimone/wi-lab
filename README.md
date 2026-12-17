@@ -223,7 +223,7 @@ Detailed guides live in the `docs/` folder:
 | [qos.md](docs/qos.md) | QoS profiles (experimental): catalogue, playback modes, API |
 | [unit-testing.md](docs/unit-testing.md) | Test suite structure and pytest usage |
 | [e2e-testing.md](docs/e2e-testing.md) | End-to-end tests against the running service on real adapters |
-| [troubleshooting.md](docs/troubleshooting.md) | Common issues, diagnostics scripts, debugging |
+| [troubleshooting.md](docs/troubleshooting.md) | Common issues, diagnostic commands, debugging |
 | [readme-dev.md](docs/readme-dev.md) | Developer setup and contribution workflow |
 
 ---
