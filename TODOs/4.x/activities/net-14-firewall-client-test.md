@@ -1,7 +1,7 @@
 # Testing: Firewall Guarantees With a Real Client (NET-14)
 
 **Priority:** 4.5.0  
-**Status:** NOT STARTED  
+**Status:** Step 5 done on 2026-12-17 (`docs/4.x/activities/test-06-full-campaign-4-2-0.md`); steps 1 to 4 need a real client.  
 **Estimated Effort:** ~2 hours on the machine  
 
 **Severity:** Medium · **Confidence:** Confirmed (code and unit tests) · **Files:**
