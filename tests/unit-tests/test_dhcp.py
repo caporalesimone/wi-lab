@@ -7,7 +7,7 @@ import pytest
 
 from wilab.network import commands
 from wilab.network.commands import CommandError
-from wilab.network.dhcp import DhcpServer, DhcpServerError
+from wilab.network.dhcp import DhcpServer, DhcpServerError, dhcp_socket_bound
 
 
 class TestDhcpServerInit:
@@ -125,6 +125,8 @@ class TestDhcpServerStart:
         monkeypatch.setattr("wilab.network.dhcp.STARTUP_CHECK", 0.0)
 
         class Running:
+            pid = 4242
+
             def poll(self):
                 return None
 
@@ -262,3 +264,75 @@ class TestForegroundDnsmasq:
         leases.write_text("1700000000 aa:bb:cc:dd:ee:ff 192.168.10.50 phone *\n")
         server.stop("ap-01", keep_leases=keep_leases)
         assert leases.exists() is keep_leases
+
+
+REAL_SOCKET_BOUND = dhcp_socket_bound
+
+
+class TestDhcpSocketBind:
+    """USB-1, point 2: dnsmasq logged "error binding DHCP socket to device" to syslog and ran
+    without DHCP, while Wi-Lab logged "DHCP server started"."""
+
+    SS_BOUND = ('UNCONN 0 0 0.0.0.0%wlan0:67 0.0.0.0:* users:(("dnsmasq",pid=4242,fd=4))\n')
+
+    def test_the_socket_must_be_bound_to_the_interface_by_this_process(self, monkeypatch):
+        # REAL_SOCKET_BOUND: imported before the fake of conftest replaces it.
+        monkeypatch.setattr("wilab.network.dhcp.execute_command", lambda cmd, **kwargs: self.SS_BOUND)
+        assert REAL_SOCKET_BOUND(4242, "wlan0") is True
+        assert REAL_SOCKET_BOUND(4243, "wlan0") is False   # another dnsmasq
+        assert REAL_SOCKET_BOUND(4242, "wlan1") is False   # another antenna
+        unbound = 'UNCONN 0 0 0.0.0.0:67 0.0.0.0:* users:(("dnsmasq",pid=4242,fd=4))\n'
+        monkeypatch.setattr("wilab.network.dhcp.execute_command", lambda cmd, **kwargs: unbound)
+        assert REAL_SOCKET_BOUND(4242, "wlan0") is False
+
+    def test_no_answer_of_ss_does_not_block_a_start(self, monkeypatch):
+        def fail(cmd, **kwargs):
+            raise CommandError("Command not found: ss")
+
+        monkeypatch.setattr("wilab.network.dhcp.execute_command", fail)
+        assert REAL_SOCKET_BOUND(4242, "wlan0") is None
+
+    def test_a_dnsmasq_that_runs_without_its_socket_fails_the_start_and_is_stopped(
+        self, monkeypatch, tmp_path,
+    ):
+        monkeypatch.setattr("wilab.network.dhcp.DNSMASQ_CONFIG_DIR", str(tmp_path))
+        monkeypatch.setattr("wilab.network.dhcp.execute_command", lambda cmd, **kwargs: "")
+        monkeypatch.setattr("wilab.network.dhcp.STARTUP_CHECK", 0.0)
+        monkeypatch.setattr("wilab.network.dhcp.BIND_CHECK", 0.2)
+        monkeypatch.setattr("wilab.network.dhcp.dhcp_socket_bound", lambda pid, interface: False)
+
+        class Running:
+            pid = 4242
+            stopped = False
+
+            def poll(self):
+                return 0 if self.stopped else None
+
+            def stop(self):
+                self.stopped = True
+
+        process = Running()
+        monkeypatch.setattr("wilab.network.dhcp.start_foreground", lambda cmd, **kwargs: process)
+        server = DhcpServer()
+        with pytest.raises(DhcpServerError, match="did not bind its DHCP socket to wlan0"):
+            server.start("ap-01", "wlan0", "192.168.10.0/24", "192.0.2.1")
+        assert process.stopped
+        assert not server.is_running("ap-01")
+        server.stop("ap-01")   # the rollback of the failed start completes
+        assert "ap-01" not in server.list_active()
+
+    def test_a_socket_that_comes_late_is_accepted(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("wilab.network.dhcp.DNSMASQ_CONFIG_DIR", str(tmp_path))
+        monkeypatch.setattr("wilab.network.dhcp.execute_command", lambda cmd, **kwargs: "")
+        monkeypatch.setattr("wilab.network.dhcp.STARTUP_CHECK", 0.0)
+        answers = iter([False, False, True])
+        monkeypatch.setattr("wilab.network.dhcp.dhcp_socket_bound", lambda pid, interface: next(answers))
+
+        class Running:
+            pid = 4242
+
+            def poll(self):
+                return None
+
+        monkeypatch.setattr("wilab.network.dhcp.start_foreground", lambda cmd, **kwargs: Running())
+        assert DhcpServer().start("ap-01", "wlan0", "192.168.10.0/24", "192.0.2.1")["gateway"] == "192.168.10.1"

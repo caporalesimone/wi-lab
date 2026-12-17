@@ -866,10 +866,16 @@ class NetworkManager:
             execute_ip(["addr", "add", gateway, "dev", status.interface])
             repaired.append("gateway address")
             self.dhcp_server.stop(device_id, keep_leases=True)
-            self.dhcp_server.start(
-                device_id, status.interface, status.subnet, self.config.dns_server,
-                **({"captive_dns": True} if status.captive_portal else {}),
-            )
+            try:
+                self.dhcp_server.start(
+                    device_id, status.interface, status.subnet, self.config.dns_server,
+                    **({"captive_dns": True} if status.captive_portal else {}),
+                )
+            except DhcpServerError as exc:
+                # Not a repair (USB-1, point 2): the DHCP repair of the watchdog, with its
+                # budget, follows at the next tick because dnsmasq does not run.
+                logger.warning("DHCP on %s did not start after the repair of the gateway address: %s",
+                               device_id, exc)
         with self._firewall_lock:
             # The three checks are independent: a NAT check that fails (no default
             # route, xtables lock) must not hide a missing isolation rule or host guard.

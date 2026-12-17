@@ -20,6 +20,7 @@ source "$SCRIPT_DIR/../common.sh"
 declare -a REQUIRED_CMDS=(
     "python3"
     "ip"
+    "ss"
     "tc"
     "iptables"
     "ip6tables"
@@ -40,6 +41,7 @@ declare -a REQUIRED_CMDS=(
 declare -A CMD_TO_PKGS=(
     [python3]="python3 python3-venv"
     [ip]="iproute2"
+    [ss]="iproute2"
     [tc]="iproute2"
     [iptables]="iptables"
     [ip6tables]="iptables"

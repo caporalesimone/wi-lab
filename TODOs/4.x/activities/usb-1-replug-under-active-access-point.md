@@ -73,6 +73,9 @@ address and restarted DHCP "in place", as if the radio was the same.
 
 ## Point 2: a DHCP repair is logged as a success when dnsmasq cannot bind (Low)
 
+**Done in 4.2.0** (branch `release/4.2.0`): `DhcpServer._check_bound` with `ss`; the repair of the gateway
+address logs a DHCP start that fails, and the DHCP repair follows.
+
 At 16:50:51 dnsmasq logged `error binding DHCP socket to device wlx7419f8176501`, but Wi-Lab
 logged `dnsmasq started` and `DHCP server started`. The start of dnsmasq checks that the process
 runs, not that it bound its socket.

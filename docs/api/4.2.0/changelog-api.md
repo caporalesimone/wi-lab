@@ -18,6 +18,7 @@ rare cases now operate as the guide of 4.1.1 already tells.
 | RV-07 | The stop after a start that failed never stops the access point of another API client. In a rare case, it answers `404` or `503 / 1006`. | None, if your code obeys the answers of the stop that the guide tells. |
 | RV-08 | The `503 / 1012` of the stop of the leftovers of a start comes after 15 s, and sets `state: stop_failed`. A create then answers `409 / 1012`. | Make sure that your HTTP timeout for the stop is the value of the guide. |
 | RV-15 | `GET /status` finds a missing NAT rule also when another antenna has a longer name with the same start. | None. A monitoring tool can see a correct `degraded` that 4.1.1 did not show. |
+| USB-1 (point 2) | A start of DHCP fails if dnsmasq cannot bind its socket to the antenna. | None, if your code obeys the guide: in a rare case, `start_failed` with `error.stage: dhcp`, or `restoring_dhcp`, instead of an access point without DHCP. |
 | ARCH-11 D2 | A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` is a radio failure, as `SIGSEGV`. | None, if your code obeys the guide: a create that ended in `start_failed` now shows `starting` for a longer time, then the access point or `404 reservation_invalidated`. |
 
 ## 2. Changes of the contract
@@ -108,6 +109,18 @@ code. The rules: [API client guide, 11](api-client-guide-4.2.0.md#11-radio-failu
 
 **Effect.** The guide of 4.1.1 already tells that a hostapd crash is a radio failure. Now all the
 crashes obey it.
+
+### 3.6 USB-1 (point 2): dnsmasq without its DHCP socket
+
+**The case.** dnsmasq starts, but it cannot bind its DHCP socket to the antenna (for example the
+antenna went away for some seconds and came again). dnsmasq does not stop for this error.
+
+| Operation | 4.1.1 | 4.2.0 |
+|---|---|---|
+| Create: `GET /access-point/{reservation_id}` | `state: active`. No client got an address. | `state: start_failed`, `error.stage: dhcp`. The rules of `start_failed`: [API client guide, 10](api-client-guide-4.2.0.md#10-what-to-do-with-each-answer). |
+| Access point that runs, after a repair of the gateway address | `state: active`. No client got an address. | `restoring_dhcp`, then `active` or a restore of the access point, as for each stop of dnsmasq. `restarts.dhcp` increases. |
+
+**Effect.** The state tells the truth. A client that cannot get an address is not hidden.
 
 ## 4. What to do in an API client
 

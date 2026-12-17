@@ -17,11 +17,36 @@ DNSMASQ_CONFIG_DIR = DNSMASQ_RUNTIME_DIR
 # before its main loop): a start waits this long to see such an exit (ARCH-6).
 STARTUP_CHECK = 0.3
 OUTPUT_TAIL_LINES = 20      # dnsmasq output kept to explain an early exit
+# dnsmasq binds its DHCP socket to the interface (SO_BINDTODEVICE) at the start. If the
+# interface is not there (a USB antenna that comes again), it logs "error binding DHCP socket
+# to device" to syslog and continues without DHCP (USB-1, point 2). A start waits up to this
+# long to see the bound socket.
+BIND_CHECK = 2.0
+DHCP_PORT = 67
 
 
 def _no_event(line: bytes) -> str | None:
     """dnsmasq output has no events to classify; it is only drained and kept."""
     return None
+
+
+def dhcp_socket_bound(pid: int, interface: str) -> bool | None:
+    """Whether process *pid* has a UDP socket on port 67 bound to *interface* (USB-1).
+
+    `ss` shows a socket bound to a device as `0.0.0.0%<interface>:67`. None when `ss`
+    cannot answer: the check then does not block a start.
+    """
+    try:
+        output = execute_command(
+            ["ss", "-H", "-u", "-l", "-n", "-p", f"sport = :{DHCP_PORT}"], quiet=True,
+        )
+    except CommandError as exc:
+        logger.warning("Cannot read the DHCP sockets (ss): %s", exc)
+        return None
+    owner = f"pid={pid},"
+    return any(
+        f"%{interface}:{DHCP_PORT} " in line and owner in line for line in output.splitlines()
+    )
 
 
 class DhcpServerError(Exception):
@@ -213,6 +238,7 @@ class DhcpServer:
             )
             instance["process"] = process
             self._check_started(process, net_id)
+            self._check_bound(process, net_id, interface)
             logger.info("dnsmasq started for %s on %s", net_id, interface)
 
             logger.info("DHCP server started for %s: %s (gateway: %s)", net_id, subnet, gateway_addr)
@@ -235,6 +261,27 @@ class DhcpServer:
         tail = "; ".join(line for line in process.output_tail(exited=True) if line.strip())
         raise DhcpServerError(
             f"dnsmasq for {net_id} exited at once with code {code}" + (f": {tail}" if tail else ""),
+        )
+
+    @staticmethod
+    def _check_bound(process: ForegroundProcess, net_id: str, interface: str) -> None:
+        """Raise if dnsmasq runs but its DHCP socket is not bound to *interface* (USB-1).
+
+        dnsmasq does not stop for this error: without the check, the start looks successful
+        and no client gets an address. The process is stopped; `stop()` cleans the rest.
+        """
+        deadline = time.monotonic() + BIND_CHECK
+        while True:
+            bound = dhcp_socket_bound(process.pid, interface)
+            if bound is None or bound:
+                return
+            if process.poll() is not None or time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
+        process.stop()
+        raise DhcpServerError(
+            f"dnsmasq for {net_id} did not bind its DHCP socket to {interface} "
+            "(the interface changed or is not there)",
         )
 
     def stop(self, net_id: str, *, keep_leases: bool = False) -> None:

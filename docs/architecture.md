@@ -269,7 +269,7 @@ result, the journal shows `Startup prechecks passed`.
 | Check | Level | When |
 |---|---|---|
 | `root` | fatal | The service does not run as root |
-| `commands` | fatal | A command that the service runs is missing (`hostapd`, `hostapd_cli`, `dnsmasq`, `iw`, `ip`, `tc`, `iptables`, `ip6tables`, `udevadm`, `usbreset`, `modprobe`, `networkctl`, `sysctl`, `kill`) |
+| `commands` | fatal | A command that the service runs is missing (`hostapd`, `hostapd_cli`, `dnsmasq`, `iw`, `ip`, `tc`, `iptables`, `ip6tables`, `udevadm`, `usbreset`, `modprobe`, `networkctl`, `sysctl`, `kill`, `ss`) |
 | `network_manager` | warning | NetworkManager is active (not supported, see [section 10](#10-host-state-and-files)) |
 | `wpa_supplicant` | warning | `wpa_supplicant` manages a Wi-Lab antenna (`/run/wpa_supplicant/<interface>` exists). Discovery does this check when it adds the antenna, one time for each antenna |
 | `leftover_rules` | warning | Wi-Lab iptables rules of a previous run exist (the cleanup at the start removes them) |
@@ -700,7 +700,7 @@ sequenceDiagram
     end
     HA-->>NM: access point enabled on this interface
     NM->>OS: stage gateway: ip addr add
-    NM->>DH: stage dhcp: write config, dnsmasq --test, start dnsmasq as a foreground child, check that it did not stop
+    NM->>DH: stage dhcp: write config, dnsmasq --test, start dnsmasq as a foreground child, check that it did not stop and that its DHCP socket is bound to the interface
     opt captive_portal
         NM->>FW: stage captive_portal: install the portal chains, then start the portal web server
     end
@@ -738,7 +738,7 @@ The stage order is the order in `StartAttempt.run()` (`wilab/wifi/startup.py`). 
 | 3 | `isolation` | Adds the isolation rules between the access points. | Always |
 | 4 | `hostapd` | Prepares the interface, starts hostapd, waits for `ENABLED`. | Always |
 | 5 | `gateway` | Adds the gateway address to the interface. | Always |
-| 6 | `dhcp` | Starts dnsmasq. | Always |
+| 6 | `dhcp` | Starts dnsmasq, and makes sure that its DHCP socket is bound to the interface (`ss`, up to 2 s). dnsmasq does not stop when it cannot bind the socket: without this check, the access point had no DHCP (USB-1). | Always |
 | 7 | `captive_portal` | Installs the portal chains and starts the portal web server. | Only with `captive_portal.enabled` |
 | 8 | `nat` | Adds the NAT rules to the upstream interface. | Only when Internet is enabled |
 
@@ -1338,7 +1338,8 @@ Rules:
 - **Check of the access point (WD-7).** Every 6th tick (30 s) of a healthy access point, the
   watchdog checks what the access point needs apart from its processes. It repairs these items
   in place and writes a `WARNING` with what was lost:
-  - the gateway address on the interface (then it starts dnsmasq again);
+  - the gateway address on the interface (then it starts dnsmasq again). If dnsmasq does not
+    start, the journal tells it, and the DHCP repair (WD-3) follows at the next tick;
   - `net.ipv4.ip_forward`;
   - the NAT rules (Internet enabled) or the Internet block rules (Internet disabled, installed
     again in order);

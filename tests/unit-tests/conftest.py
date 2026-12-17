@@ -374,6 +374,8 @@ Band 2:
 
     monkeypatch.setattr(dhcp, "DNSMASQ_CONFIG_DIR", str(tmp_path / "dnsmasq"))
     monkeypatch.setattr(dhcp, "start_foreground", reject_real_dnsmasq)
+    # The fakes of dnsmasq have no real socket: the bind check (USB-1) passes unless a test says no.
+    monkeypatch.setattr(dhcp, "dhcp_socket_bound", lambda pid, interface: True)
     monkeypatch.setattr(nat, "execute_command", mock_execute_command)
     from wilab.network import host_guard
     monkeypatch.setattr(host_guard, "execute_command", mock_execute_command)  # ip6tables
