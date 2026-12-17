@@ -87,6 +87,12 @@ repair does not run on a new radio. But the same false success is possible for o
 
 ## Point 3: NetworkManager on the host of the team (Low, installation)
 
+**Examined in 4.2.0 (2026-12-17): the warning already exists.** Since 4.0.0, the start of the service
+writes `WARNING ... Startup precheck network_manager` when NetworkManager is active
+(`wilab/precheck.py`, `_check_network_manager`; `docs/troubleshooting.md`, Issue 1b). Thus the journal
+of the team must show it at each start. No change of the code. The part of the installer is NM-1
+(4.6.0). To tell the team that the host is not a supported installation is for the user.
+
 Wi-Lab supports only systemd-networkd and keeps the antennas away from it with a rule in
 `/run/systemd/network`. It does not support NetworkManager and never talks to it.
 
