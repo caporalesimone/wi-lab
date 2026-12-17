@@ -9,8 +9,9 @@ The documents of 4.1.1 are in [../4.1.1/](../4.1.1/).
 
 ## 1. Summary
 
-4.2.0 does not change the API contract. An API client of 4.1.1 operates without a change. Some
-rare cases now operate as the guide of 4.1.1 already tells.
+4.2.0 does not change the API contract, except one rule of the QoS bodies (QoS is experimental).
+An API client of 4.1.1 operates without a change if it sends the JSON types that the documents
+tell. Some rare cases now operate as the guide of 4.1.1 already tells.
 
 | ID | Change | Effect on an API client |
 |---|---|---|
@@ -22,11 +23,19 @@ rare cases now operate as the guide of 4.1.1 already tells.
 | USB-1 (point 2) | A start of DHCP fails if dnsmasq cannot bind its socket to the antenna. | None, if your code obeys the guide: in a rare case, `start_failed` with `error.stage: dhcp`, or `restoring_dhcp`, instead of an access point without DHCP. |
 | FS-23 (block rules) | An access point with Internet on removes a block rule of its antenna that an earlier run left. | None. The clients get the Internet access that the status tells. |
 | FS-23 (no IPv6) | On a host where the kernel has no IPv6, a create operates. | None. Before, each create ended in `start_failed` with `error.stage: host_guard` on such a host. |
+| RV-10 | The body of `start_qos_profile` is strict: a number sent as a string or as a boolean answers `422`. | A check, only if your code uses QoS: send numbers as JSON numbers. |
 | ARCH-11 D2 | A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` is a radio failure, as `SIGSEGV`. | None, if your code obeys the guide: a create that ended in `start_failed` now shows `starting` for a longer time, then the access point or `404 reservation_invalidated`. |
 
 ## 2. Changes of the contract
 
-None. No path, field, value, header, status code or error code changes.
+One change, in the experimental QoS operations only. No path, field, header, status code or error
+code changes.
+
+| Operation | Change | 4.1.1 | 4.2.0 |
+|---|---|---|---|
+| [`start_qos_profile`](api-4.2.0.md#start_qos_profile) | The body is strict, as each body (RV-10). | `{"download_speed_kbit": "1000"}` and `true` for a number passed as numbers. | `422`. A number must be a JSON number, a string a JSON string. `advanced.delay_distribution` stays a string of its values. |
+
+The rule of the strict types: [API reference, Rules for all the operations](api-4.2.0.md#rules-for-all-the-operations).
 
 ## 3. Changes of the behavior
 
@@ -168,3 +177,5 @@ installation, not on the API client.
 2. Make sure that the HTTP timeout of the stop is the value of
    [API client guide, 14](api-client-guide-4.2.0.md#14-times-and-timeouts): the stop of the
    leftovers of a start can take up to approximately 60 s (RV-08).
+3. If your code uses QoS: send each number of the body of `start_qos_profile` as a JSON number
+   (RV-10).

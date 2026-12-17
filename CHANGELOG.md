@@ -26,6 +26,7 @@ that an API client can see are in [docs/api/4.2.0/changelog-api.md](docs/api/4.2
 - A dnsmasq that cannot bind its DHCP socket to the antenna is a failure of the DHCP start. Before, the access point was active, but no client got an address.
 - An access point with Internet on removes an Internet block rule of its antenna that an earlier run of the service left. Before, the rule refused each packet of the clients.
 - On a host where the kernel has no IPv6, a create operates. Before, each create failed at the stage `host_guard`.
+- The body of the QoS profile start is strict, as the documents tell: `"1000"` or `true` for a number answers `422`.
 - A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` at the start is a radio failure, as a `SIGSEGV`. Before, the create ended in `start_failed` without a retry.
 
 ---
