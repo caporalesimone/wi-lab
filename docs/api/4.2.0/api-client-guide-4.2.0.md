@@ -694,7 +694,7 @@ Retry-After: 2
     "band": "5ghz", "channel": 36,
     "channel_width": {"requested": 80, "reported": 80},
     "wifi_generation": 5, "enable_generation_fallback": true, "enable_ht_vht_capab": true,
-    "tx_power": {"requested_level": 4, "reported_level": 4, "reported_dbm": 20.0}
+    "tx_power": {"requested_level": 4, "reported_level": 4, "reported_dbm": 3.0}
   },
   "wifi": {"ssid": "lab-test-01", "hidden": false,
            "security": {"encryption": "wpa2", "password": "testpass123"}},
@@ -799,7 +799,7 @@ reference: [`get_status`](api-4.2.0.md#get_status) and
 ```json
 GET /api/v2/status
 {
-  "version": "4.1.0",
+  "version": "4.2.0",
   "started_at": "2026-11-19T08:00:00Z",
   "uptime_seconds": 50400,
   "service": {
@@ -813,7 +813,22 @@ GET /api/v2/status
   },
   "checked_at": "2026-11-19T22:51:00Z",
   "check_interval_seconds": 10,
-  "checks": {"...": "the detail of every check"}
+  "checks": {
+    "commands": {"stuck": 0},
+    "loops": {"stale": []},
+    "hostapd": {"running": true, "instances": 1, "missing": []},
+    "dnsmasq": {"running": true, "instances": 1, "missing": []},
+    "iptables_nat": {"configured": true, "missing": [], "errors": []},
+    "upstream_interface": {
+      "name": "eth0", "operstate": "UP", "mac": "bc:24:11:07:a6:9b", "mtu": 1500,
+      "ipv4": ["192.168.10.146/24"], "ipv6": ["fd15:fccc:74a7:0:be24:11ff:fe07:a69b/64"],
+      "gateway": "192.168.10.1"
+    },
+    "os_updates": {
+      "service_restart_required": false, "replaced_libraries": [],
+      "system_reboot_required": false, "reboot_packages": [], "since": null
+    }
+  }
 }
 
 GET /api/v2/antennas
