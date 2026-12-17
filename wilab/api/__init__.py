@@ -156,7 +156,7 @@ reasons. These four values are stable.
    operation, not a number of times: 10 minutes for the reserve, 2 minutes for the other
    operations. Do not start a repeat that goes after the limit.
 
-The full client procedure is in `docs/api/4.1.2/api-client-guide-4.1.2.md`. All codes are in
+The full client procedure is in `docs/api/4.2.0/api-client-guide-4.2.0.md`. All codes are in
 `docs/error-codes.md`.
 """
 

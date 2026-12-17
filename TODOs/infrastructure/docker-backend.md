@@ -52,7 +52,7 @@ Response `200`:
 ```json
 {
   "alive": true,
-  "version": "4.2.0"
+  "version": "4.4.0"
 }
 ```
 

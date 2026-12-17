@@ -1,15 +1,15 @@
-# Changes of the API in 4.1.2
+# Changes of the API in 4.2.0
 
 This document is for the developers of the API clients. It tells each difference of the API
-between 4.1.1 and 4.1.2: what changes, the effect on an API client, and what to do. Read it
-first. Then read the sections of the [API reference](api-4.1.2.md) and of the
-[API client guide](api-client-guide-4.1.2.md) that it links.
+between 4.1.1 and 4.2.0: what changes, the effect on an API client, and what to do. Read it
+first. Then read the sections of the [API reference](api-4.2.0.md) and of the
+[API client guide](api-client-guide-4.2.0.md) that it links.
 
 The documents of 4.1.1 are in [../4.1.1/](../4.1.1/).
 
 ## 1. Summary
 
-4.1.2 does not change the API contract. An API client of 4.1.1 operates without a change. Some
+4.2.0 does not change the API contract. An API client of 4.1.1 operates without a change. Some
 rare cases now operate as the guide of 4.1.1 already tells.
 
 | ID | Change | Effect on an API client |
@@ -30,7 +30,7 @@ None. No path, field, value, header, status code or error code changes.
 **The case.** The watchdog restarts an access point. Its cleanup of the old access point fails, and
 the antenna is present (for example hostapd stays in the kernel). The state is `restore_failed`.
 
-| Operation | 4.1.1 | 4.1.2 |
+| Operation | 4.1.1 | 4.2.0 |
 |---|---|---|
 | `GET /access-point/{reservation_id}` | `state: restore_failed` with `active: true` and all the sections. | `state: restore_failed`, `active: false`, the sections are `null`. |
 | `DELETE /access-point/{reservation_id}` | `200`. Some seconds later, the watchdog started the access point again. | `200`. The access point stays stopped. |
@@ -38,8 +38,8 @@ the antenna is present (for example hostapd stays in the kernel). The state is `
 | `PUT /access-point/{reservation_id}/internet`, QoS profile | The change went to the old access point. | `409 / 1007`. |
 
 In the other cases of `restore_failed`, 4.1.1 already operated in this way. The rules:
-[API client guide, 8.7](api-client-guide-4.1.2.md#87-read-the-access-point-and-the-watchdog) and
-[10.6](api-client-guide-4.1.2.md#106-stop-the-access-point).
+[API client guide, 8.7](api-client-guide-4.2.0.md#87-read-the-access-point-and-the-watchdog) and
+[10.6](api-client-guide-4.2.0.md#106-stop-the-access-point).
 
 **Effect.** An API client that stops the access point finds it stopped. A test that examines the
 disconnection of the Wi-Fi client after the stop gets the correct result.
@@ -49,12 +49,12 @@ disconnection of the Wi-Fi client after the stop gets the correct result.
 **The case.** `DELETE /access-point/{reservation_id}` after `start_failed`, or during a start. The
 reservation ends at the same time (expiry or release), and the antenna is reserved again.
 
-| 4.1.1 | 4.1.2 |
+| 4.1.1 | 4.2.0 |
 |---|---|
 | The stop waited for the start of the other API client (up to about 40 s), then stopped its access point. | `404` with the reason, or `503 / 1006` with `Retry-After` if the antenna is busy. The access point of the other API client stays active. |
 
 The two answers were already possible for the stop. The rules:
-[API client guide, 10.6](api-client-guide-4.1.2.md#106-stop-the-access-point).
+[API client guide, 10.6](api-client-guide-4.2.0.md#106-stop-the-access-point).
 
 **Effect.** The stop does not wait for a long time, and it does not stop the access point of
 another API client.
@@ -64,7 +64,7 @@ another API client.
 **The case.** `DELETE /access-point/{reservation_id}` after a start that failed or that the stop
 cancelled, when the server cannot stop what the start left (usually hostapd stuck in the kernel).
 
-| Item | 4.1.1 | 4.1.2 |
+| Item | 4.1.1 | 4.2.0 |
 |---|---|---|
 | The answer of the stop | `503 / 1012` immediately. | `503 / 1012` after up to 15 s of server repeats, as for an active access point. |
 | `GET /access-point/{reservation_id}` | `state: reserved`. | `state: stop_failed`. |
@@ -72,8 +72,8 @@ cancelled, when the server cannot stop what the start left (usually hostapd stuc
 | The repeated stop | It stopped the leftovers again. | The same, and `200` also if nothing is left. |
 
 This is the behavior that the guide of 4.1.1 already tells for each `503 / 1012`:
-[API client guide, 10.6](api-client-guide-4.1.2.md#106-stop-the-access-point) and
-[14](api-client-guide-4.1.2.md#14-times-and-timeouts).
+[API client guide, 10.6](api-client-guide-4.2.0.md#106-stop-the-access-point) and
+[14](api-client-guide-4.2.0.md#14-times-and-timeouts).
 
 **Effect.** After `1012`, the state tells that the stop did not complete. The antenna does not go to
 quarantine because of a create.
@@ -84,11 +84,11 @@ quarantine because of a create.
 name that starts with the same characters (for example `wlan1` and `wlan10`). The USB antennas
 (`wlx<mac>`) are not affected: their names have the same length.
 
-| 4.1.1 | 4.1.2 |
+| 4.1.1 | 4.2.0 |
 |---|---|
 | `checks.iptables_nat.configured: true`, `service.health` can be `good`. | `checks.iptables_nat.missing` has the antenna, `configured: false`, `service.health: degraded`. |
 
-The fields: [API reference, `get_status`](api-4.1.2.md#get_status).
+The fields: [API reference, `get_status`](api-4.2.0.md#get_status).
 
 **Effect.** `GET /status` tells the truth in this case.
 
@@ -96,5 +96,5 @@ The fields: [API reference, `get_status`](api-4.1.2.md#get_status).
 
 1. Make sure that your code does not expect `active: true` with `state: restore_failed` (RV-01).
 2. Make sure that the HTTP timeout of the stop is the value of
-   [API client guide, 14](api-client-guide-4.1.2.md#14-times-and-timeouts): the stop of the
+   [API client guide, 14](api-client-guide-4.2.0.md#14-times-and-timeouts): the stop of the
    leftovers of a start can take up to approximately 60 s (RV-08).

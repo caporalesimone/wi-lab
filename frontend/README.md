@@ -33,7 +33,7 @@ Angular frontend for Wi-Lab WiFi Access Point management system.
 - During watchdog restoration, the card displays whether the AP or DHCP is
   being restored. A DHCP failure can leave the AP on but unable to issue leases.
 
-See the [API client guide](../docs/api/4.1.2/api-client-guide-4.1.2.md).
+See the [API client guide](../docs/api/4.2.0/api-client-guide-4.2.0.md).
 
 ## Installation
 

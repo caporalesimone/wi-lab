@@ -1,7 +1,7 @@
 # Feature: Client Details and Statistics (CLIENT-STATS)
 
-**Priority:** 4.8.0 (moved from 5.3.0 on 2026-12-15 as 4.9.0; renumbered on 2026-12-16). Part 3 (web UI): 5.0.0  
-**Status:** PROPOSED. The new operation `GET /access-point/{reservation_id}/clients/{mac}` is accepted (user, 2026-12-16). The new fields of `clients[]` in `GET /access-point/{reservation_id}` change an operation that exists: only in 4.2.0, or not done in the series 4 (decision of the user).  
+**Priority:** 4.10.0 (moved from 5.3.0 on 2026-12-15; renumbered on 2026-12-17, when the release 4.1.2 became 4.2.0). Part 3 (web UI): 5.0.0  
+**Status:** PROPOSED. The new operation `GET /access-point/{reservation_id}/clients/{mac}` is accepted (user, 2026-12-16). The new fields of `clients[]` in `GET /access-point/{reservation_id}` change an operation that exists: only in 4.4.0, or not done in the series 4 (decision of the user).  
 **Estimated Effort:** ~1 day (Parts 1–3), ~1 day (Part 4, Block Ack)  
 
 ## Description
@@ -39,7 +39,7 @@ data this feature puts in the API.
 Moved to 5.0.0 on 2026-12-16, with the refactor of the web UI
 ([../../5.x/activities/web-ui-refactor.md](../../5.x/activities/web-ui-refactor.md)). If the new
 web UI needs a view for display only, it uses the UI API of the series 5
-([../../5.x/activities/ui-api.md](../../5.x/activities/ui-api.md)). In 4.8.0 the web UI does not change.
+([../../5.x/activities/ui-api.md](../../5.x/activities/ui-api.md)). In 4.10.0 the web UI does not change.
 
 ### Implementation Tasks (5.0.0)
 - [ ] Client table with generation, rates, signal badge, traffic and connected time

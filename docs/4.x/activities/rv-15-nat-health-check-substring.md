@@ -1,6 +1,6 @@
 # RV-15: The NAT Check of `GET /status` Compares the Full Comment of Each Rule
 
-**Release:** 4.1.2  
+**Release:** 4.2.0  
 **Type:** correction of a defect (found by the review of 2026-12-01)  
 
 ## What changed
@@ -26,5 +26,5 @@ fails on the code of 4.1.1.
 
 ## Where the details are
 
-- The effect on an API client: [changelog-api.md of 4.1.2, 3.4](../../api/4.1.2/changelog-api.md#34-rv-15-the-nat-check-of-get-status).
-- The fields of the check: [API reference, `get_status`](../../api/4.1.2/api-4.1.2.md#get_status).
+- The effect on an API client: [changelog-api.md of 4.2.0, 3.4](../../api/4.2.0/changelog-api.md#34-rv-15-the-nat-check-of-get-status).
+- The fields of the check: [API reference, `get_status`](../../api/4.2.0/api-4.2.0.md#get_status).

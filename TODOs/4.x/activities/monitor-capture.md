@@ -1,6 +1,6 @@
 # Feature: Frame Capture with a Free Antenna (MONITOR)
 
-**Priority:** 4.9.0 (planned on 2026-12-15 as 4.10.0; renumbered on 2026-12-16)  
+**Priority:** 4.11.0 (planned on 2026-12-15; renumbered on 2026-12-17, when the release 4.1.2 became 4.2.0)  
 **Status:** PROPOSED. New operations only: accepted (user, 2026-12-16). The open decisions of the design stay.  
 **Estimated Effort:** ~1 day (management frames), ~1 day (Block Ack frames)  
 

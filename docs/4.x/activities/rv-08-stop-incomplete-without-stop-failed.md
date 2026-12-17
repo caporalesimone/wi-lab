@@ -1,6 +1,6 @@
 # RV-08: Each `503 / 1012` of the Stop Sets `stop_failed`
 
-**Release:** 4.1.2  
+**Release:** 4.2.0  
 **Type:** correction of a defect (found by the review of 2026-12-01)  
 
 ## What changed
@@ -32,5 +32,5 @@ answered `202`: if the leftovers were still there, the antenna went to quarantin
 
 ## Where the details are
 
-- The effect on an API client: [changelog-api.md of 4.1.2, 3.3](../../api/4.1.2/changelog-api.md#33-rv-08-503--1012-on-the-stop-of-the-leftovers-of-a-start).
-- The answers of the stop: [API client guide, 10.6](../../api/4.1.2/api-client-guide-4.1.2.md#106-stop-the-access-point).
+- The effect on an API client: [changelog-api.md of 4.2.0, 3.3](../../api/4.2.0/changelog-api.md#33-rv-08-503--1012-on-the-stop-of-the-leftovers-of-a-start).
+- The answers of the stop: [API client guide, 10.6](../../api/4.2.0/api-client-guide-4.2.0.md#106-stop-the-access-point).

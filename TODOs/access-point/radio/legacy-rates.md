@@ -10,7 +10,7 @@ Control of the data rates that the access point supports and requires. Today the
 default of hostapd.
 
 The access point without 802.11n (`radio.wifi_generation: 3`, 802.11a/g) is in
-[wifi-generation-3.md](../../4.x/activities/wifi-generation-3.md) (GEN-3, 4.2.0). This TODO needs
+[wifi-generation-3.md](../../4.x/activities/wifi-generation-3.md) (GEN-3, 4.4.0). This TODO needs
 it for the legacy rate sets.
 
 ## Implementation Tasks

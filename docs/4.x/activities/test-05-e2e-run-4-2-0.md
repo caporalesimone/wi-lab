@@ -1,11 +1,11 @@
-# TEST-05: The e2e Run of 4.1.2
+# TEST-05: The e2e Run of 4.2.0
 
-**Release:** 4.1.2  
+**Release:** 4.2.0  
 **Type:** test on the machine  
 
 ## What was done
 
-`WILAB_E2E_EXCLUDE=wls16 make test-e2e` on the code of 4.1.2 (2026-12-16), after a restart of the
+`WILAB_E2E_EXCLUDE=wls16 make test-e2e` on the code of 4.2.0 (2026-12-16), after a restart of the
 service. Two USB antennas (`wlx7419f8176286`, `wlx7419f817651c`, driver `mt7921u`). The internal
 antenna `wls16` was excluded: it does not show the defects of the USB antennas.
 

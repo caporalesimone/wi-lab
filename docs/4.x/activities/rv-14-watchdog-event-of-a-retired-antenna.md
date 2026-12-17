@@ -1,6 +1,6 @@
 # RV-14: The Watcher of a Retired Antenna Removes Its Wake-up
 
-**Release:** 4.1.2  
+**Release:** 4.2.0  
 **Type:** correction of a small memory leak (found by the review of 2026-12-01)  
 
 ## What changed

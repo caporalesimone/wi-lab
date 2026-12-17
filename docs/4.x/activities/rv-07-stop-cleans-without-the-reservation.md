@@ -1,6 +1,6 @@
 # RV-07: The Stop After a Start Cleans the Antenna Inside the Hold of the Reservation
 
-**Release:** 4.1.2  
+**Release:** 4.2.0  
 **Type:** correction of a defect (found by the review of 2026-12-01)  
 
 ## What changed
@@ -27,5 +27,5 @@ of the other API client. The window was very narrow.
 
 ## Where the details are
 
-- The effect on an API client: [changelog-api.md of 4.1.2, 3.2](../../api/4.1.2/changelog-api.md#32-rv-07-the-stop-after-a-start).
-- The answers of the stop: [API client guide, 10.6](../../api/4.1.2/api-client-guide-4.1.2.md#106-stop-the-access-point).
+- The effect on an API client: [changelog-api.md of 4.2.0, 3.2](../../api/4.2.0/changelog-api.md#32-rv-07-the-stop-after-a-start).
+- The answers of the stop: [API client guide, 10.6](../../api/4.2.0/api-client-guide-4.2.0.md#106-stop-the-access-point).

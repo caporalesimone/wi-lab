@@ -1,6 +1,6 @@
 # RV-06: The hostapd Monitor Does Not Keep the List of the Stations
 
-**Release:** 4.1.2  
+**Release:** 4.2.0  
 **Type:** removal of code without a reader (found by the review of 2026-12-01)  
 
 ## What changed

@@ -1,6 +1,6 @@
 # RV-01: A Stop During `restore_failed` Stops the Retries of the Watchdog
 
-**Release:** 4.1.2  
+**Release:** 4.2.0  
 **Type:** correction of a defect (found by the review of 2026-12-01)  
 
 ## What changed
@@ -36,5 +36,5 @@ the code of 4.1.1.
 
 ## Where the details are
 
-- The effect on an API client: [changelog-api.md of 4.1.2, 3.1](../../api/4.1.2/changelog-api.md#31-rv-01-restore_failed-after-a-cleanup-that-failed).
-- The rules of `restore_failed`: [API client guide, 8.7](../../api/4.1.2/api-client-guide-4.1.2.md#87-read-the-access-point-and-the-watchdog).
+- The effect on an API client: [changelog-api.md of 4.2.0, 3.1](../../api/4.2.0/changelog-api.md#31-rv-01-restore_failed-after-a-cleanup-that-failed).
+- The rules of `restore_failed`: [API client guide, 8.7](../../api/4.2.0/api-client-guide-4.2.0.md#87-read-the-access-point-and-the-watchdog).

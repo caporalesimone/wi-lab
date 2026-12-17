@@ -1,6 +1,6 @@
 # Reliability: A hostapd That a Signal Stops Is a Radio Fault (ARCH-11 D2)
 
-**Priority:** 4.4.0  
+**Priority:** 4.6.0  
 **Status:** NOT STARTED  
 **Estimated Effort:** ~1 hour  
 

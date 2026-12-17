@@ -15,7 +15,7 @@ call, in which sequence, which answers to expect, and when you can repeat a requ
 | The idempotency key of the reservation: why, the rules, an example | [7.2](#72-the-idempotency-key) |
 | **The retry rules**: each answer, each lost answer, the intervals and the timeouts | [10](#10-what-to-do-with-each-answer) to [14](#14-times-and-timeouts) |
 | The full flow in one diagram | [9. Sequence diagram](#9-sequence-diagram) |
-| Each input and each field of the answer of an operation | [API reference](api-4.1.2.md) |
+| Each input and each field of the answer of an operation | [API reference](api-4.2.0.md) |
 | The meaning of each error code | [Error codes](../../error-codes.md) |
 | The examples of each operation | Swagger UI, see [17](#17-swagger-ui-and-the-openapi-schema) |
 | The server internals behind each step | [Architecture](../../architecture.md) |
@@ -36,7 +36,7 @@ the program that calls the API.
 - **JSON types are strict.** A number sent as a string (`"6"`), `true` for a number, or a number
   for a boolean gives `422`. A field that the schema does not have gives `422` too.
 - **Time:** each time is a string in UTC, in whole seconds (`2026-11-19T23:00:00Z`). The rules are in
-  the [API reference](api-4.1.2.md#rules-for-all-the-operations).
+  the [API reference](api-4.2.0.md#rules-for-all-the-operations).
   `expires_in`, `next_available_in` and the `Retry-After` header are in seconds.
 - **Answers without data** are `{"detail": "a sentence"}`. Do not parse the sentence.
 - **Maintenance operations** (`DELETE /api/v2/reservations/all`) are for operators. An API client
@@ -223,7 +223,7 @@ the service is not the cause of a `503 / 1003`: STOP.
    [12](#12-what-to-do-after-a-lost-answer).
 
 All the inputs and the fields of the answer:
-[API reference, `create_reservation`](api-4.1.2.md#create_reservation). The rules of the key, and
+[API reference, `create_reservation`](api-4.2.0.md#create_reservation). The rules of the key, and
 an example: [7.2](#72-the-idempotency-key).
 
 Select a limited duration that is sufficient for the full test. A create or a restart of the
@@ -268,7 +268,7 @@ simple API client does not need to read the capabilities.
 
 **Each type of access point.** To make each type of access point, change the fields of the body.
 Each field, with its requirement, its default, its values and its rules, is in the
-[API reference, `create_access_point`](api-4.1.2.md#create_access_point). If a required field is
+[API reference, `create_access_point`](api-4.2.0.md#create_access_point). If a required field is
 missing, the answer is `422`.
 
 **When the settings are not the safe default**, read the capabilities of your antenna first
@@ -536,7 +536,7 @@ generation, then width, then channel.
 - **Weather-radar channels 120, 124 and 128** are never in the list. In Europe they need a radar check of 10 minutes. A create that asks
   for one of them, or for a 40 MHz or 80 MHz block that contains one, answers `422`.
 - The fields of `GET /api/v2/antennas/{interface}` (`device`, `health`) are in the
-  [API reference, `get_antenna`](api-4.1.2.md#get_antenna).
+  [API reference, `get_antenna`](api-4.2.0.md#get_antenna).
 
 ### 8.2 The checks of the body
 
@@ -632,7 +632,7 @@ give a failure of the start: `error` in `GET /access-point/{reservation_id}` giv
 `state: start_failed`. The server rolled back the start. The reservation is **still valid**.
 `start_failed` stays until a new create, a `DELETE /access-point/{reservation_id}` or the end of
 the reservation. The fields of `error`:
-[API reference, `get_access_point`](api-4.1.2.md#get_access_point).
+[API reference, `get_access_point`](api-4.2.0.md#get_access_point).
 
 ### 8.5 The rules of a repeated create
 
@@ -708,7 +708,7 @@ Retry-After: 2
 ```
 
 The meaning of each field, and when a section is `null`:
-[API reference, `get_access_point`](api-4.1.2.md#get_access_point).
+[API reference, `get_access_point`](api-4.2.0.md#get_access_point).
 
 **The watchdog.** The watchdog of Wi-Lab examines each access point about every 5 seconds. If the
 access point failed, the watchdog restarts it with the same settings and the same reservation.
@@ -793,8 +793,8 @@ Notes:
 To show if each antenna is usable, a dashboard reads `GET /api/v2/status` every 10 s to 30 s.
 `service` is the state of Wi-Lab. `GET /api/v2/antennas` gives the state of each antenna, the
 same `free_antennas`, and `reservation_policy`. The meaning of each field is in the API
-reference: [`get_status`](api-4.1.2.md#get_status) and
-[`list_antennas`](api-4.1.2.md#list_antennas).
+reference: [`get_status`](api-4.2.0.md#get_status) and
+[`list_antennas`](api-4.2.0.md#list_antennas).
 
 ```json
 GET /api/v2/status

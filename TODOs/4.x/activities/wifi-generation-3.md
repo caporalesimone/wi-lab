@@ -1,6 +1,6 @@
 # Feature: 802.11a/g Access Point without 802.11n (GEN-3)
 
-**Priority:** 4.2.0  
+**Priority:** 4.4.0  
 **Status:** PROPOSED (2026-12-15). It changes the API contract (a new value): agree it with the
 owner before the implementation.  
 **Estimated Effort:** ~4 hours  

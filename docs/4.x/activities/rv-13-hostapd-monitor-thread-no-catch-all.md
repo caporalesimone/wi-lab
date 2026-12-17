@@ -1,6 +1,6 @@
 # RV-13: The Thread of the hostapd Monitor Survives an Unexpected Error
 
-**Release:** 4.1.2  
+**Release:** 4.2.0  
 **Type:** correction of a defect (found by the review of 2026-12-01)  
 
 ## What changed

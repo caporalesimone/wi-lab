@@ -1,6 +1,6 @@
 # Reliability: A Short USB Disconnection Under an Active Access Point Is Not Detected (USB-1)
 
-**Priority:** 4.3.0  
+**Priority:** 4.5.0  
 **Status:** PROPOSED (2026-12-14). Found in the journal of the test bench of a team (Wi-Lab 4.1.1, VMware, MT7921U).  
 **Estimated Effort:** ~1 day (point 1), ~2 hours (point 2), ~1 hour (point 3)  
 
@@ -96,7 +96,7 @@ ModemManager also examines the antenna.
 
 - `GET /status` or the start of the service: give a warning if NetworkManager is active.
 - Make sure that the installer disables NetworkManager or makes the antennas unmanaged in it.
-  See [nm-1-installer-networkmanager.md](nm-1-installer-networkmanager.md) (4.4.0).
+  See [nm-1-installer-networkmanager.md](nm-1-installer-networkmanager.md) (4.6.0).
 - Tell the team that the host is not a supported installation.
 
 ## Tests

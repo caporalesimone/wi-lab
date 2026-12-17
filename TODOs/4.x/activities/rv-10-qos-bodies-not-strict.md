@@ -1,6 +1,6 @@
 # API: The QoS Bodies Are Not Strict (RV-10)
 
-**Priority:** 4.4.0  
+**Priority:** 4.6.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01). A change of the QoS routes is accepted without reserve (user, 2026-12-16): no API client uses QoS now.  
 **Estimated Effort:** ~1 hour  
 
@@ -11,7 +11,7 @@
 `QosQualityAdvanced` and `QosProfileStartRequest` have `extra="forbid"` without `strict=True`.
 `{"download_speed_kbit": "1000"}` and `{"download_speed_kbit": true}` pass the validation.
 
-The Swagger introduction ("JSON types are strict"), the guide and `docs/api/4.1.2/api-4.1.2.md` tell that
+The Swagger introduction ("JSON types are strict"), the guide and `docs/api/4.2.0/api-4.2.0.md` tell that
 each body is strict. `test_strict_types.py` has no QoS case.
 
 ## Why it is important
@@ -27,4 +27,4 @@ The documents tell a rule that one group of operations does not obey. QoS is exp
 
 ## Recommendation
 
-Option A, or leave it for the QoS release (4.7.0) and take option B now.
+Option A, or leave it for the QoS release (4.9.0) and take option B now.

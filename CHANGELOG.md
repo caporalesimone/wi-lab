@@ -9,10 +9,10 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
-## [4.1.2] - Unreleased
+## [4.2.0] - Unreleased
 
 The API contract does not change: an API client of 4.1.1 operates without a change. The changes
-that an API client can see are in [docs/api/4.1.2/changelog-api.md](docs/api/4.1.2/changelog-api.md).
+that an API client can see are in [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md).
 
 ### 🐛 Bug Fixes
 
@@ -35,8 +35,8 @@ that an API client can see are in [docs/api/4.1.2/changelog-api.md](docs/api/4.1
 
 **API clients** (the API does not change; only the recommended times change)
 
-- The recommended limit for the poll of a start is 180 s (before: 120 s). On a DFS channel it stays 8 minutes. Update the poll limit of your API client. Refer to [API client guide, 14](docs/api-client-guide-4.1.1.md#14-times-and-timeouts).
-- An antenna with longer time limits in `config.yaml` makes a start longer: refer to [API client guide, 8.4](docs/api-client-guide-4.1.1.md#84-the-start-in-the-background).
+- The recommended limit for the poll of a start is 180 s (before: 120 s). On a DFS channel it stays 8 minutes. Update the poll limit of your API client. Refer to [API client guide, 14](docs/api/4.1.1/api-client-guide-4.1.1.md#14-times-and-timeouts).
+- An antenna with longer time limits in `config.yaml` makes a start longer: refer to [API client guide, 8.4](docs/api/4.1.1/api-client-guide-4.1.1.md#84-the-start-in-the-background).
 
 ### 🐛 Bug Fixes
 
@@ -51,8 +51,8 @@ that an API client can see are in [docs/api/4.1.2/changelog-api.md](docs/api/4.1
 
 | Document | Content |
 |---|---|
-| [docs/api-client-guide-4.1.1.md](docs/api-client-guide-4.1.1.md) | The recommended limit for the poll of a start: 180 s ([14](docs/api-client-guide-4.1.1.md#14-times-and-timeouts)). The time limits of a start for each driver ([8.4](docs/api-client-guide-4.1.1.md#84-the-start-in-the-background)). |
-| [docs/api-4.1.1.md](docs/api-4.1.1.md) | No change of the inputs and of the answers. |
+| [docs/api/4.1.1/api-client-guide-4.1.1.md](docs/api/4.1.1/api-client-guide-4.1.1.md) | The recommended limit for the poll of a start: 180 s ([14](docs/api/4.1.1/api-client-guide-4.1.1.md#14-times-and-timeouts)). The time limits of a start for each driver ([8.4](docs/api/4.1.1/api-client-guide-4.1.1.md#84-the-start-in-the-background)). |
+| [docs/api/4.1.1/api-4.1.1.md](docs/api/4.1.1/api-4.1.1.md) | No change of the inputs and of the answers. |
 | Swagger (`/docs` on the server) | No change of the contract. |
 
 ---
