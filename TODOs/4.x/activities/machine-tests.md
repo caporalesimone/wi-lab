@@ -39,7 +39,7 @@ Done in 4.2.0 (TEST-06, 2026-12-17): H-06, ARCH-11 D1, and step 5 of NET-14 (`ki
 | BUG-5 | Connect a new antenna while the service runs. | It is in `/status` in 30 s, or the journal gives the reason why the service ignores it. | 4.5.0 |
 | WD-5 | Disconnect an antenna without a reservation for more than 2 minutes, then connect it again (with the same name and, if it occurs, with a different name). | The entry goes out of `/status` after approximately 2 minutes, and `degraded` stops. The antenna comes back as a new antenna. | 4.5.0 |
 | WD-5 (active access point) | `WILAB_E2E=1 WILAB_E2E_USB=1 WILAB_E2E_USB_ACTIVE_AP=1 .venv/bin/pytest tests/e2e-tests/test_e2e_device_loss.py::test_antenna_gone_with_active_network`. Ran on 2026-12-17 (TEST-06): passed, but the host stopped for 65 s and the VM lost the USB device. Run it again after a change of kernel or firmware. | It can stop the VM and disconnect the USB device: a person must connect it again. | 4.5.0 |
-| WD-4 (test defect) | Change `test_unavailable_antenna_is_reprobed_without_restart`: since WD-5 the discovery retires the antenna 4 scans after "USB recovery exhausted", so no re-probe comes. The test must expect the retirement and the new add, then run again with `WILAB_E2E_USB=1 WILAB_E2E_SLOW=1`. Found on 2026-12-17 (TEST-06). | The test passes. | 4.5.0 |
+| WD-4 | Run `test_antenna_gone_after_usb_recovery_is_retired_and_added_again` with `WILAB_E2E_USB=1 WILAB_E2E_SLOW=1`. The test was changed in 4.2.0 for the retirement of WD-5 (TEST-06 found the defect of the old test); it did not run after the change. | The test passes. | 4.5.0 |
 
 ## Runs on the machine through the API
 

@@ -52,6 +52,9 @@ The server obeys the design of WD-5: an antenna that goes away is removed, and i
 when it comes back. The test was written for WD-4, before WD-5, and was not run with
 `WILAB_E2E_USB=1` and `WILAB_E2E_SLOW=1` after WD-5. The test must change. The server does not.
 
+Correction (4.2.0): the test is now `test_antenna_gone_after_usb_recovery_is_retired_and_added_again`.
+It expects the retirement and the new add. It did not run on the machine after the change.
+
 ## The disconnection with an active access point
 
 The test disconnected antenna-2 (`wlx7419f817651c`, USB port 2-2) while its access point was active,

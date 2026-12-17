@@ -134,31 +134,31 @@ def test_antenna_gone_with_active_network(wilab: WiLab, server: Server, first_in
 
 
 @pytest.mark.slow
-def test_unavailable_antenna_is_reprobed_without_restart(
+def test_antenna_gone_after_usb_recovery_is_retired_and_added_again(
     wilab: WiLab, server: Server, first_interface: str,
 ) -> None:
-    """WD-4: USB recovery exhausts while unplugged, then the re-probe brings it back."""
+    """WD-4 and WD-5: USB recovery exhausts while unplugged, the discovery retires the antenna,
+    and the reconnection adds it again as a free antenna, without a restart.
+
+    The re-probe of WD-4 does not come here: the interface is gone for longer than
+    RETIRE_AFTER_SCANS scans, so the first scan after the end of the USB recovery retires it.
+    """
     start = time.time()
     port = _quarantine_while_gone(wilab, server, first_interface)
     assert wait_for(
-        lambda: wilab.device(first_interface)["state"] == "unavailable",
+        lambda: "USB recovery exhausted" in server.journal(start),
         timeout=RECOVERY_WINDOW + 60, interval=15,
     )
-    assert "USB recovery exhausted" in server.journal(start)
-    # The first re-probe comes REPROBE_DELAYS[0] (30 s) after the quarantine, not at once.
-    assert wait_for(
-        lambda: any(
-            line in server.journal(start)
-            for line in ("re-probe skipped", "still unavailable after re-probe")
-        ),
-        timeout=60, interval=5,
-    )
+    # One discovery scan (30 s) after the end of the USB recovery.
+    assert wait_for(lambda: f"Retired {first_interface}" in server.journal(start), timeout=90, interval=5)
+    assert first_interface not in {entry["interface"] for entry in wilab.antennas()["antennas"]}
+    # A retired antenna does not keep `/status` degraded.
+    assert first_interface not in {r["interface"] for r in wilab.status()["service"]["degraded_reasons"]}
 
+    added = time.time()
     server.set_usb_authorized(port, 1)
     assert server.wait_interface(first_interface)
-    assert wait_for(
-        lambda: wilab.device(first_interface)["state"] not in ("recovering", "unavailable"), timeout=REPROBE_WINDOW, interval=15,
-    )
-    assert "passed the probe and is allocatable again" in server.journal(start)
+    assert wait_for(lambda: f"Added {first_interface}" in server.journal(added), timeout=90, interval=5)
+    assert wilab.device(first_interface)["state"] not in ("recovering", "unavailable")
     antenna = wilab.reserve(first_interface)
     assert wilab.create(antenna).status_code == 200
