@@ -379,6 +379,9 @@ Band 2:
     monkeypatch.setattr(nat, "execute_command", mock_execute_command)
     from wilab.network import host_guard
     monkeypatch.setattr(host_guard, "execute_command", mock_execute_command)  # ip6tables
+    # The guard has IPv6 in the tests, also on a host without IPv6 (FS-23).
+    (tmp_path / "if_inet6").write_text("")
+    monkeypatch.setattr(host_guard, "IF_INET6", str(tmp_path / "if_inet6"))
     monkeypatch.setattr(subnet, "execute_command", lambda cmd, **kwargs: "[]")
     # /status reads the upstream link with `ip -j addr show`: a healthy uplink on every
     # host, instead of whatever the machine running the tests has as "eth0".

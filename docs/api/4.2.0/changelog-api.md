@@ -20,6 +20,7 @@ rare cases now operate as the guide of 4.1.1 already tells.
 | RV-15 | `GET /status` finds a missing NAT rule also when another antenna has a longer name with the same start. | None. A monitoring tool can see a correct `degraded` that 4.1.1 did not show. |
 | USB-1 (point 2) | A start of DHCP fails if dnsmasq cannot bind its socket to the antenna. | None, if your code obeys the guide: in a rare case, `start_failed` with `error.stage: dhcp`, or `restoring_dhcp`, instead of an access point without DHCP. |
 | FS-23 (block rules) | An access point with Internet on removes a block rule of its antenna that an earlier run left. | None. The clients get the Internet access that the status tells. |
+| FS-23 (no IPv6) | On a host where the kernel has no IPv6, a create operates. | None. Before, each create ended in `start_failed` with `error.stage: host_guard` on such a host. |
 | ARCH-11 D2 | A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` is a radio failure, as `SIGSEGV`. | None, if your code obeys the guide: a create that ended in `start_failed` now shows `starting` for a longer time, then the access point or `404 reservation_invalidated`. |
 
 ## 2. Changes of the contract
@@ -134,6 +135,17 @@ with `internet.enabled: true` on that antenna. This is rare.
 | `internet.enabled: true` and `GET /status` without a problem, but the old rule refused each packet of the clients to the Internet. The release kept the rule. | The start of the access point removes the old rule. The clients get the Internet access. |
 
 **Effect.** The clients get what `internet.enabled` tells.
+
+### 3.8 FS-23: a host without IPv6
+
+**The case.** The kernel of the Wi-Lab host has no IPv6 (`ipv6.disable=1`). This depends on the
+installation, not on the API client.
+
+| 4.1.1 | 4.2.0 |
+|---|---|
+| Each create: `state: start_failed`, `error.stage: host_guard` (ip6tables cannot work). | The create operates. The host guard is IPv4 only. |
+
+**Effect.** Wi-Lab operates on such a host.
 
 ## 4. What to do in an API client
 

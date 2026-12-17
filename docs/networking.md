@@ -95,7 +95,7 @@ sudo iptables -S | grep wilab-cp
 
 | | |
 |---|---|
-| **What** | One chain `wilab-in-<interface>` in the IPv4 and the IPv6 `filter` tables. The first rule of `INPUT` jumps to it for the packets that arrive on the interface of the access point (comment `wilab-guard-<interface>`). |
+| **What** | One chain `wilab-in-<interface>` in the IPv4 and the IPv6 `filter` tables. The first rule of `INPUT` jumps to it for the packets that arrive on the interface of the access point (comment `wilab-guard-<interface>`). If the kernel has no IPv6 (`ipv6.disable=1`, no `/proc/net/if_inet6`), only the IPv4 chain is installed: ip6tables cannot work, and a client cannot reach the host over IPv6. |
 | **When** | Each access point. Wi-Lab installs the host guard before hostapd starts (see below). |
 | **Reversible** | Yes. Wi-Lab removes the chain when the access point stops. When the service starts, it removes the chains of the last run. |
 

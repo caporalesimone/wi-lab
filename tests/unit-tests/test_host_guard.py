@@ -218,3 +218,22 @@ def test_problems_raises_when_the_check_fails(tables, monkeypatch):
     monkeypatch.setattr(host_guard, "execute_iptables", locked)
     with pytest.raises(CommandError, match="xtables lock"):
         guard.problems("wlan0")
+
+
+def test_a_kernel_without_ipv6_gets_an_ipv4_guard_only(tables, monkeypatch, tmp_path):
+    """FS-23: with `ipv6.disable=1` ip6tables cannot work, and each create failed at the stage
+    `host_guard`. Without IPv6 in the kernel, a client cannot reach the host over IPv6 either."""
+    v4, _v6 = tables
+    monkeypatch.setattr(host_guard, "IF_INET6", str(tmp_path / "absent"))
+
+    def no_ipv6(args, **kwargs):
+        raise CommandError("ip6tables: can't initialize ip6tables table `filter': Address family not supported")
+
+    monkeypatch.setattr(host_guard, "_ip6tables", no_ipv6)
+    guard = host_guard.HostGuard()
+    guard.add("wlan0", "ap-01")
+    assert v4.chains.get(host_guard.chain("ap-01"))
+    assert guard.problems("ap-01") == []
+    guard.remove("ap-01")
+    assert not guard.has("ap-01")
+    host_guard.HostGuard.remove_stale()   # no error from IPv6

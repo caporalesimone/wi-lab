@@ -14,6 +14,7 @@ Forwarded traffic (Internet, isolation) is not affected: it uses `FORWARD`.
 """
 
 import logging
+import os
 from collections.abc import Callable
 
 from . import rules
@@ -33,8 +34,26 @@ DNS_PORT = 53
 DHCP_PORT = 67
 
 
+# Absent when the kernel has no IPv6 (`ipv6.disable=1`): then ip6tables cannot work, and an AP
+# client cannot reach the host over IPv6 either (FS-23).
+IF_INET6 = "/proc/net/if_inet6"
+_ipv6_absent_logged = False
+
+
 def _ip6tables(args: list[str], *, quiet: bool = False) -> str:
     return execute_command(["ip6tables", "-w", IPTABLES_LOCK_WAIT, *args], quiet=quiet)
+
+
+def _families() -> list[tuple[str, Callable[..., str]]]:
+    """The firewalls of the guard: IPv4, and IPv6 only when the kernel has IPv6 (FS-23)."""
+    global _ipv6_absent_logged
+    families: list[tuple[str, Callable[..., str]]] = [("IPv4", execute_iptables)]
+    if os.path.exists(IF_INET6):
+        families.append(("IPv6", _ip6tables))
+    elif not _ipv6_absent_logged:
+        _ipv6_absent_logged = True
+        logger.info("The kernel has no IPv6 (%s is absent): the host guard is IPv4 only", IF_INET6)
+    return families
 
 
 def chain(net_id: str) -> str:
@@ -82,7 +101,8 @@ class HostGuard:
         """Guard the host from clients of `interface`. All or nothing: raises CommandError."""
         self._guarded[net_id] = interface  # tracked first, so a rollback removes partial rules
         name = chain(net_id)
-        for run, guard_rules in ((execute_iptables, _ipv4_rules(captive_port)), (_ip6tables, _ipv6_rules())):
+        for family, run in _families():
+            guard_rules = _ipv4_rules(captive_port) if family == "IPv4" else _ipv6_rules()
             run(["-N", name])
             for rule in guard_rules:
                 run(["-A", name, *rule])
@@ -104,7 +124,7 @@ class HostGuard:
             return
         name = chain(net_id)
         failed: list[str] = []
-        for family, run in (("IPv4", execute_iptables), ("IPv6", _ip6tables)):
+        for family, run in _families():
             errors: list[str] = []
             for args in (["-D", *_jump(interface, net_id)], ["-F", name], ["-X", name]):
                 try:
@@ -134,7 +154,7 @@ class HostGuard:
         if interface is None:
             return []
         found = []
-        for family, run in (("IPv4", execute_iptables), ("IPv6", _ip6tables)):
+        for family, run in _families():
             # A failed check raises (REV-3): the watchdog skips this round instead
             # of restoring a network whose guard may be in place.
             if not rule_exists(run, _jump(interface, net_id), chain=[chain(net_id)]):
@@ -147,7 +167,7 @@ class HostGuard:
     @staticmethod
     def remove_stale() -> None:
         """Delete every Wi-Lab guard jump and chain left by a previous run. Never raises."""
-        for run in (execute_iptables, _ip6tables):
+        for _family, run in _families():
             try:
                 rules.delete_commented("INPUT", lambda c: c.startswith(JUMP_COMMENT_PREFIX), run=run)
                 rules.delete_chains(lambda name: name.startswith(CHAIN_PREFIX), run=run)
