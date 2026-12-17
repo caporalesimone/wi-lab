@@ -200,8 +200,12 @@ The modules, threads and locks are in [architecture.md](architecture.md).
 
 - The layers are: API routes → managers → host commands. Do not use `subprocess` outside
   `wilab/network/commands.py`.
-- Put type hints on each function. `make type-check` must be clean.
-- Do not use `print`. Use `logging` and obey the [logging rules](#logging-rules).
+- Put type hints on each function in `wilab/`, `main.py` and `scripts/`. `make lint` finds a
+  function without them (ruff `ANN`), and `make type-check` must be clean. The tests are not under
+  this rule.
+- Do not use `print`. Use `logging` and obey the [logging rules](#logging-rules). `make lint` finds
+  a `print` (ruff `T20`). Exception: the output of a command-line program (`main.py`, `scripts/`)
+  and the reports of the e2e and long-run tests.
 - Make a clean change. Do not keep a compatibility alias for an old name.
 - Give a clear error message and the correct HTTP status code.
 - Add tests for each change.

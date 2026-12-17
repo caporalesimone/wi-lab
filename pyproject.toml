@@ -32,18 +32,29 @@ target-version = "py312"
 # can hide a failure. UP015, SIM300, C408, C414, RUF0xx: small clean-ups (2026-11-28).
 # Not selected on purpose: E501 (line length), B008 (FastAPI's Depends()), SIM105
 # (contextlib.suppress), UP042 (StrEnum changes str()), RUF001-003 (Unicode in texts).
+# T20: no `print` (use logging); ANN: type hints on every function (RV-19). ANN401 (`Any`) is
+# permitted. The exceptions for each file are below.
 select = [
-    "E4", "E7", "E9", "F", "G004",
+    "E4", "E7", "E9", "F", "G004", "T20", "ANN",
     "W", "I",
     "B904", "B905", "B011", "B017",
     "UP015", "SIM300", "C408", "C414",
     "RUF015", "RUF021", "RUF043", "RUF046", "RUF059", "RUF100",
 ]
+ignore = ["ANN401"]
 
 [tool.ruff.lint.per-file-ignores]
+# Command-line output is the purpose of these programs: `print` is permitted (RV-19).
+"main.py" = ["T20"]
+"scripts/*.py" = ["T20"]
+# The e2e and long-run tests print a report for the person who runs them with `-s`; the tests are
+# not under the rule of the type hints (pytest fixtures and test functions).
+"tests/e2e-tests/*.py" = ["T20", "ANN"]
+"tests/long-run/*.py" = ["T20", "ANN"]
+"tests/unit-tests/*.py" = ["ANN"]
 # Simulated `iw` output: the trailing spaces are part of the real command output.
-"tests/unit-tests/conftest.py" = ["W291"]
-"tests/unit-tests/test_channels.py" = ["W291"]
+"tests/unit-tests/conftest.py" = ["W291", "ANN"]
+"tests/unit-tests/test_channels.py" = ["W291", "ANN"]
 
 [tool.mypy]
 plugins = ["pydantic.mypy"]

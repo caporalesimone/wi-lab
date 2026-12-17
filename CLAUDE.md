@@ -120,6 +120,9 @@ one version, and read almost nothing else.
 - Layers: API routes (`wilab/api/`) → managers (`wilab/wifi/`, `wilab/network/`) → host
   commands. No `subprocess` outside `wilab/network/commands.py`.
 - Type hints on every function. No `print`: use `logging`, with `%s` arguments, not f-strings.
+  Exception: `print` is permitted for the output of a command-line program (`main.py`, `scripts/`)
+  and for the reports of the e2e and long-run tests. `make lint` enforces both rules (ruff `T20`,
+  `ANN`); the tests are not under the rule of the type hints.
 - A change is clean: no compatibility aliases for old names.
 - Every API operation needs the Bearer token, has an explicit `operation_id`, a `summary`, a
   response schema, and documents each status it can answer. Every error uses the envelope
