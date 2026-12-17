@@ -23,6 +23,7 @@ that an API client can see are in [docs/api/4.2.0/changelog-api.md](docs/api/4.2
 - The watchdog does not keep one object in memory for each antenna name that went away.
 - The NAT check of `GET /status` finds a missing rule of `wlan1` also when `wlan10` has one.
 - A dnsmasq that cannot bind its DHCP socket to the antenna is a failure of the DHCP start. Before, the access point was active, but no client got an address.
+- An access point with Internet on removes an Internet block rule of its antenna that an earlier run of the service left. Before, the rule refused each packet of the clients.
 - A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` at the start is a radio failure, as a `SIGSEGV`. Before, the create ended in `start_failed` without a retry.
 
 ---

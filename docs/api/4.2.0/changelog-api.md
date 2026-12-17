@@ -19,6 +19,7 @@ rare cases now operate as the guide of 4.1.1 already tells.
 | RV-08 | The `503 / 1012` of the stop of the leftovers of a start comes after 15 s, and sets `state: stop_failed`. A create then answers `409 / 1012`. | Make sure that your HTTP timeout for the stop is the value of the guide. |
 | RV-15 | `GET /status` finds a missing NAT rule also when another antenna has a longer name with the same start. | None. A monitoring tool can see a correct `degraded` that 4.1.1 did not show. |
 | USB-1 (point 2) | A start of DHCP fails if dnsmasq cannot bind its socket to the antenna. | None, if your code obeys the guide: in a rare case, `start_failed` with `error.stage: dhcp`, or `restoring_dhcp`, instead of an access point without DHCP. |
+| FS-23 (block rules) | An access point with Internet on removes a block rule of its antenna that an earlier run left. | None. The clients get the Internet access that the status tells. |
 | ARCH-11 D2 | A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` is a radio failure, as `SIGSEGV`. | None, if your code obeys the guide: a create that ended in `start_failed` now shows `starting` for a longer time, then the access point or `404 reservation_invalidated`. |
 
 ## 2. Changes of the contract
@@ -121,6 +122,18 @@ antenna went away for some seconds and came again). dnsmasq does not stop for th
 | Access point that runs, after a repair of the gateway address | `state: active`. No client got an address. | `restoring_dhcp`, then `active` or a restore of the access point, as for each stop of dnsmasq. `restarts.dhcp` increases. |
 
 **Effect.** The state tells the truth. A client that cannot get an address is not hidden.
+
+### 3.7 FS-23: a block rule of an earlier run
+
+**The case.** The cleanup at the start of the service could not remove an Internet block rule of
+an antenna (for example the xtables lock was busy). Then an API client starts an access point
+with `internet.enabled: true` on that antenna. This is rare.
+
+| 4.1.1 | 4.2.0 |
+|---|---|
+| `internet.enabled: true` and `GET /status` without a problem, but the old rule refused each packet of the clients to the Internet. The release kept the rule. | The start of the access point removes the old rule. The clients get the Internet access. |
+
+**Effect.** The clients get what `internet.enabled` tells.
 
 ## 4. What to do in an API client
 
