@@ -1,7 +1,7 @@
 # Documents: `README.md` and the Frontend Documents Are Not Up to Date and Not in STE (RV-21)
 
-**Priority:** 4.8.0  
-**Status:** DECIDED by the user on 2026-12-17 (option frontend part: B; SETUP.md removed). Do it without other questions.  
+**Priority:** 4.8.0 (the `README.md` part)  
+**Status:** Frontend part done in 4.2.0 (2026-12-17). The rewrite of `README.md` in STE stays open: the user did not decide yet which parts to keep.  
 **Estimated Effort:** README: ~4 hours. Frontend documents: ~2 hours  
 
 **Severity:** Medium · **Confidence:** Confirmed · **Files:** `README.md`, `frontend/README.md`, `frontend/SETUP.md`

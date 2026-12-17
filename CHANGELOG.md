@@ -36,6 +36,7 @@ in [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md).
 - The API test of the installer gives the token to `curl` through standard input: `ps` does not show it.
 - The installer does not write the state file `/tmp/wilab-setup-state.env` as root any more: nothing read it.
 - `make lint` enforces the rules "no `print`" and "type hints on every function"; `make type-check` also examines `main.py` and `scripts/`.
+- `frontend/README.md` tells the real configuration, build and answers of the web UI; `frontend/SETUP.md` (old, in Italian) is removed.
 - The old scripts of `diagnostics/` are removed: they were not up to date. `docs/troubleshooting.md` gives the commands for each problem.
 
 ---
