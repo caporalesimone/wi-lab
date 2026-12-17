@@ -1,7 +1,7 @@
 # Installer: The State File in `/tmp` and Its Helpers That Nobody Calls (RV-16)
 
 **Priority:** 4.6.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
+**Status:** DECIDED by the user on 2026-12-17 (option B). Do it without other questions.  
 **Estimated Effort:** A: ~30 minutes. B: ~2 hours  
 
 **Severity:** Low · **Confidence:** Confirmed · **Files:** `install/common.sh` (lines 32, 75, 83 to 118), `docs/readme-dev.md` (chapter "Setup State Contract")
@@ -33,3 +33,9 @@ A root write to a fixed name in `/tmp`, for a file that nobody uses.
 ## Recommendation
 
 Option A, or option B if no external tool uses the file.
+
+## Decision of the user (2026-12-17)
+
+Option B: remove the state mechanism (`state_set` in each stage, `state_get`, `state_has`) and its
+chapter in `docs/readme-dev.md`. No external tool reads the file: Wi-Lab installs on a clean
+machine without other tools.

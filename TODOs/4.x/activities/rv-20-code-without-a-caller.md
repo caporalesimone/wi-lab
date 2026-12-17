@@ -1,7 +1,7 @@
 # Code: Functions and Branches Without a Caller (RV-20)
 
 **Priority:** 4.6.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
+**Status:** DECIDED by the user on 2026-12-17 (option B). Do it without other questions.  
 **Estimated Effort:** ~1 hour  
 
 **Severity:** Low · **Confidence:** Confirmed (search of the callers) · **Files:** `wilab/precheck.py`, `wilab/network/commands.py`, `wilab/wifi/watchdog.py`, `wilab/wifi/discovery.py`, `wilab/api/routes/*.py`
@@ -35,3 +35,8 @@ Each one is small. Together they make the code harder to read, and the wrong tex
 ## Recommendation
 
 Option B.
+
+## Decision of the user (2026-12-17)
+
+Option B: remove the texts that are wrong and the functions without a caller; keep the defensive
+branches.

@@ -1,7 +1,7 @@
 # Documents: `README.md` and the Frontend Documents Are Not Up to Date and Not in STE (RV-21)
 
 **Priority:** 4.8.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
+**Status:** DECIDED by the user on 2026-12-17 (option frontend part: B; SETUP.md removed). Do it without other questions.  
 **Estimated Effort:** README: ~4 hours. Frontend documents: ~2 hours  
 
 **Severity:** Medium · **Confidence:** Confirmed · **Files:** `README.md`, `frontend/README.md`, `frontend/SETUP.md`
@@ -43,3 +43,9 @@ The README is the first document that a new user reads. The frontend documents g
 ## Recommendation
 
 Option A. Tell which parts of the README you want to keep as they are (for example the first paragraph).
+
+## Decision of the user (2026-12-17)
+
+For the frontend documents: correct the wrong facts of `frontend/README.md` (the real `environment`
+file, `make build-frontend`, links to the API client guide) and remove `frontend/SETUP.md`. The
+part of `README.md` (rewrite in STE) is not decided yet.

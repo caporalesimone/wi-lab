@@ -1,7 +1,7 @@
 # API: The QoS Bodies Are Not Strict (RV-10)
 
 **Priority:** 4.6.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01). A change of the QoS routes is accepted without reserve (user, 2026-12-16): no API client uses QoS now.  
+**Status:** DECIDED by the user on 2026-12-17 (option A, in 4.2.0). Do it without other questions.  
 **Estimated Effort:** ~1 hour  
 
 **Severity:** Low · **Confidence:** Confirmed (probe) · **Files:** `wilab/models.py` (`QosQualityAdvanced` near line 619, `QosProfileStartRequest` near line 704), `tests/unit-tests/test_strict_types.py`
@@ -28,3 +28,9 @@ The documents tell a rule that one group of operations does not obey. QoS is exp
 ## Recommendation
 
 Option A, or leave it for the QoS release (4.9.0) and take option B now.
+
+## Decision of the user (2026-12-17)
+
+Option A in 4.2.0: `strict=True` on the two QoS models, and a test. The user permits changes of
+QoS in 4.2.0 (no API client uses QoS). Tell the change in `changelog-api.md` (a change of the
+contract of QoS) and make sure that the catalogue files still load.

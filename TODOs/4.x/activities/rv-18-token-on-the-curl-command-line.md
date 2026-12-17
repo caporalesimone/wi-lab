@@ -1,7 +1,7 @@
 # Installer: The Token Is on the `curl` Command Line (RV-18)
 
 **Priority:** 4.6.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
+**Status:** DECIDED by the user on 2026-12-17 (option A). Do it without other questions.  
 **Estimated Effort:** ~30 minutes  
 
 **Severity:** Low · **Confidence:** Confirmed · **Files:** `install/03-tests/03-api-health.sh` (line 41)
@@ -27,3 +27,8 @@ The rule of the project is "never print a token". On a host with one administrat
 ## Recommendation
 
 Option A.
+
+## Decision of the user (2026-12-17)
+
+Option A. The installation is on a machine that is not exposed, in a controlled test network: there
+is no real security risk. Do it because the work is small.

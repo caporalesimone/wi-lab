@@ -1,7 +1,7 @@
 # Installer: A Second Run Is Not an Upgrade (RV-17)
 
 **Priority:** 4.6.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
+**Status:** DECIDED by the user on 2026-12-17 (option A). Do it without other questions.  
 **Estimated Effort:** ~2 hours  
 
 **Severity:** Low · **Confidence:** Confirmed · **Files:** `install/02-install-stages/01-venv.sh` (lines 7 to 40), `install/03-tests/01-service-start.sh` (line 18)
@@ -27,3 +27,9 @@ A user who runs `install.sh` after a `git pull` thinks that the new version runs
 ## Recommendation
 
 Option A.
+
+## Decision of the user (2026-12-17)
+
+Option A: a second run of the installer is an upgrade. In an existing venv always run
+`pip install -r requirements.lock`; use `systemctl restart` in the test stage (with a question if
+reservations exist).

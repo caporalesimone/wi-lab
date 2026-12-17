@@ -1,7 +1,7 @@
 # Code Rules: `print` in the CLI, and Rules That No Check Enforces (RV-19)
 
 **Priority:** 4.6.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
+**Status:** DECIDED by the user on 2026-12-17 (option A). Do it without other questions.  
 **Estimated Effort:** ~2 hours  
 
 **Severity:** Low · **Confidence:** Confirmed · **Files:** `main.py` (lines 78 to 129), `scripts/export_api_docs.py` (line 104), `Makefile` (`type-check`), `pyproject.toml`
@@ -31,3 +31,8 @@ A rule that no check enforces decays. This review found about 35 functions witho
 ## Recommendation
 
 Option A.
+
+## Decision of the user (2026-12-17)
+
+Option A: write the exception for command-line output in the rules, add the ruff rules `T20` and
+`ANN` with the necessary exceptions, add `main.py` and `scripts/` to `make type-check`.
