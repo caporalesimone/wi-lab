@@ -211,7 +211,9 @@ Observed from 2026-12-04 to 2026-12-08:
 
 Symptoms:
 
-- The journal shows `Failed to start AP for <interface> (attempt N/M): hostapd segfault on <interface>`.
+- The journal shows `Failed to start AP for <interface> (attempt N/M): hostapd segfault: crashed with signal SIGSEGV on <interface>`.
+  Another crash signal (`SIGABRT`, `SIGBUS`, `SIGILL`, `SIGFPE`) shows
+  `hostapd crashed with signal <name> on <interface>`, and Wi-Lab handles it in the same way.
 - The kernel log shows `hostapd[...]: segfault at 0 ... in hostapd[aaf3a,...]`.
 
 Wi-Lab classifies this crash as a radio failure and starts the access point again. Thus a create

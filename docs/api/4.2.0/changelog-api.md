@@ -18,6 +18,7 @@ rare cases now operate as the guide of 4.1.1 already tells.
 | RV-07 | The stop after a start that failed never stops the access point of another API client. In a rare case, it answers `404` or `503 / 1006`. | None, if your code obeys the answers of the stop that the guide tells. |
 | RV-08 | The `503 / 1012` of the stop of the leftovers of a start comes after 15 s, and sets `state: stop_failed`. A create then answers `409 / 1012`. | Make sure that your HTTP timeout for the stop is the value of the guide. |
 | RV-15 | `GET /status` finds a missing NAT rule also when another antenna has a longer name with the same start. | None. A monitoring tool can see a correct `degraded` that 4.1.1 did not show. |
+| ARCH-11 D2 | A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` is a radio failure, as `SIGSEGV`. | None, if your code obeys the guide: a create that ended in `start_failed` now shows `starting` for a longer time, then the access point or `404 reservation_invalidated`. |
 
 ## 2. Changes of the contract
 
@@ -91,6 +92,22 @@ name that starts with the same characters (for example `wlan1` and `wlan10`). Th
 The fields: [API reference, `get_status`](api-4.2.0.md#get_status).
 
 **Effect.** `GET /status` tells the truth in this case.
+
+### 3.5 ARCH-11 D2: a hostapd crash by a signal other than `SIGSEGV`
+
+**The case.** During a create, hostapd stops with a crash signal other than `SIGSEGV`: `SIGABRT`
+(an internal check of hostapd), `SIGBUS`, `SIGILL` or `SIGFPE`. This is rare.
+
+| 4.1.1 | 4.2.0 |
+|---|---|
+| `state: start_failed`, `error.stage: hostapd`, `error.message: hostapd exited with code -6 on <antenna>`. No retry. The reservation stays valid. | A radio failure, as a `SIGSEGV`: the server starts the access point again. `state: starting` for a longer time, then the access point. If all the starts fail: `404` with `reservation_invalidated`, and the antenna is quarantined. |
+
+A stop signal (`SIGTERM`, `SIGKILL`, `SIGINT`, `SIGHUP`) is not a radio failure: `start_failed`
+as before. Each message of a death by a signal now gives the name of the signal, not a negative
+code. The rules: [API client guide, 11](api-client-guide-4.2.0.md#11-radio-failures-such-as-a-hostapd-crash).
+
+**Effect.** The guide of 4.1.1 already tells that a hostapd crash is a radio failure. Now all the
+crashes obey it.
 
 ## 4. What to do in an API client
 

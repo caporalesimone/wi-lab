@@ -227,7 +227,15 @@ class HostapdRadioFailure(HostapdError):
     kind = FailureKind.TRANSIENT_RADIO
 
 
-class HostapdSegfault(HostapdRadioFailure):
+class HostapdCrash(HostapdRadioFailure):
+    """hostapd died by a crash signal (SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE) at the start.
+
+    A crash is a symptom of a driver or firmware failure, not of the request: the server
+    retries it, then quarantines the antenna (ARCH-11 D2).
+    """
+
+
+class HostapdSegfault(HostapdCrash):
     """The hostapd process terminated with SIGSEGV during startup."""
 
 
@@ -284,6 +292,24 @@ def redacted_tail(process: ForegroundProcess, *, exited: bool = False) -> list[s
     return [line for line in process.output_tail(exited=exited) if not _SECRET_OUTPUT.search(line)]
 
 
+# Signals that only a crash of hostapd sends (ARCH-11 D2). The signals that Wi-Lab, systemd or
+# an administrator send to stop a process (SIGTERM, SIGKILL, SIGINT, SIGHUP) are not crashes.
+CRASH_SIGNALS = frozenset({
+    signal.SIGSEGV, signal.SIGABRT, signal.SIGBUS, signal.SIGILL, signal.SIGFPE,
+})
+CRASH_HINT = "a driver or firmware failure; see `journalctl -k` and `make reload-drivers`"
+
+
+def describe_exit(code: int | None) -> str:
+    """`signal SIGABRT` for a death by a signal, `code 1` for an exit (ARCH-11 D2)."""
+    if code is not None and code < 0:
+        try:
+            return f"signal {signal.Signals(-code).name}"
+        except ValueError:
+            return f"signal {-code}"
+    return f"code {code}"
+
+
 def log_tail(interface: str, what: str, process: ForegroundProcess) -> None:
     """Write the last hostapd output lines to the journal (HAP-8).
 
@@ -294,8 +320,8 @@ def log_tail(interface: str, what: str, process: ForegroundProcess) -> None:
         lines = redacted_tail(process, exited=True)[-LOGGED_TAIL_LINES:]
         if lines:
             logger.warning(
-                "hostapd on %s %s (exit code %s); last output lines:\n%s",
-                interface, what, process.poll(), "\n".join(lines),
+                "hostapd on %s %s (exit %s); last output lines:\n%s",
+                interface, what, describe_exit(process.poll()), "\n".join(lines),
             )
     except Exception as exc:
         logger.debug("Cannot log the hostapd output of %s: %s", interface, exc)
@@ -557,7 +583,11 @@ class HostapdManager:
     def _check_process(process: ForegroundProcess, interface: str) -> None:
         code = process.poll()
         if code == -signal.SIGSEGV:
-            raise HostapdSegfault(f"hostapd segfault on {interface}")
+            raise HostapdSegfault(f"hostapd segfault: crashed with signal SIGSEGV on {interface}: {CRASH_HINT}")
+        if code is not None and code < 0 and -code in CRASH_SIGNALS:
+            raise HostapdCrash(f"hostapd crashed with {describe_exit(code)} on {interface}: {CRASH_HINT}")
+        if code is not None and code < 0:
+            raise HostapdError(f"hostapd stopped by {describe_exit(code)} on {interface}")
         if code is not None:
             events = set(process.output_events(exited=True))
             if "radar_detection_failed" in events:
@@ -754,7 +784,7 @@ class HostapdManager:
                     config = ""
                 save_failure(
                     self._debug_dir, instance["interface"],
-                    HostapdError(f"hostapd exited with code {process.poll()} on an active network"),
+                    HostapdError(f"hostapd exited with {describe_exit(process.poll())} on an active network"),
                     process, config,
                 )
         except Exception as exc:

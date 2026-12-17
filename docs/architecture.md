@@ -162,7 +162,7 @@ The rules for the API client (when to repeat a request) are in the
 
 | Fault | How the server finds it | What the server does | What the API client sees |
 |---|---|---|---|
-| hostapd stops with `SIGSEGV`, or stops after its output shows a failed beacon setup and a failed interface initialization | hostapd is a foreground child process. The server reads its exit status between two status probes and reads its output continuously. | Radio failure. Rollback, then a new start: a maximum of 3 starts 1 s apart, then one start after 5 s and one after 10 s. After the third failed round: quarantine. | `state: starting`, then the access point. If all starts fail: `404` with `reservation_invalidated`. |
+| hostapd stops with a crash signal (`SIGSEGV`, `SIGABRT`, `SIGBUS`, `SIGILL`, `SIGFPE`), or stops after its output shows a failed beacon setup and a failed interface initialization | hostapd is a foreground child process. The server reads its exit status between two status probes and reads its output continuously. | Radio failure. Rollback, then a new start: a maximum of 3 starts 1 s apart, then one start after 5 s and one after 10 s. After the third failed round: quarantine. | `state: starting`, then the access point. If all starts fail: `404` with `reservation_invalidated`. |
 | hostapd does not answer, reports `DISABLED`, or is not `ENABLED` in time | `hostapd_cli status` on the private control socket, 1 s for each probe. Time limit of the driver of the antenna ([5.2](#52-hostapd-start-and-readiness)): 10 s, or 75 s with a DFS channel, by default. | Same as above. | Same as above. |
 | `ip link down`, `iw set type managed` or `ip addr flush` does not end before the start of hostapd | Time limit of the command (8 s). | Same as above (`HostapdRadioFailure`, "radio preparation timed out"). | Same as above. |
 | The interface of the antenna disappears (USB antenna lost, reset by the driver) | `/sys/class/net/<interface>` is absent after a failed attempt or at the interface check. | Radio failure, whatever hostapd reported. No immediate new start. The pauses of 5 s and 10 s give the antenna time to come back. After the third failed round: quarantine with a radio fault, thus USB recovery. | Same as above. |
@@ -773,10 +773,12 @@ classifies each result:
 
 | What occurs | Exception | Kind |
 |---|---|---|
-| hostapd stops with `SIGSEGV` | `HostapdSegfault` | Radio failure |
+| hostapd stops with `SIGSEGV` | `HostapdSegfault` (a subclass of `HostapdCrash`) | Radio failure |
+| hostapd stops with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` | `HostapdCrash` (a subclass of `HostapdRadioFailure`). The message gives the name of the signal. | Radio failure (ARCH-11 D2) |
+| hostapd stops with `SIGTERM`, `SIGKILL`, `SIGINT` or `SIGHUP` (a stop, not a crash) | `HostapdError` ("stopped by signal ...") | Not a radio failure |
 | hostapd stops after its output reported a failed beacon setup and a failed interface initialization | `HostapdInitFailure` (a subclass of `HostapdRadioFailure`) | Radio failure, on every attempt and request (HAP-3) |
 | hostapd stops after its output reported `Failed to request a scan of neighboring BSSes` (the firmware did not answer the scan of neighbouring networks, state `HT_SCAN`, usually `ret=-110`) | `HostapdScanFailure` (a subclass of `HostapdRadioFailure`) | Radio failure: the server retries it (seen in the long run of 2026-11-28 at 80 MHz on 5 GHz) |
-| hostapd stops with another exit status | `HostapdError` | Not a radio failure |
+| hostapd exits with another exit code | `HostapdError` | Not a radio failure |
 | `ip link down`, `iw set type managed` or `ip addr flush` reaches its time limit | `HostapdRadioFailure` ("radio preparation timed out") | Radio failure |
 | `hostapd_cli status` gives no answer until the time limit of the readiness | `HostapdRadioFailure` | Radio failure |
 | State `DISABLED`, or not `ENABLED` on the correct interface before the time limit | `HostapdRadioFailure` ("AP not ready"), or `HostapdInitFailure` if the output shows a failed beacon setup | Radio failure |

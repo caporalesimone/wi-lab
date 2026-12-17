@@ -22,6 +22,7 @@ that an API client can see are in [docs/api/4.2.0/changelog-api.md](docs/api/4.2
 - An unexpected error in the hostapd monitor does not end its thread silently. Before, the watchdog then detected a stopped hostapd more slowly for the life of the access point.
 - The watchdog does not keep one object in memory for each antenna name that went away.
 - The NAT check of `GET /status` finds a missing rule of `wlan1` also when `wlan10` has one.
+- A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` at the start is a radio failure, as a `SIGSEGV`. Before, the create ended in `start_failed` without a retry.
 
 ---
 
