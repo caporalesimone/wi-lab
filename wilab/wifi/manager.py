@@ -40,6 +40,7 @@ from .hostapd import (
 from .interface import (
     InterfaceError,
     interface_present,
+    radio_identity,
     validate_interface_exists,
 )
 from .recovery import RadioRecovery
@@ -553,6 +554,7 @@ class NetworkManager:
             captive_portal_url=self.captive_portals[device_id].url if req.captive_portal else None,
             expires_at=expires_at_str,
             deadline=deadline,
+            radio_identity=radio_identity(cfg_net.interface),
         )
         self.active[device_id] = network
         logger.info("Network %s started successfully (expires at %s)", device_id, expires_at_str)

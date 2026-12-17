@@ -18,6 +18,7 @@ rare cases now operate as the guide of 4.1.1 already tells.
 | RV-07 | The stop after a start that failed never stops the access point of another API client. In a rare case, it answers `404` or `503 / 1006`. | None, if your code obeys the answers of the stop that the guide tells. |
 | RV-08 | The `503 / 1012` of the stop of the leftovers of a start comes after 15 s, and sets `state: stop_failed`. A create then answers `409 / 1012`. | Make sure that your HTTP timeout for the stop is the value of the guide. |
 | RV-15 | `GET /status` finds a missing NAT rule also when another antenna has a longer name with the same start. | None. A monitoring tool can see a correct `degraded` that 4.1.1 did not show. |
+| USB-1 (point 1) | An antenna that comes again as a new radio under an access point ends the reservation. | None, if your code obeys the guide: `404 reservation_invalidated`, then reserve again. Before, the access point looked active. |
 | USB-1 (point 2) | A start of DHCP fails if dnsmasq cannot bind its socket to the antenna. | None, if your code obeys the guide: in a rare case, `start_failed` with `error.stage: dhcp`, or `restoring_dhcp`, instead of an access point without DHCP. |
 | FS-23 (block rules) | An access point with Internet on removes a block rule of its antenna that an earlier run left. | None. The clients get the Internet access that the status tells. |
 | FS-23 (no IPv6) | On a host where the kernel has no IPv6, a create operates. | None. Before, each create ended in `start_failed` with `error.stage: host_guard` on such a host. |
@@ -111,6 +112,20 @@ code. The rules: [API client guide, 11](api-client-guide-4.2.0.md#11-radio-failu
 
 **Effect.** The guide of 4.1.1 already tells that a hostapd crash is a radio failure. Now all the
 crashes obey it.
+
+### 3.9 USB-1 (point 1): an antenna that comes again as a new radio
+
+**The case.** A USB antenna disconnects for some seconds under an active access point, and comes
+again with the same name, as a new radio. This is rare.
+
+| 4.1.1 | 4.2.0 |
+|---|---|
+| The watchdog did not see it: `state: active`. hostapd continued on the new radio. The firmware timed out, and the host could stall. | In 5 s, the watchdog stops the access point and quarantines the antenna. The next call with the ID answers `404` with `reservation_invalidated`. |
+
+The rules: [API client guide, 11](api-client-guide-4.2.0.md#11-radio-failures-such-as-a-hostapd-crash).
+
+**Effect.** The guide of 4.1.1 already tells this answer for a disconnected antenna. Now a short
+disconnection gets it too.
 
 ### 3.6 USB-1 (point 2): dnsmasq without its DHCP socket
 

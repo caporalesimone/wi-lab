@@ -67,7 +67,7 @@ def make_config(**settings) -> AppConfig:
 
 # ActiveNetwork fields that are not request settings (ARCH-3).
 _NETWORK_FIELDS = {"subnet", "internet_enabled", "tx_power_level", "captive_portal_url",
-                   "expires_at", "deadline", "active"}
+                   "expires_at", "deadline", "active", "radio_identity"}
 
 
 def active_network(interface: str, **fields: Any) -> ActiveNetwork:
@@ -379,6 +379,9 @@ Band 2:
     monkeypatch.setattr(nat, "execute_command", mock_execute_command)
     from wilab.network import host_guard
     monkeypatch.setattr(host_guard, "execute_command", mock_execute_command)  # ip6tables
+    # No radio identity in the tests (USB-1): the fake interfaces have no /sys entry, and a test
+    # must never read the identity of a real antenna of the host.
+    monkeypatch.setattr(manager, "radio_identity", lambda interface: None)
     # The guard has IPv6 in the tests, also on a host without IPv6 (FS-23).
     (tmp_path / "if_inet6").write_text("")
     monkeypatch.setattr(host_guard, "IF_INET6", str(tmp_path / "if_inet6"))

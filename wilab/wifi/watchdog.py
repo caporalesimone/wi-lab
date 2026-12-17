@@ -16,7 +16,7 @@ from ..network.dhcp import DhcpServerError
 from ..reservation import Reservation, ReservationManager
 from .failures import FailureKind
 from .hostapd import Probe
-from .interface import interface_present
+from .interface import interface_present, radio_identity
 from .startup import StartupFailure
 
 if TYPE_CHECKING:
@@ -272,6 +272,8 @@ class NetworkWatchdog:
         if self.manager.stop_failed(device):
             # Half stopped on purpose: repairing it would undo the client's stop.
             return
+        if self._radio_replaced(reservations, reservation, status):
+            return
         alive = self.manager.hostapd_manager.is_running(device)
         probe = self.manager.hostapd_manager.probe(device) if alive else Probe(False)
         if self._radar_check(watch, status, probe):
@@ -290,6 +292,38 @@ class NetworkWatchdog:
                 watch.healthy_ticks = 0
                 watch.restart_network = self._verify(device)
                 watch.restart_reason = "network_check_failed" if watch.restart_network else ""
+
+    def _radio_replaced(
+        self, reservations: ReservationManager, reservation: Reservation, status: "ActiveNetwork",
+    ) -> bool:
+        """Stop the network and quarantine the antenna if its radio is not the one of the start.
+
+        A USB antenna that comes again after a short disconnection keeps its name, and hostapd
+        can continue on the new radio: it sets its keys again and the firmware times out, up to
+        a stall of the host (USB-1, 2026-12-14). Nothing must be repaired on a new radio: this
+        check comes before the probe and the repairs. A radio fault: the reservation ends
+        (`reservation_invalidated`) and the USB recovery starts.
+        """
+        if status.radio_identity is None:
+            return False
+        now = radio_identity(status.interface)
+        if now is None or now == status.radio_identity:
+            return False   # the same radio, or the name is gone: the other checks handle it
+        device = reservation.device_id
+        logger.warning(
+            "The radio of %s changed under the access point (ifindex %d -> %d, phy%d -> phy%d): "
+            "the antenna came again as a new radio; stopping the access point",
+            device, status.radio_identity[0], now[0], status.radio_identity[1], now[1],
+        )
+        band, channel = status.band, status.channel
+        try:
+            self.manager.release_device(device)
+        except RuntimeError:
+            logger.warning("Cleanup of %s on a new radio failed", device, exc_info=True)
+        self.manager.quarantine_radio(
+            reservations, reservation, radio_fault=True, band=band, channel=channel,
+        )
+        return True
 
     def _radar_check(self, watch: "DeviceWatch", status: "ActiveNetwork", probe: Probe) -> bool:
         """Follow a radar event on a DFS channel (REV-12); True while hostapd is in its radar check.
