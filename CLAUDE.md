@@ -3,6 +3,10 @@
 Wi-Lab is a FastAPI service that creates Wi-Fi access points for tests (hostapd, dnsmasq,
 iptables, tc) on USB Wi-Fi adapters. It runs as root under systemd on Ubuntu Server.
 
+## Language of the answers
+
+Always answer the user in Italian. Everything in the repository stays in English.
+
 ## Documentation: ASD-STE100 (Simplified Technical English)
 
 Write every document in ASD-STE100 Simplified Technical English. This applies to `docs/`,
