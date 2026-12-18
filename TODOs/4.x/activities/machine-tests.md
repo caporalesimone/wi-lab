@@ -29,12 +29,11 @@ These tests use `sudo`. The phone tests and a new connection of an antenna need 
 machine. **Warning:** a simulated USB disconnection with an active access point can stop the VM for
 approximately 60 s and disconnect the USB device from the VM (2026-11-23).
 
-Done in 4.2.0 (TEST-06, 2026-12-17): H-06, ARCH-11 D1, and step 5 of NET-14 (`kill -9` and the rules after the restart).
+Done in 4.2.0 (TEST-06, 2026-12-17): H-06, ARCH-11 D1. NET-14 is done in 4.2.0 (`docs/4.x/activities/net-14-firewall-client-test.md`).
 
 | ID | Action | Expected result | Release |
 |---|---|---|---|
 | FS-1, FS-2 | With an active access point, hold the xtables lock (`flock /run/xtables.lock sleep 20`), then send Internet off, then Internet on. | `500`, no single `wilab-block-` rule in `iptables -S FORWARD`, and the state does not change. The repeat after the lock works. | No release: it needs a host with `iptables-legacy`. With `nf_tables` (this machine, `iptables v1.8.11 (nf_tables)`), `iptables` does not use `/run/xtables.lock` (examined on 2026-12-01). |
-| NET-14 | A real client: download and `ssh` open, then Internet off; `kill -9` of the service and the rules after the restart. | See [NET-14](net-14-firewall-client-test.md). | 4.7.0 |
 | Phone | SSIDs `Caffè ☕` and `my"net\` are visible; a hidden SSID that is not ASCII; passwords of 8 and 63 characters; `wpa2-wpa3` with a WPA3 client, a WPA2 client and `wpa1`; speed at 20, 40 and 80 MHz on 5 GHz with a Wi-Fi 5 client and a Wi-Fi 6 client; `nslookup`; `/docs` and `ssh` to the gateway refused; isolation between access points; captive portal on `http://<gateway>:8081/`. | The connection and DHCP work. The test network cannot reach the host. | 4.7.0 |
 | BUG-5 | Connect a new antenna while the service runs. | It is in `/status` in 30 s, or the journal gives the reason why the service ignores it. | 4.7.0 |
 | WD-5 | Disconnect an antenna without a reservation for more than 2 minutes, then connect it again (with the same name and, if it occurs, with a different name). | The entry goes out of `/status` after approximately 2 minutes, and `degraded` stops. The antenna comes back as a new antenna. | 4.7.0 |
