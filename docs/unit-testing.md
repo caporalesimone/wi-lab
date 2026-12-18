@@ -107,6 +107,7 @@ the work items.
 | `test_config_validation.py` | `main.py --validate-config`: errors without values, no secrets in the output |
 | `test_startup.py` | `main.py` uses one configuration and listens on the configured port |
 | `test_precheck.py` | Startup prechecks: a fatal result stops the service with exit code 78 (NM-1) |
+| `test_installer_network_manager.py` | The installer stages that disable NetworkManager and `wpa_supplicant`, and step 4 of `uninstall.sh`, with stubs of the host commands: each branch, the rollback when the default route or the gateway is lost (NM-1) |
 | `test_runtime_cleanup.py` | Startup removes what an unclean shutdown left (STAB-4) |
 | `test_updates.py` | Security updates that need a restart: found, shown in `/status`, not applied |
 | `test_requirements_lock.py` | `requirements.lock` pins each dependency of `requirements.txt` (STAB-7) |
