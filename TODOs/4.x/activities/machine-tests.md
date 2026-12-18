@@ -1,6 +1,6 @@
 # Testing: Tests on the Machine
 
-**Priority:** 4.1.0 to 4.8.0 (the column "Release" gives the release of each test)  
+**Priority:** 4.1.0 to 4.7.0 (the column "Release" gives the release of each test)  
 **Status:** OPEN  
 **Estimated Effort:** it depends on the test  
 
@@ -17,7 +17,7 @@ or adapter.
 | ID | Test | Confirms | Release |
 |---|---|---|---|
 | H-11 | `systemd-tmpfiles --cat-config`, and an access point active for longer than the age limit. | STAB-2 | 4.7.0 |
-| H-12 | An access point active for 7 days. Each minute, a client connects, gets an address, reaches the Internet and records the result. See [h-12-acceptance-test.md](h-12-acceptance-test.md). | General target | 4.8.0 |
+| H-12 | An access point active for 7 days. Each minute, a client connects, gets an address, reaches the Internet and records the result. See [h-12-acceptance-test.md](h-12-acceptance-test.md). | General target | 4.7.0 |
 
 H-12 is the acceptance test of the series 4: no correction is sufficient if an access point does not
 stay up for one week.
