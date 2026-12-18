@@ -1,6 +1,6 @@
 # API: The Mode of Internet Off, Refused or Silent (NET-OFF)
 
-**Priority:** 4.4.0 (it changes operations that exist)  
+**Priority:** 4.3.0 (it changes operations that exist)  
 **Status:** ACCEPTED BY THE USER (2026-12-18): the API accepts the mode of Internet off. The open
 decisions are in the section "Decisions".  
 **Estimated Effort:** ~1.5 days (code, tests, documents), and a test on the machine with a phone  
@@ -77,7 +77,7 @@ the rules by their comment.
 
 A field with a default does not change the behavior of an API client of 4.2.0 that does not send
 it. But the answer gets a new field: an API client with a strict schema must accept it. For this
-reason it goes in 4.4.0, with the other changes of the contract.
+reason it goes in 4.3.0, with the other changes of the contract.
 
 ### The restore of the watchdog
 
@@ -94,11 +94,11 @@ mode: the mode goes in the state of the access point, with `internet_enabled`.
 
 ## Documents in the same commit
 
-- `docs/api/4.4.0/api-4.4.0.md`: the inputs and the answers of `set_internet`, of the create and of
+- `docs/api/4.3.0/api-4.3.0.md`: the inputs and the answers of `set_internet`, of the create and of
   the read.
-- `docs/api/4.4.0/changelog-api.md`: a change of the contract (new field in the body and in the
+- `docs/api/4.3.0/changelog-api.md`: a change of the contract (new field in the body and in the
   answer).
-- `docs/api/4.4.0/api-client-guide-4.4.0.md`: when to use `reject` and when to use `drop`.
+- `docs/api/4.3.0/api-client-guide-4.3.0.md`: when to use `reject` and when to use `drop`.
 - Swagger: the description and the examples of `set_internet`, with every field.
 
 ## Tests

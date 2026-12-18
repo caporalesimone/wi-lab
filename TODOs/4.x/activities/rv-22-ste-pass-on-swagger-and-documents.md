@@ -1,6 +1,6 @@
 # Documents: The Swagger Texts and Some Documents Are Not in STE (RV-22)
 
-**Priority:** 4.8.0  
+**Priority:** 4.7.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01). Done in 4.2.0 (2026-12-17), without a decision: the example of `GET /status` in the API client guide shows each field of `checks`, and the example of `tx_power` shows `reported_dbm: 3.0`.  
 **Estimated Effort:** Swagger: ~1 day. Other documents: ~3 hours  
 

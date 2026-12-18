@@ -1,6 +1,6 @@
 # Stop, Release and the Other Operations: a Fixed Time Before the Answer
 
-**Priority:** 4.4.0 (moved on 2026-12-16 from the release that is now 4.2.0: 4.4.0 is the only release of the series 4 that changes operations that exist)  
+**Priority:** 4.3.0 (moved on 2026-12-16 from the release that is now 4.2.0: 4.3.0 is the only release of the series 4 that changes operations that exist)  
 **Status:** TO DESIGN (agreed in principle with the team of the API client on 2026-12-02)  
 **Estimated Effort:** ~1 day, and an e2e run  
 
@@ -46,7 +46,7 @@ For Internet and the QoS profile, a timeout on the firewall lock (then `503 / 10
 
 Then chapter 14 gives "the server answers within N s" for each operation, and the recommended
 HTTP timeout goes down. The team of the API client was told (2026-12-02) that this comes in 4.1.1.
-It did not enter 4.1.1. It is now in 4.4.0, with the other changes of the API contract.
+It did not enter 4.1.1. It is now in 4.3.0, with the other changes of the API contract.
 
 ## Requests of the team of the API client
 

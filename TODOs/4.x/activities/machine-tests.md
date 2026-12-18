@@ -1,6 +1,6 @@
 # Testing: Tests on the Machine
 
-**Priority:** 4.1.0 to 4.7.0 (the column "Release" gives the release of each test)  
+**Priority:** 4.1.0 to 4.6.0 (the column "Release" gives the release of each test)  
 **Status:** OPEN  
 **Estimated Effort:** it depends on the test  
 
@@ -16,8 +16,8 @@ or adapter.
 
 | ID | Test | Confirms | Release |
 |---|---|---|---|
-| H-11 | `systemd-tmpfiles --cat-config`, and an access point active for longer than the age limit. | STAB-2 | 4.7.0 |
-| H-12 | An access point active for 7 days. Each minute, a client connects, gets an address, reaches the Internet and records the result. See [h-12-acceptance-test.md](h-12-acceptance-test.md). | General target | 4.7.0 |
+| H-11 | `systemd-tmpfiles --cat-config`, and an access point active for longer than the age limit. | STAB-2 | 4.6.0 |
+| H-12 | An access point active for 7 days. Each minute, a client connects, gets an address, reaches the Internet and records the result. See [h-12-acceptance-test.md](h-12-acceptance-test.md). | General target | 4.6.0 |
 
 H-12 is the acceptance test of the series 4: no correction is sufficient if an access point does not
 stay up for one week.
@@ -34,11 +34,11 @@ Done in 4.2.0 (TEST-06, 2026-12-17): H-06, ARCH-11 D1. NET-14 is done in 4.2.0 (
 | ID | Action | Expected result | Release |
 |---|---|---|---|
 | FS-1, FS-2 | With an active access point, hold the xtables lock (`flock /run/xtables.lock sleep 20`), then send Internet off, then Internet on. | `500`, no single `wilab-block-` rule in `iptables -S FORWARD`, and the state does not change. The repeat after the lock works. | No release: it needs a host with `iptables-legacy`. With `nf_tables` (this machine, `iptables v1.8.11 (nf_tables)`), `iptables` does not use `/run/xtables.lock` (examined on 2026-12-01). |
-| Phone | SSIDs `Caffè ☕` and `my"net\` are visible; a hidden SSID that is not ASCII; passwords of 8 and 63 characters; `wpa2-wpa3` with a WPA3 client, a WPA2 client and `wpa1`; speed at 20, 40 and 80 MHz on 5 GHz with a Wi-Fi 5 client and a Wi-Fi 6 client; `nslookup`; `/docs` and `ssh` to the gateway refused; isolation between access points; captive portal on `http://<gateway>:8081/`. | The connection and DHCP work. The test network cannot reach the host. | 4.7.0 |
-| BUG-5 | Connect a new antenna while the service runs. | It is in `/status` in 30 s, or the journal gives the reason why the service ignores it. | 4.7.0 |
-| WD-5 | Disconnect an antenna without a reservation for more than 2 minutes, then connect it again (with the same name and, if it occurs, with a different name). | The entry goes out of `/status` after approximately 2 minutes, and `degraded` stops. The antenna comes back as a new antenna. | 4.7.0 |
-| WD-5 (active access point) | `WILAB_E2E=1 WILAB_E2E_USB=1 WILAB_E2E_USB_ACTIVE_AP=1 .venv/bin/pytest tests/e2e-tests/test_e2e_device_loss.py::test_antenna_gone_with_active_network`. Ran on 2026-12-17 (TEST-06): passed, but the host stopped for 65 s and the VM lost the USB device. Run it again after a change of kernel or firmware. | It can stop the VM and disconnect the USB device: a person must connect it again. | 4.7.0 |
-| WD-4 | Run `test_antenna_gone_after_usb_recovery_is_retired_and_added_again` with `WILAB_E2E_USB=1 WILAB_E2E_SLOW=1`. The test was changed in 4.2.0 for the retirement of WD-5 (TEST-06 found the defect of the old test); it did not run after the change. | The test passes. | 4.7.0 |
+| Phone | SSIDs `Caffè ☕` and `my"net\` are visible; a hidden SSID that is not ASCII; passwords of 8 and 63 characters; `wpa2-wpa3` with a WPA3 client, a WPA2 client and `wpa1`; speed at 20, 40 and 80 MHz on 5 GHz with a Wi-Fi 5 client and a Wi-Fi 6 client; `nslookup`; `/docs` and `ssh` to the gateway refused; isolation between access points; captive portal on `http://<gateway>:8081/`. | The connection and DHCP work. The test network cannot reach the host. | 4.6.0 |
+| BUG-5 | Connect a new antenna while the service runs. | It is in `/status` in 30 s, or the journal gives the reason why the service ignores it. | 4.6.0 |
+| WD-5 | Disconnect an antenna without a reservation for more than 2 minutes, then connect it again (with the same name and, if it occurs, with a different name). | The entry goes out of `/status` after approximately 2 minutes, and `degraded` stops. The antenna comes back as a new antenna. | 4.6.0 |
+| WD-5 (active access point) | `WILAB_E2E=1 WILAB_E2E_USB=1 WILAB_E2E_USB_ACTIVE_AP=1 .venv/bin/pytest tests/e2e-tests/test_e2e_device_loss.py::test_antenna_gone_with_active_network`. Ran on 2026-12-17 (TEST-06): passed, but the host stopped for 65 s and the VM lost the USB device. Run it again after a change of kernel or firmware. | It can stop the VM and disconnect the USB device: a person must connect it again. | 4.6.0 |
+| WD-4 | Run `test_antenna_gone_after_usb_recovery_is_retired_and_added_again` with `WILAB_E2E_USB=1 WILAB_E2E_SLOW=1`. The test was changed in 4.2.0 for the retirement of WD-5 (TEST-06 found the defect of the old test); it did not run after the change. | The test passes. | 4.6.0 |
 
 ## Runs on the machine through the API
 

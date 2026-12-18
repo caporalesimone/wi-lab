@@ -23,5 +23,5 @@ series 4 wait for the new web UI (moved on 2026-12-16):
 
 | Activity | Web UI part | Data in the public API |
 |---|---|---|
-| TRAFFIC-1 ([../../4.x/activities/traffic-1-antenna-mac-and-traffic.md](../../4.x/activities/traffic-1-antenna-mac-and-traffic.md)) | The MAC address in the antenna card; a live counter of the traffic in the access point card. | 4.4.0 |
-| CLIENT-STATS ([../../4.x/activities/client-statistics.md](../../4.x/activities/client-statistics.md)) | Part 3: the table of the clients, with generation, rates, signal, traffic and connected time. | 4.10.0 |
+| TRAFFIC-1 ([../../4.x/activities/traffic-1-antenna-mac-and-traffic.md](../../4.x/activities/traffic-1-antenna-mac-and-traffic.md)) | The MAC address in the antenna card; a live counter of the traffic in the access point card. | 4.3.0 |
+| CLIENT-STATS ([../../4.x/activities/client-statistics.md](../../4.x/activities/client-statistics.md)) | Part 3: the table of the clients, with generation, rates, signal, traffic and connected time. | 4.4.0 |
