@@ -2,7 +2,7 @@
 
 **Release:** 4.2.0  
 **Type:** correction of documents (found by the review of 2026-12-01; decision of the user
-2026-12-17). The rewrite of `README.md` in STE is not part of it.  
+2026-12-17). The rewrite of `README.md` in STE is [RV-21b](rv-21b-readme-in-ste.md).  
 **Files:** [frontend/README.md](../../../frontend/README.md), `frontend/SETUP.md` (removed)
 
 ## What changed
