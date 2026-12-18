@@ -44,7 +44,7 @@ Each value is counted for each antenna and for each dimension below. The selecti
 | Hidden SSID | `true`, `false` | `wifi.hidden` |
 | Internet | `true`, `false` (time with Internet on) | `internet.enabled` and `PUT .../internet` |
 | Captive portal | `true`, `false` | `captive_portal.enabled` |
-| QoS profile | profile `id`, or none | Only after 4.9.0 (QoS releasable) |
+| QoS profile | profile `id`, or none | Only after "QoS ready for release" ([qos-release.md](qos-release.md)) |
 
 Proposal for the combinations: store the time for each full settings key (band, width, generation,
 encryption, and the other dimensions). Compute the total of one dimension, or of a pair of

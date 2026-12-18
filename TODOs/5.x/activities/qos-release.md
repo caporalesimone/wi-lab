@@ -1,6 +1,6 @@
-# QoS: Ready for Release (4.9.0)
+# QoS: Ready for Release
 
-**Priority:** 4.9.0 (renumbered on 2026-12-17, when the release 4.1.2 became 4.2.0)  
+**Priority:** series 5, before QoS v2 or together with it. Moved from 4.9.0: no change of QoS in the series 4 (decision of the user, 2026-12-18)  
 **Status:** TO DEFINE when the work starts  
 **Estimated Effort:** to define  
 
@@ -13,5 +13,5 @@ release, as it is, without the label "experimental".
 - It probably has a revision of the QoS routes. The QoS routes can change without a long
   discussion, because QoS is not stable.
 
-Define the content when the work starts, from [../../5.x/activities/qos-v2.md](../../5.x/activities/qos-v2.md) (the known
+Define the content when the work starts, from [qos-v2.md](qos-v2.md) (the known
 defects and the guarantees after the correction are in its chapter "Current Defects").
