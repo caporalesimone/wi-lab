@@ -41,7 +41,7 @@ facts and the questions for that decision.
 | Level | Data | Source | Existing proposal |
 |-------|------|--------|-------------------|
 | 1 | Bytes and packets of the interface | `/proc/net/dev` | [interface-traffic.md](../../observability/interface-traffic.md) |
-| 2 | Bytes and packets of each client | counters, `iw station dump` | [client-statistics.md](../../4.x/activities/client-statistics.md) |
+| 2 | Bytes and packets of each client | counters, `iw station dump` | [client-statistics.md](client-statistics.md) |
 | 3 | Connections of each client: destination, port, protocol, bytes | `conntrack` | none |
 | 4 | The server names of TLS connections (SNI) | packet inspection | none |
 | 5 | All the packets, for Wireshark | `tcpdump` | [packet-capture.md](packet-capture.md) |

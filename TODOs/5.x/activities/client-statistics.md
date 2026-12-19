@@ -1,7 +1,7 @@
 # Feature: Client Details and Statistics (CLIENT-STATS)
 
-**Priority:** 4.4.0 (moved from 5.3.0 on 2026-12-15; renumbered on 2026-12-17 and on 2026-12-18). Part 3 (web UI): 5.0.0  
-**Status:** PROPOSED. The new operation `GET /access-point/{reservation_id}/clients/{mac}` is accepted (user, 2026-12-16). The new fields of `clients[]` in `GET /access-point/{reservation_id}` change an operation that exists: only in 4.3.0, or not done in the series 4 (decision of the user).  
+**Priority:** 5.3.0 (in the series 4 from 2026-12-15 to 2026-12-19; back in the series 5 by decision of the user, 2026-12-19). Part 3 (web UI): 5.0.0  
+**Status:** PROPOSED. The new operation `GET /access-point/{reservation_id}/clients/{mac}` is accepted (user, 2026-12-16). The new fields of `clients[]` in `GET /access-point/{reservation_id}` change an operation that exists: the series 5 permits it, but agree it with the user first.  
 **Estimated Effort:** ~1 day (Parts 1–3), ~1 day (Part 4, Block Ack)  
 
 ## Description
@@ -31,15 +31,15 @@ data this feature puts in the API.
 - [ ] Extend `clients` of `GET /access-point/{reservation_id}` with the cheap fields
 - [ ] Detailed counters in `GET /access-point/{reservation_id}/clients/{mac}`
 - [ ] Fields missing for a driver are null, never invented (e.g. the MT7921U TX power is not a measurement)
-- [ ] With the known issue `tx_failures_not_reported` ([driver-known-issues.md](driver-known-issues.md)),
+- [ ] With the known issue `tx_failures_not_reported` ([driver-known-issues.md](../../4.x/activities/driver-known-issues.md)),
       `tx.retries` and `tx.failed` are `null` for the `mt7921u` antenna, not 0
 
 ## Part 3: Frontend
 
 Moved to 5.0.0 on 2026-12-16, with the refactor of the web UI
-([../../5.x/activities/web-ui-refactor.md](../../5.x/activities/web-ui-refactor.md)). If the new
+([../../5.x/activities/web-ui-refactor.md](web-ui-refactor.md)). If the new
 web UI needs a view for display only, it uses the UI API of the series 5
-([../../5.x/activities/ui-api.md](../../5.x/activities/ui-api.md)). In 4.4.0 the web UI does not change.
+([../../5.x/activities/ui-api.md](ui-api.md)). Parts 1, 2 and 4 do not change the web UI.
 
 ### Implementation Tasks (5.0.0)
 - [ ] Client table with generation, rates, signal badge, traffic and connected time
@@ -48,7 +48,7 @@ web UI needs a view for display only, it uses the UI API of the series 5
 ## Part 4: Block Ack Statistics
 
 Added on 2026-12-15, from the investigation of the download stall of the Mercury Gen3 client on
-the `mt7921u` antenna (cause and evidence: [driver-known-issues.md](driver-known-issues.md)). This
+the `mt7921u` antenna (cause and evidence: [driver-known-issues.md](../../4.x/activities/driver-known-issues.md)). This
 part adds fields and rules to the sampling loop of Part 1. It does not make a second sampling loop.
 
 ### Problem

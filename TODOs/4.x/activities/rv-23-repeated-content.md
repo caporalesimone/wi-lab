@@ -1,6 +1,6 @@
 # Documents: The Same Fact in More Than One Document (RV-23)
 
-**Priority:** 4.7.0  
+**Priority:** 4.5.0  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01). Done in 4.2.0 (2026-12-17), without a decision: the test of option C for `error.stage` and the antenna `state` (`tests/unit-tests/test_docs_lists_match_code.py`), and the activity file `api-11-idempotency-key.md` reduced to links (a rule of the project).  
 **Estimated Effort:** ~3 hours  
 

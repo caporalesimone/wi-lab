@@ -24,8 +24,8 @@ Short result of the investigation:
   [wifi-generation-3.md](wifi-generation-3.md) (GEN-3, same release).
 - The detection took half a day. The signal was visible in mac80211 `debugfs` from the start, but
   Wi-Lab does not show it. The statistics part is in
-  [client-statistics.md](client-statistics.md) (CLIENT-STATS, 4.4.0). The capture part is in
-  [monitor-capture.md](monitor-capture.md) (MONITOR, 4.5.0).
+  [client-statistics.md](../../5.x/activities/client-statistics.md) (CLIENT-STATS, 5.3.0). The capture part is in
+  [monitor-capture.md](../../5.x/activities/monitor-capture.md) (MONITOR, 5.3.0).
 - [traffic-1-antenna-mac-and-traffic.md](traffic-1-antenna-mac-and-traffic.md) (TRAFFIC-1, same release)
   has the same symptom as its cause: a repeated download of 1 GB fails after some time. This
   investigation gives the probable cause on the `mt7921u` antenna.

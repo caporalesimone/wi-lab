@@ -1,6 +1,6 @@
 # Feature: Frame Capture with a Free Antenna (MONITOR)
 
-**Priority:** 4.5.0 (planned on 2026-12-15; renumbered on 2026-12-17 and on 2026-12-18)  
+**Priority:** 5.3.0 (planned for the series 4 on 2026-12-15; moved to the series 5 by decision of the user, 2026-12-19)  
 **Status:** PROPOSED. New operations only: accepted (user, 2026-12-16). The open decisions of the design stay.  
 **Estimated Effort:** ~1 day (management frames), ~1 day (Block Ack frames)  
 
@@ -21,7 +21,7 @@ Put a free antenna in monitor mode on the channel of an active access point and 
 - On 2026-12-15 the cause of the download stall of the Mercury Gen3 client was visible only in the
   air: the SSN of each ADDBA Request compared with the sequence number of the next data frame, and
   the DELBA frames of the client with their reason (cause and evidence:
-  [driver-known-issues.md](driver-known-issues.md)). These are action frames (category Block Ack)
+  [driver-known-issues.md](../../4.x/activities/driver-known-issues.md)). These are action frames (category Block Ack)
   and control frames (BlockAck). The analysis used two manual scripts
   (`/home/asimov/reports/tools/baparse.py` and `snparse.py`, on the test host, not in the
   repository) on a manual capture.

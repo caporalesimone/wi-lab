@@ -1,6 +1,6 @@
 # Installer: Test of the Branches That Disable NetworkManager (NM-1)
 
-**Priority:** 4.6.0  
+**Priority:** 4.4.0  
 **Status:** CODE DONE; UNIT TESTS DONE IN 4.2.0; THE TEST ON A VM IS MISSING  
 **Estimated Effort:** ~2 hours, plus a VM  
 
