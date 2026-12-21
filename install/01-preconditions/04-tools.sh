@@ -20,6 +20,7 @@ source "$SCRIPT_DIR/../common.sh"
 declare -a REQUIRED_CMDS=(
     "python3"
     "ip"
+    "ss"
     "tc"
     "iptables"
     "ip6tables"
@@ -40,6 +41,7 @@ declare -a REQUIRED_CMDS=(
 declare -A CMD_TO_PKGS=(
     [python3]="python3 python3-venv"
     [ip]="iproute2"
+    [ss]="iproute2"
     [tc]="iproute2"
     [iptables]="iptables"
     [ip6tables]="iptables"
@@ -119,19 +121,14 @@ mapfile -t tool_state <<< "$(check_tools)"
 missing_tools="${tool_state[0]}"
 missing_packages="${tool_state[1]}"
 
-state_set TOOLS_MISSING_COMMANDS "$missing_tools"
-state_set TOOLS_MISSING_PACKAGES "$missing_packages"
 
 if [ -z "$missing_tools" ]; then
-    state_set TOOLS_ALL_PRESENT "1"
-    state_set TOOLS_POSTCHECK_OK "1"
     log_success "All required system commands are already installed"
     echo ""
     log_success "System tools requirements satisfied"
     exit 0
 fi
 
-state_set TOOLS_ALL_PRESENT "0"
 
 if [ -z "$missing_packages" ]; then
     log_error "Missing commands detected but no packages were resolved"
@@ -158,18 +155,15 @@ echo ""
 echo -n "Install missing packages? (y/N) "
 read -r REPLY
 if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    state_set TOOLS_INSTALL_REQUESTED "0"
     log_error "Missing tools required but installation declined"
     exit 1
 fi
-state_set TOOLS_INSTALL_REQUESTED "1"
 
 echo ""
 log_info "Installing required packages..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get install -y $missing_packages
-state_set TOOLS_INSTALLED_PACKAGES "$missing_packages"
 echo ""
 
 ################################################################################
@@ -184,15 +178,12 @@ for cmd in $missing_tools; do
     fi
 done
 
-state_set TOOLS_POSTCHECK_MISSING "${still_missing[*]}"
 
 if [ ${#still_missing[@]} -ne 0 ]; then
-    state_set TOOLS_POSTCHECK_OK "0"
     log_error "Some commands are still missing after install: ${still_missing[*]}"
     exit 1
 fi
 
-state_set TOOLS_POSTCHECK_OK "1"
 
 log_success "All required system commands are now available"
 echo ""

@@ -39,3 +39,23 @@ def test_create_rejects_values_of_another_type(api, field, value):
     body = network_body(**{**VALID, field: value})
     response = client.post(f"/api/v2/access-point/{rid}", headers=headers, json=body)
     assert response.status_code == 422, response.text
+
+
+@pytest.mark.parametrize("body", [
+    {"download_speed_kbit": "1000"}, {"download_speed_kbit": True}, {"download_speed_kbit": 1000.0},
+    {"download_quality": "50"}, {"advanced": {"delay_ms": "100"}}, {"advanced": {"packet_loss_percent": "1"}},
+    {"advanced": {"packet_loss_percent": False}}, {"profile_id": 3},
+], ids=lambda body: repr(body))
+def test_the_qos_start_rejects_values_of_another_type(api, body):
+    """RV-10: the QoS bodies were not strict (`"1000"` and `true` passed as numbers)."""
+    client, headers, rid = api
+    response = client.post(f"/api/v2/reservations/{rid}/qos/profile", headers=headers, json=body)
+    assert response.status_code == 422, response.text
+
+
+def test_the_qos_start_still_takes_the_delay_distribution_as_a_string():
+    """The enum comes from JSON as a string: strict mode must not refuse it."""
+    from wilab.models import QosProfileStartRequest
+
+    body = {"advanced": {"packet_loss_percent": 1, "delay_ms": 50, "delay_distribution": "pareto"}}
+    assert QosProfileStartRequest.model_validate(body).advanced.delay_distribution.value == "pareto"

@@ -16,7 +16,7 @@ from ..network.dhcp import DhcpServerError
 from ..reservation import Reservation, ReservationManager
 from .failures import FailureKind
 from .hostapd import Probe
-from .interface import interface_present
+from .interface import interface_present, radio_identity
 from .startup import StartupFailure
 
 if TYPE_CHECKING:
@@ -155,6 +155,16 @@ class NetworkWatchdog:
         with self._wakeups_lock:
             return self._wakeups.setdefault(device, threading.Event())
 
+    def _drop_wakeup(self, device: str) -> None:
+        """Remove the wake-up of a retired device, if it did not come back (RV-14).
+
+        `retire` wakes the watcher, and this makes the `Event` again: without this, one stayed for
+        each retired interface name. If the device came back, its new watcher uses the `Event`.
+        """
+        with self._wakeups_lock:
+            if self.manager.devices.get(device) is None:
+                self._wakeups.pop(device, None)
+
     def _wake_all(self) -> None:
         with self._wakeups_lock:
             for event in self._wakeups.values():
@@ -177,6 +187,17 @@ class NetworkWatchdog:
         """True while a network is owed to a reservation after a failed restore."""
         return device in self._pending
 
+    def stale(self, device: str) -> "ActiveNetwork | None":
+        """The network that a failed cleanup left in `manager.active` while a restore is owed (RV-01).
+
+        It is not a running access point: the read answers `restore_failed` without its
+        sections, the stop stops the retries, and a create replaces it.
+        """
+        pending = self._pending.get(device)
+        if pending is None or pending.stale is None:
+            return None
+        return pending.stale if self.manager.active.get(device) is pending.stale else None
+
     def retire(self, device: str) -> None:
         """Drop the counters of a retired device (WD-5); its watcher thread ends by itself."""
         self._watches.pop(device, None)
@@ -192,6 +213,7 @@ class NetworkWatchdog:
             if self.manager.devices.get(device) is not me:
                 # Retired (WD-5); if it came back, a new watcher started for it.
                 heartbeat.forget(f"watchdog:{device}")
+                self._drop_wakeup(device)
                 return
             heartbeat.beat(f"watchdog:{device}")
             self.tick(reservations, watch)
@@ -250,6 +272,8 @@ class NetworkWatchdog:
         if self.manager.stop_failed(device):
             # Half stopped on purpose: repairing it would undo the client's stop.
             return
+        if self._radio_replaced(reservations, reservation, status):
+            return
         alive = self.manager.hostapd_manager.is_running(device)
         probe = self.manager.hostapd_manager.probe(device) if alive else Probe(False)
         if self._radar_check(watch, status, probe):
@@ -268,6 +292,38 @@ class NetworkWatchdog:
                 watch.healthy_ticks = 0
                 watch.restart_network = self._verify(device)
                 watch.restart_reason = "network_check_failed" if watch.restart_network else ""
+
+    def _radio_replaced(
+        self, reservations: ReservationManager, reservation: Reservation, status: "ActiveNetwork",
+    ) -> bool:
+        """Stop the network and quarantine the antenna if its radio is not the one of the start.
+
+        A USB antenna that comes again after a short disconnection keeps its name, and hostapd
+        can continue on the new radio: it sets its keys again and the firmware times out, up to
+        a stall of the host (USB-1, 2026-12-14). Nothing must be repaired on a new radio: this
+        check comes before the probe and the repairs. A radio fault: the reservation ends
+        (`reservation_invalidated`) and the USB recovery starts.
+        """
+        if status.radio_identity is None:
+            return False
+        now = radio_identity(status.interface)
+        if now is None or now == status.radio_identity:
+            return False   # the same radio, or the name is gone: the other checks handle it
+        device = reservation.device_id
+        logger.warning(
+            "The radio of %s changed under the access point (ifindex %d -> %d, phy%d -> phy%d): "
+            "the antenna came again as a new radio; stopping the access point",
+            device, status.radio_identity[0], now[0], status.radio_identity[1], now[1],
+        )
+        band, channel = status.band, status.channel
+        try:
+            self.manager.release_device(device)
+        except RuntimeError:
+            logger.warning("Cleanup of %s on a new radio failed", device, exc_info=True)
+        self.manager.quarantine_radio(
+            reservations, reservation, radio_fault=True, band=band, channel=channel,
+        )
+        return True
 
     def _radar_check(self, watch: "DeviceWatch", status: "ActiveNetwork", probe: Probe) -> bool:
         """Follow a radar event on a DFS channel (REV-12); True while hostapd is in its radar check.

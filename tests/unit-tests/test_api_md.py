@@ -1,4 +1,4 @@
-"""`docs/api-<version>.md` agrees with the OpenAPI schema (the inputs and the answers of each operation).
+"""`docs/api/<version>/api-<version>.md` agrees with the OpenAPI schema (the inputs and the answers of each operation).
 
 The document is written by hand, for people. This test checks the facts that the schema also
 knows: each operation has a section, each input (path, query, header, body field) has a row,
@@ -18,7 +18,8 @@ from fastapi.testclient import TestClient
 from wilab.api import create_app
 
 _ROOT = Path(__file__).resolve().parents[2]
-API_MD = _ROOT / "docs" / f"api-{(_ROOT / 'VERSION').read_text().strip()}.md"
+_VERSION = (_ROOT / "VERSION").read_text().strip()
+API_MD = _ROOT / "docs" / "api" / _VERSION / f"api-{_VERSION}.md"
 _HEADER = "| Field | Location | Type and values | Required | Default | Rules |"
 
 

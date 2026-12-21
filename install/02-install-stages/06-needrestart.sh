@@ -10,7 +10,6 @@ install_common_vars
 NEEDRESTART_CONF="/etc/needrestart/conf.d/wilab.conf"
 
 if [ ! -d /etc/needrestart ]; then
-    state_set INSTALL_NEEDRESTART_EXCLUDED "0"
     log_info "needrestart is not installed: nothing restarts Wi-Lab after an upgrade"
     exit 0
 fi
@@ -24,5 +23,4 @@ cat > "$NEEDRESTART_CONF" <<'CONF'
 $nrconf{override_rc}{qr(^wi-lab\.service$)} = 0;
 CONF
 chmod 644 "$NEEDRESTART_CONF"
-state_set INSTALL_NEEDRESTART_EXCLUDED "1"
 log_success "wi-lab.service excluded from needrestart ($NEEDRESTART_CONF)"

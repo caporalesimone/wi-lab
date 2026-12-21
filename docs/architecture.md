@@ -8,10 +8,10 @@ This document describes the server only. The other topics have their own home do
 
 | Topic | Home document |
 |---|---|
-| What an API client does with each answer, and the retry rules | [API client guide](api-client-guide-4.1.1.md) |
+| What an API client does with each answer, and the retry rules | [API client guide](api/4.2.0/api-client-guide-4.2.0.md) |
 | Error codes | [Error codes](error-codes.md) |
 | API reference | Swagger UI at `/docs` |
-| Inputs and answer fields of each operation | [API reference](api-4.1.1.md) |
+| Inputs and answer fields of each operation | [API reference](api/4.2.0/api-4.2.0.md) |
 | Changes that Wi-Lab makes on the host network | [Networking](networking.md) |
 
 Terms: an *antenna* is a Wi-Fi interface that Wi-Lab manages. A *client* is a Wi-Fi station.
@@ -154,7 +154,7 @@ command can stay blocked. The table shows how the server finds each fault, what 
 what the API client sees. The sections after the table give the details.
 
 The rules for the API client (when to repeat a request) are in the
-[API client guide](api-client-guide-4.1.1.md). The codes are in
+[API client guide](api/4.2.0/api-client-guide-4.2.0.md). The codes are in
 [Error codes](error-codes.md).
 
 **During the start of an access point** (sections [5](#5-start-of-an-access-point) and
@@ -162,7 +162,7 @@ The rules for the API client (when to repeat a request) are in the
 
 | Fault | How the server finds it | What the server does | What the API client sees |
 |---|---|---|---|
-| hostapd stops with `SIGSEGV`, or stops after its output shows a failed beacon setup and a failed interface initialization | hostapd is a foreground child process. The server reads its exit status between two status probes and reads its output continuously. | Radio failure. Rollback, then a new start: a maximum of 3 starts 1 s apart, then one start after 5 s and one after 10 s. After the third failed round: quarantine. | `state: starting`, then the access point. If all starts fail: `404` with `reservation_invalidated`. |
+| hostapd stops with a crash signal (`SIGSEGV`, `SIGABRT`, `SIGBUS`, `SIGILL`, `SIGFPE`), or stops after its output shows a failed beacon setup and a failed interface initialization | hostapd is a foreground child process. The server reads its exit status between two status probes and reads its output continuously. | Radio failure. Rollback, then a new start: a maximum of 3 starts 1 s apart, then one start after 5 s and one after 10 s. After the third failed round: quarantine. | `state: starting`, then the access point. If all starts fail: `404` with `reservation_invalidated`. |
 | hostapd does not answer, reports `DISABLED`, or is not `ENABLED` in time | `hostapd_cli status` on the private control socket, 1 s for each probe. Time limit of the driver of the antenna ([5.2](#52-hostapd-start-and-readiness)): 10 s, or 75 s with a DFS channel, by default. | Same as above. | Same as above. |
 | `ip link down`, `iw set type managed` or `ip addr flush` does not end before the start of hostapd | Time limit of the command (8 s). | Same as above (`HostapdRadioFailure`, "radio preparation timed out"). | Same as above. |
 | The interface of the antenna disappears (USB antenna lost, reset by the driver) | `/sys/class/net/<interface>` is absent after a failed attempt or at the interface check. | Radio failure, whatever hostapd reported. No immediate new start. The pauses of 5 s and 10 s give the antenna time to come back. After the third failed round: quarantine with a radio fault, thus USB recovery. | Same as above. |
@@ -184,6 +184,7 @@ The rules for the API client (when to repeat a request) are in the
 | The captive portal server, its rules, or the host guard are gone | Same check every 30 s. | Restore of the full access point, through the restore budget. | `state: restoring_ap`; `restarts.last_reason: network_check_failed`. |
 | A radar event on a DFS channel | The `STATUS` answer shows state `DFS` or another channel. | This is not a fault. The watchdog counts no miss for a maximum of `dfs_ready_seconds` of the antenna (75 s by default) and records the new channel. | The access point stays. Its answer shows the channel that hostapd uses. |
 | The USB antenna disappears | hostapd stops or does not answer; then the cleanup or the new start finds that the interface is absent. | The cleanup skips the interface reset. Quarantine with a radio fault, then USB recovery. If the interface stays absent, the antenna becomes `unavailable` and discovery retires it. | `404` with `reservation_invalidated`. |
+| The USB antenna comes again with the same name, as a new radio (a short USB disconnection) | At each tick (5 s), before the probe and the repairs: the `ifindex` of the interface and the index of its `phy` (`/sys/class/net/<interface>/`) are not the values of the start (USB-1). | It stops the access point at once: hostapd on the new radio can make the firmware time out and stall the host. Quarantine with a radio fault, then USB recovery. No repair in place on a new radio. | `404` with `reservation_invalidated`. The antenna is `recovering`, then `free` or `unavailable`. |
 
 **Stop, release and expiry** (sections [4](#4-reservation-lifecycle) and
 [5.3](#53-rollback-and-teardown))
@@ -218,7 +219,7 @@ This is a rule for all the code. Each time that the API sends obeys it.
 `YYYY-MM-DDTHH:MM:SSZ`, for example `2026-12-01T23:00:49Z`. The string always has 20
 characters. It has no fraction of a second and no offset such as `+00:00`. A time that is not
 known is `null`. The contract for the API client is in the
-[API reference, Rules for all the operations](api-4.1.1.md#rules-for-all-the-operations).
+[API reference, Rules for all the operations](api/4.2.0/api-4.2.0.md#rules-for-all-the-operations).
 
 **Two types of time.** The server keeps each time in Unix seconds, with a fraction. The
 conversion to the API string removes the fraction in one of two directions:
@@ -248,7 +249,7 @@ conversion to the API string removes the fraction in one of two directions:
 3. Convert the time with `utc_timestamp` or `utc_deadline`. Do not format a time in other
    code.
 4. Add the field to the table above.
-5. In the examples of Swagger and of `docs/api-<version>.md`, show whole seconds.
+5. In the examples of Swagger and of `docs/api/<version>/api-<version>.md`, show whole seconds.
 
 `test_timestamps.py` checks the two functions. It also makes sure that no other module of
 `wilab/` formats a time (`isoformat`, `fromtimestamp`, `strftime`, `gmtime`). The name of a
@@ -269,7 +270,7 @@ result, the journal shows `Startup prechecks passed`.
 | Check | Level | When |
 |---|---|---|
 | `root` | fatal | The service does not run as root |
-| `commands` | fatal | A command that the service runs is missing (`hostapd`, `hostapd_cli`, `dnsmasq`, `iw`, `ip`, `tc`, `iptables`, `ip6tables`, `udevadm`, `usbreset`, `modprobe`, `networkctl`, `sysctl`, `kill`) |
+| `commands` | fatal | A command that the service runs is missing (`hostapd`, `hostapd_cli`, `dnsmasq`, `iw`, `ip`, `tc`, `iptables`, `ip6tables`, `udevadm`, `usbreset`, `modprobe`, `networkctl`, `sysctl`, `kill`, `ss`) |
 | `network_manager` | warning | NetworkManager is active (not supported, see [section 10](#10-host-state-and-files)) |
 | `wpa_supplicant` | warning | `wpa_supplicant` manages a Wi-Lab antenna (`/run/wpa_supplicant/<interface>` exists). Discovery does this check when it adds the antenna, one time for each antenna |
 | `leftover_rules` | warning | Wi-Lab iptables rules of a previous run exist (the cleanup at the start removes them) |
@@ -637,7 +638,7 @@ stateDiagram-v2
   (`_pending_keys`). Thus two requests with the same key never reserve two antennas. The store
   forgets a key when its ended ID leaves the ended IDs (`ENDED_TTL`, one hour). Like the
   reservations, the keys are in memory only. The client procedure is in
-  [API client guide, 12](api-client-guide-4.1.1.md#12-what-to-do-after-a-lost-answer).
+  [API client guide, 12](api/4.2.0/api-client-guide-4.2.0.md#12-what-to-do-after-a-lost-answer).
 - **Backoff of a failed cleanup (WD-6).** When the cleanup of an antenna fails, the expiry loop
   tries again after 5, 15, 60 s, then every 300 s (`CLEANUP_BACKOFF`), not every 5 s. An
   explicit release by the API client always does a real cleanup attempt. The server writes the
@@ -654,7 +655,7 @@ stateDiagram-v2
 ## 5. Start of an access point
 
 What the API client sends and how it reads the result is in the
-[API client guide](api-client-guide-4.1.1.md). This section describes the server.
+[API client guide](api/4.2.0/api-client-guide-4.2.0.md). This section describes the server.
 
 ### 5.1 Request pipeline
 
@@ -700,7 +701,7 @@ sequenceDiagram
     end
     HA-->>NM: access point enabled on this interface
     NM->>OS: stage gateway: ip addr add
-    NM->>DH: stage dhcp: write config, dnsmasq --test, start dnsmasq as a foreground child, check that it did not stop
+    NM->>DH: stage dhcp: write config, dnsmasq --test, start dnsmasq as a foreground child, check that it did not stop and that its DHCP socket is bound to the interface
     opt captive_portal
         NM->>FW: stage captive_portal: install the portal chains, then start the portal web server
     end
@@ -738,7 +739,7 @@ The stage order is the order in `StartAttempt.run()` (`wilab/wifi/startup.py`). 
 | 3 | `isolation` | Adds the isolation rules between the access points. | Always |
 | 4 | `hostapd` | Prepares the interface, starts hostapd, waits for `ENABLED`. | Always |
 | 5 | `gateway` | Adds the gateway address to the interface. | Always |
-| 6 | `dhcp` | Starts dnsmasq. | Always |
+| 6 | `dhcp` | Starts dnsmasq, and makes sure that its DHCP socket is bound to the interface (`ss`, up to 2 s). dnsmasq does not stop when it cannot bind the socket: without this check, the access point had no DHCP (USB-1). | Always |
 | 7 | `captive_portal` | Installs the portal chains and starts the portal web server. | Only with `captive_portal.enabled` |
 | 8 | `nat` | Adds the NAT rules to the upstream interface. | Only when Internet is enabled |
 
@@ -773,10 +774,12 @@ classifies each result:
 
 | What occurs | Exception | Kind |
 |---|---|---|
-| hostapd stops with `SIGSEGV` | `HostapdSegfault` | Radio failure |
+| hostapd stops with `SIGSEGV` | `HostapdSegfault` (a subclass of `HostapdCrash`) | Radio failure |
+| hostapd stops with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` | `HostapdCrash` (a subclass of `HostapdRadioFailure`). The message gives the name of the signal. | Radio failure (ARCH-11 D2) |
+| hostapd stops with `SIGTERM`, `SIGKILL`, `SIGINT` or `SIGHUP` (a stop, not a crash) | `HostapdError` ("stopped by signal ...") | Not a radio failure |
 | hostapd stops after its output reported a failed beacon setup and a failed interface initialization | `HostapdInitFailure` (a subclass of `HostapdRadioFailure`) | Radio failure, on every attempt and request (HAP-3) |
 | hostapd stops after its output reported `Failed to request a scan of neighboring BSSes` (the firmware did not answer the scan of neighbouring networks, state `HT_SCAN`, usually `ret=-110`) | `HostapdScanFailure` (a subclass of `HostapdRadioFailure`) | Radio failure: the server retries it (seen in the long run of 2026-11-28 at 80 MHz on 5 GHz) |
-| hostapd stops with another exit status | `HostapdError` | Not a radio failure |
+| hostapd exits with another exit code | `HostapdError` | Not a radio failure |
 | `ip link down`, `iw set type managed` or `ip addr flush` reaches its time limit | `HostapdRadioFailure` ("radio preparation timed out") | Radio failure |
 | `hostapd_cli status` gives no answer until the time limit of the readiness | `HostapdRadioFailure` | Radio failure |
 | State `DISABLED`, or not `ENABLED` on the correct interface before the time limit | `HostapdRadioFailure` ("AP not ready"), or `HostapdInitFailure` if the output shows a failed beacon setup | Radio failure |
@@ -919,7 +922,7 @@ sequenceDiagram
 
 Wi-Lab recovers from radio problems at three levels, from the fastest to the strongest. The API
 client sends one create and polls. It does not repeat a create because a start failed (see the
-[API client guide](api-client-guide-4.1.1.md)).
+[API client guide](api/4.2.0/api-client-guide-4.2.0.md)).
 
 ```mermaid
 flowchart TD
@@ -994,7 +997,7 @@ Notes:
 ### 6.1 End-to-end sequence (server view)
 
 This is the flow of the diagram in
-[API client guide, 9](api-client-guide-4.1.1.md#9-sequence-diagram), seen from the server:
+[API client guide, 9](api/4.2.0/api-client-guide-4.2.0.md#9-sequence-diagram), seen from the server:
 which component decides each answer, which lock is held, and which background loop acts by
 itself.
 
@@ -1234,9 +1237,9 @@ events, one for commands.
 ```mermaid
 stateDiagram-v2
     [*] --> connecting: access point ENABLED
-    connecting --> connected: ATTACH OK, STATUS, STA-FIRST/STA-NEXT
+    connecting --> connected: ATTACH OK, STATUS
     connecting --> connecting: failed, backoff 0.2, 0.5, 1, 2 s, then 2 s
-    connected --> connected: events (stations, AP-ENABLED/AP-DISABLED)
+    connected --> connected: events (AP-ENABLED/AP-DISABLED)
     connected --> lost: socket error, or PING without answer in 1 s after 2 s of silence
     lost --> connecting: wake the watchdog
     connected --> [*]: access point stopped (the stop closes the monitor first)
@@ -1249,8 +1252,10 @@ stateDiagram-v2
   on disk after hostapd is gone. The monitor only makes the detection faster. A lost
   connection, `AP-DISABLED` or `CTRL-EVENT-TERMINATING` wakes the watchdog of the antenna,
   which then runs a tick after 0.5 s (`WAKE_GAP`) and does not wait for the end of its 5 s.
-- After each reconnection the monitor reads the full station list again, because the events of
-  the interval are lost.
+- After each reconnection the monitor reads `STATUS` again, because the events of the interval
+  are lost. The monitor does not keep the list of the stations: the client list reads `iw`.
+- An unexpected error in the thread of the monitor does not end it: the monitor logs the error
+  one time, marks the connection lost (this wakes the watchdog) and connects again.
 
 ### One tick
 
@@ -1334,7 +1339,8 @@ Rules:
 - **Check of the access point (WD-7).** Every 6th tick (30 s) of a healthy access point, the
   watchdog checks what the access point needs apart from its processes. It repairs these items
   in place and writes a `WARNING` with what was lost:
-  - the gateway address on the interface (then it starts dnsmasq again);
+  - the gateway address on the interface (then it starts dnsmasq again). If dnsmasq does not
+    start, the journal tells it, and the DHCP repair (WD-3) follows at the next tick;
   - `net.ipv4.ip_forward`;
   - the NAT rules (Internet enabled) or the Internet block rules (Internet disabled, installed
     again in order);

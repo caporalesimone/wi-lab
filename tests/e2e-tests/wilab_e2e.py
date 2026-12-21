@@ -353,7 +353,10 @@ class Antenna:
 class WiLab:
     """Thin API client that releases everything it reserved."""
 
-    def __init__(self, base_url: str, token: str) -> None:
+    def __init__(self, base_url: str, token: str, exclude: frozenset[str] = frozenset()) -> None:
+        # Antennas that the tests never select (WILAB_E2E_EXCLUDE): for example an internal
+        # antenna, which does not show the defects of the USB antennas.
+        self.exclude = exclude
         self.http = httpx.Client(
             base_url=base_url.rstrip("/") + "/api/v2",
             headers={"Authorization": f"Bearer {token}"}, timeout=120,
@@ -405,10 +408,18 @@ class WiLab:
         )
 
     def interfaces(self) -> list[str]:
-        return [entry["interface"] for entry in self.antennas()["antennas"]]
+        return [entry["interface"] for entry in self.antennas()["antennas"] if entry["interface"] not in self.exclude]
 
     def reserve(self, interface: str | None = None, duration: int = 3600) -> Antenna:
-        """Reserve an antenna: the given one, or the first free one."""
+        """Reserve an antenna: the given one, or the first free one that is not excluded."""
+        if interface is None and self.exclude:
+            interface = next(
+                (entry["interface"] for entry in self.antennas()["antennas"]
+                 if entry["state"] == "free" and entry["interface"] not in self.exclude),
+                None,
+            )
+            if interface is None:
+                raise AssertionError("no free antenna outside WILAB_E2E_EXCLUDE")
         body: dict[str, Any] = {"duration_seconds": duration, "interface": interface}
         response = self.http.post("/reservations", json=body, headers=new_key())
         response.raise_for_status()

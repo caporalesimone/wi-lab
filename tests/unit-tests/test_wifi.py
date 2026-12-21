@@ -2,6 +2,7 @@ import signal
 import time
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from conftest import active_network, configured_devices
@@ -1124,3 +1125,46 @@ def test_a_refused_radar_check_says_so_and_is_not_retried():
 
     assert error.value.kind is FailureKind.CONFIGURATION
     assert not isinstance(error.value, hostapd.HostapdRadioFailure)
+
+
+@pytest.mark.parametrize("sig", [signal.SIGSEGV, signal.SIGABRT, signal.SIGBUS, signal.SIGILL, signal.SIGFPE])
+def test_each_crash_signal_of_hostapd_is_a_radio_failure_with_its_name(sig) -> None:
+    """ARCH-11 D2: an `assert` of hostapd (SIGABRT), SIGBUS or SIGILL was a configuration error
+    (`start_failed`, no retry, "exited with code -6"). Each crash is a radio failure, as SIGSEGV."""
+    from wilab.wifi.failures import FailureKind
+
+    process: Any = SimpleNamespace(poll=lambda: -sig, output_events=lambda **kwargs: ())
+    with pytest.raises(hostapd.HostapdCrash, match=f"signal {sig.name} on wlan0") as error:
+        hostapd.HostapdManager._check_process(process, "wlan0")
+    assert error.value.kind is FailureKind.TRANSIENT_RADIO
+    assert "make reload-drivers" in str(error.value)
+    assert isinstance(error.value, hostapd.HostapdSegfault) is (sig == signal.SIGSEGV)
+
+
+@pytest.mark.parametrize("sig", [signal.SIGKILL, signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
+def test_a_stop_signal_of_hostapd_is_not_a_radio_failure(sig) -> None:
+    """ARCH-11 D2: a SIGKILL or SIGTERM comes from a stop (Wi-Lab, systemd, an administrator),
+    not from the radio: no retry and no quarantine of the antenna."""
+    from wilab.wifi.failures import FailureKind
+
+    process: Any = SimpleNamespace(poll=lambda: -sig, output_events=lambda **kwargs: ())
+    with pytest.raises(hostapd.HostapdError, match=f"stopped by signal {sig.name}") as error:
+        hostapd.HostapdManager._check_process(process, "wlan0")
+    assert not isinstance(error.value, hostapd.HostapdRadioFailure)
+    assert error.value.kind is FailureKind.CONFIGURATION
+
+
+def test_the_exit_of_hostapd_names_the_signal() -> None:
+    """ARCH-11 D2: the journal said "exit code -11"; it says "signal SIGSEGV"."""
+    assert hostapd.describe_exit(-11) == "signal SIGSEGV"
+    assert hostapd.describe_exit(-6) == "signal SIGABRT"
+    assert hostapd.describe_exit(1) == "code 1"
+    assert hostapd.describe_exit(-200) == "signal 200"
+
+
+def test_the_report_of_a_dead_hostapd_names_the_signal(caplog) -> None:
+    """ARCH-11 D2: the watchdog logs the signal of a hostapd that died on an active access point."""
+    process: Any = SimpleNamespace(poll=lambda: -6)
+    with patch.object(hostapd, "redacted_tail", return_value=["line"]), caplog.at_level("WARNING"):
+        hostapd.log_tail("wlan0", "died on an active network", process)
+    assert "exit signal SIGABRT" in caplog.text

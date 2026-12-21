@@ -9,6 +9,71 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
+## [4.2.0] - 2026-12-21
+
+The API contract does not change, except one rule of the experimental QoS operations (a strict
+body). An API client of 4.1.1 operates without a change. The changes that an API client can see are
+in [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md).
+
+### 📊 Statistics
+
+| Item | Count |
+|---|---:|
+| ⚠️ Breaking changes | 0 |
+| ✨ New features | 0 |
+| 🐛 Bug fixes | 14 |
+| 🔧 Maintenance changes | 8 |
+| ✅ Test changes | 4 |
+| 📦 Commits since 4.1.1 | ~55 |
+
+Counts are the entries of the sections below, as of 2026-12-21. The number of commits is `git rev-list --count 4.1.1..HEAD`, rounded to the nearest 5.
+
+### 🐛 Bug Fixes
+
+- A stop during `restore_failed` always stops the retries of the watchdog. Before, when the cleanup of the old access point failed, the watchdog started the access point again some seconds after the stop.
+- The stop after a start that failed cleans the antenna only for its own reservation. Before, in a narrow window, it could wait for up to 40 s and stop the access point of another API client.
+- The stop of what a failed start left answers `503 / 1012` only after 15 s of repeats, and sets `state: stop_failed`. Before, it answered at once, the state showed `reserved`, and a create could send the antenna to quarantine.
+- An unexpected error in the hostapd monitor does not end its thread silently. Before, the watchdog then detected a stopped hostapd more slowly for the life of the access point.
+- The watchdog does not keep one object in memory for each antenna name that went away.
+- The NAT check of `GET /status` finds a missing rule of `wlan1` also when `wlan10` has one.
+- A USB antenna that comes again as a new radio under an access point ends the reservation, as a lost antenna. Before, the watchdog did not see it, and the firmware of the new radio could stall the host.
+- A dnsmasq that cannot bind its DHCP socket to the antenna is a failure of the DHCP start. Before, the access point was active, but no client got an address.
+- An access point with Internet on removes an Internet block rule of its antenna that an earlier run of the service left. Before, the rule refused each packet of the clients.
+- On a host where the kernel has no IPv6, a create operates. Before, each create failed at the stage `host_guard`.
+- The body of the QoS profile start is strict, as the documents tell: `"1000"` or `true` for a number answers `422`.
+- A second run of the installer is an upgrade: it installs the packages of `requirements.lock` in the existing venv and restarts the service. Before, it kept the old packages and tested the old service.
+- A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` at the start is a radio failure, as a `SIGSEGV`. Before, the create ended in `start_failed` without a retry.
+- The API client guide gives its real version in the title, in chapter 14 and in the example of `GET /status`. Before, it told 4.1.0. The guide of 4.1.1 is also corrected.
+
+### 🔧 Maintenance
+
+- The API test of the installer gives the token to `curl` through standard input: `ps` does not show it.
+- The installer does not write the state file `/tmp/wilab-setup-state.env` as root any more: nothing read it.
+- `make lint` enforces the rules "no `print`" and "type hints on every function"; `make type-check` also examines `main.py` and `scripts/`.
+- `frontend/README.md` tells the real configuration, build and answers of the web UI; `frontend/SETUP.md` (old, in Italian) is removed.
+- The old scripts of `diagnostics/` are removed: they were not up to date. `docs/troubleshooting.md` gives the commands for each problem.
+- A function without a caller is removed. Swagger shows the correct `404` texts for the start and the stop of a QoS profile.
+- `README.md` is in ASD-STE100 Simplified Technical English.
+- `scripts/update_version.sh` writes the new version in the title of the API client guide.
+
+### ✅ Tests
+
+- `WILAB_E2E_EXCLUDE` keeps antennas out of the e2e tests, for example the internal antenna of the host (see `docs/e2e-testing.md`).
+- Unit tests examine each branch of the NetworkManager and `wpa_supplicant` stages of the installer, with stubs.
+- A unit test makes sure that the documents list each `error.stage` and each antenna state of the code.
+- The unit test of the expiry of a reservation does not fail at random any more.
+
+### 🔌 API documentation (4.2.0)
+
+| Document | Content |
+|---|---|
+| [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md) | **New.** Each change of the API since 4.1.1 that an API client can see, and what to do. |
+| [docs/api/4.2.0/api-client-guide-4.2.0.md](docs/api/4.2.0/api-client-guide-4.2.0.md) | The example of `GET /status` shows each field of `checks`. |
+| [docs/api/4.2.0/api-4.2.0.md](docs/api/4.2.0/api-4.2.0.md) | No change of the inputs and of the answers. The QoS bodies now obey the rule of the strict types that exists. |
+| Swagger (`/docs` on the server) | The body of `start_qos_profile` is strict. The `404` texts of the QoS profile are correct. |
+
+---
+
 ## [4.1.1] - 2026-12-09
 
 ### ⚠️ Breaking Changes
@@ -19,8 +84,8 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 **API clients** (the API does not change; only the recommended times change)
 
-- The recommended limit for the poll of a start is 180 s (before: 120 s). On a DFS channel it stays 8 minutes. Update the poll limit of your API client. Refer to [API client guide, 14](docs/api-client-guide-4.1.1.md#14-times-and-timeouts).
-- An antenna with longer time limits in `config.yaml` makes a start longer: refer to [API client guide, 8.4](docs/api-client-guide-4.1.1.md#84-the-start-in-the-background).
+- The recommended limit for the poll of a start is 180 s (before: 120 s). On a DFS channel it stays 8 minutes. Update the poll limit of your API client. Refer to [API client guide, 14](docs/api/4.1.1/api-client-guide-4.1.1.md#14-times-and-timeouts).
+- An antenna with longer time limits in `config.yaml` makes a start longer: refer to [API client guide, 8.4](docs/api/4.1.1/api-client-guide-4.1.1.md#84-the-start-in-the-background).
 
 ### 🐛 Bug Fixes
 
@@ -35,8 +100,8 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 | Document | Content |
 |---|---|
-| [docs/api-client-guide-4.1.1.md](docs/api-client-guide-4.1.1.md) | The recommended limit for the poll of a start: 180 s ([14](docs/api-client-guide-4.1.1.md#14-times-and-timeouts)). The time limits of a start for each driver ([8.4](docs/api-client-guide-4.1.1.md#84-the-start-in-the-background)). |
-| [docs/api-4.1.1.md](docs/api-4.1.1.md) | No change of the inputs and of the answers. |
+| [docs/api/4.1.1/api-client-guide-4.1.1.md](docs/api/4.1.1/api-client-guide-4.1.1.md) | The recommended limit for the poll of a start: 180 s ([14](docs/api/4.1.1/api-client-guide-4.1.1.md#14-times-and-timeouts)). The time limits of a start for each driver ([8.4](docs/api/4.1.1/api-client-guide-4.1.1.md#84-the-start-in-the-background)). |
+| [docs/api/4.1.1/api-4.1.1.md](docs/api/4.1.1/api-4.1.1.md) | No change of the inputs and of the answers. |
 | Swagger (`/docs` on the server) | No change of the contract. |
 
 ---

@@ -26,7 +26,7 @@ EXIT_PRECHECK_FAILED = 78
 # install/01-preconditions/04-tools.sh (which also has python3 and systemctl).
 REQUIRED_COMMANDS = (
     "hostapd", "hostapd_cli", "dnsmasq", "iw", "ip", "tc", "iptables", "ip6tables",
-    "udevadm", "usbreset", "modprobe", "networkctl", "sysctl", "kill",
+    "udevadm", "usbreset", "modprobe", "networkctl", "sysctl", "kill", "ss",
 )
 
 # wpa_supplicant creates a control socket here for each interface it manages.
@@ -126,16 +126,6 @@ def _wpa_supplicant_finding(radio: str) -> Finding:
         f"wpa_supplicant manages {radio}: it competes with hostapd. Disable it: "
         + _DISABLE.format(unit="wpa_supplicant"),
     )
-
-
-def wpa_supplicant_findings(radios: Iterable[str], run_dir: Path = WPA_SUPPLICANT_RUN_DIR) -> list[Finding]:
-    """A warning for each radio that wpa_supplicant manages.
-
-    Radios are found by discovery after startup, so this runs when discovery
-    adds them, not in run_prechecks. The mere presence of the service is no
-    warning: it matters only when it holds a Wi-Lab radio.
-    """
-    return [_wpa_supplicant_finding(r) for r in sorted(set(radios)) if (run_dir / r).exists()]
 
 
 def warn_wpa_supplicant(radios: Iterable[str], run_dir: Path = WPA_SUPPLICANT_RUN_DIR) -> None:

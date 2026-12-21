@@ -95,7 +95,7 @@ sudo iptables -S | grep wilab-cp
 
 | | |
 |---|---|
-| **What** | One chain `wilab-in-<interface>` in the IPv4 and the IPv6 `filter` tables. The first rule of `INPUT` jumps to it for the packets that arrive on the interface of the access point (comment `wilab-guard-<interface>`). |
+| **What** | One chain `wilab-in-<interface>` in the IPv4 and the IPv6 `filter` tables. The first rule of `INPUT` jumps to it for the packets that arrive on the interface of the access point (comment `wilab-guard-<interface>`). If the kernel has no IPv6 (`ipv6.disable=1`, no `/proc/net/if_inet6`), only the IPv4 chain is installed: ip6tables cannot work, and a client cannot reach the host over IPv6. |
 | **When** | Each access point. Wi-Lab installs the host guard before hostapd starts (see below). |
 | **Reversible** | Yes. Wi-Lab removes the chain when the access point stops. When the service starts, it removes the chains of the last run. |
 
@@ -127,7 +127,7 @@ the last stage.
 
 - If a stage fails, the start fails: Wi-Lab stops the access point and removes what the stages
   installed. A failure of the host guard stage has the message "Failed to protect host". The answer shows the
-  stage in `error.stage` (see [API client guide](api-client-guide-4.1.1.md)).
+  stage in `error.stage` (see [API client guide](api/4.2.0/api-client-guide-4.2.0.md)).
 - If the jump rule disappears while the access point runs, the watchdog restarts the access
   point.
 
@@ -190,7 +190,7 @@ same create request. The limits (3 starts 1 s apart, then one more start after 5
 10 s, then the quarantine of the antenna) are in "Retry layers" of
 [Architecture](architecture.md). The watchdog, the limits of its restarts and the quarantine are
 also in that document. What the API client must do is in
-[API client guide](api-client-guide-4.1.1.md).
+[API client guide](api/4.2.0/api-client-guide-4.2.0.md).
 
 Locks and status:
 
@@ -413,7 +413,7 @@ sudo cp /etc/systemd/system/wi-lab.service /etc/systemd/system/wi-lab.service.ba
 - During this time, `GET /api/v2/status` shows `cleanup_failed` in `service.degraded_reasons`.
   A reservation request that needs that antenna answers `409 / 1005`.
 
-The full procedure for an API client is in [API client guide](api-client-guide-4.1.1.md).
+The full procedure for an API client is in [API client guide](api/4.2.0/api-client-guide-4.2.0.md).
 
 ---
 

@@ -251,3 +251,15 @@ def test_the_request_path_gives_the_reservation_of_the_log_context(path, reserva
 
     match = _RESERVATION_PATH.match(path)
     assert (match[1] if match else None) == reservation
+
+
+def test_lint_enforces_the_rules_of_print_and_of_the_type_hints() -> None:
+    """RV-19: no check enforced "no `print`" and "type hints on every function"; about 35 functions
+    had no type hints. ruff `T20` and `ANN` enforce them; `wilab/` has no exception."""
+    import tomllib
+    from pathlib import Path
+
+    lint = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["ruff"]["lint"]
+    assert {"T20", "ANN"} <= set(lint["select"])
+    assert not [path for path in lint["per-file-ignores"] if path.startswith("wilab")]
+    assert "mypy main.py scripts/" in Path("Makefile").read_text()

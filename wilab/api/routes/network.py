@@ -39,6 +39,7 @@ from ...reservation import EXPIRED, Reservation, ReservationManager
 from ...timestamps import utc_deadline, utc_timestamp
 from ...wifi.channels import ChannelManager, FieldError, is_dfs_channel
 from ...wifi.failures import FailureKind
+from ...wifi.interface import interface_present
 from ...wifi.manager import (
     UNKNOWN_ANTENNA,
     NetworkManager,
@@ -511,17 +512,18 @@ def start_network(
             ApiErrorCode.ACCESS_POINT_ALREADY_ACTIVE,
             f"An access point with other settings is starting on {device_id}",
         ))
-    if device_id in manager.active:
+    if manager.stop_failed(device_id):
+        # Its own code, not 1008: the client must repeat the DELETE, then the create. Also
+        # for the leftovers of a start, which are not in `active` (RV-08).
+        raise HTTPException(status_code=409, detail=domain_error(
+            ApiErrorCode.STOP_INCOMPLETE,
+            f"The stop of the access point on {device_id} did not complete: repeat DELETE /access-point/{{reservation_id}} first",
+        ))
+    if device_id in manager.active and manager.watchdog.stale(device_id) is None:
         if manager.runs(device_id, req):
             # The same create again, usually after a lost answer: it already succeeded.
             with hold_reservation(reservation_mgr, reservation):
                 return _json(200, _network_response(manager, reservation))
-        if manager.stop_failed(device_id):
-            # Its own code, not 1008: the client must repeat the DELETE, then the create.
-            raise HTTPException(status_code=409, detail=domain_error(
-                ApiErrorCode.STOP_INCOMPLETE,
-                f"The stop of the access point on {device_id} did not complete: repeat DELETE /access-point/{{reservation_id}} first",
-            ))
         raise HTTPException(status_code=409, detail=domain_error(
             ApiErrorCode.ACCESS_POINT_ALREADY_ACTIVE,
             f"An access point with other settings is already active on {device_id}. Stop it first.",
@@ -596,8 +598,21 @@ def _start_with_retries(
     reservation: Reservation, req: NetworkCreateRequest, cancel: threading.Event,
 ) -> StartOutcome:
     device_id = reservation.device_id
+    stale = manager.watchdog.stale(device_id)
     # A new network replaces one the watchdog failed to restore (WD-2).
     manager.watchdog.forget(device_id)
+    if stale is not None:
+        # The network that a failed cleanup of the watchdog left (RV-01): clean it first.
+        try:
+            manager.release_device(device_id)
+        except RuntimeError:
+            # The second failed cleanup in a row, as in the retry of the watchdog (ARCH-10).
+            logger.exception("Could not clean up the stale access point on %s before the create", device_id)
+            manager.quarantine_radio(
+                reservation_mgr, reservation, radio_fault=not interface_present(device_id),
+                band=stale.band, channel=stale.channel,
+            )
+            return StartOutcome("ended", reason="reservation_invalidated")
     failures = 0
     while True:
         try:
@@ -785,9 +800,12 @@ def stop_network(
                 status_code=503, detail=device_busy_detail(),
                 headers={"Retry-After": str(DEVICE_BUSY_RETRY_AFTER)},
             )
-        if reservation.device_id not in manager.active:
-            _release_leftovers(manager, reservation.device_id)
-            return {"detail": f"Access point on {reservation.device_id} stopped"}
+        # Inside the hold of the reservation, as each other change of the antenna (RV-07):
+        # if the reservation ended meanwhile, the antenna can belong to another API client.
+        with hold_reservation(reservation_mgr, reservation):
+            if reservation.device_id not in manager.active:
+                _release_leftovers(manager, reservation.device_id)
+                return {"detail": f"Access point on {reservation.device_id} stopped"}
         # The start completed just before the cancel: stop the network it left.
     with hold_reservation(reservation_mgr, reservation):
         device_id = reservation.device_id
@@ -795,8 +813,9 @@ def stop_network(
         if not st:
             raise HTTPException(status_code=500, detail=UNKNOWN_ANTENNA)   # valid reservation: never a 404 (REV-11)
         if not st.active:
-            if manager.has_leftovers(device_id):
-                # A start that failed and could not roll back left hostapd or rules (REV-1).
+            if manager.has_leftovers(device_id) or manager.stop_failed(device_id):
+                # A start that failed and could not roll back left hostapd or rules (REV-1),
+                # or the repeat of a stop of these leftovers that did not complete (RV-08).
                 _release_leftovers(manager, device_id)
                 manager.watchdog.forget(device_id)
                 return {"detail": f"Access point on {device_id} stopped"}
@@ -807,35 +826,47 @@ def stop_network(
                 ApiErrorCode.ACCESS_POINT_NOT_ACTIVE, f"No access point is active on {device_id}",
             ))
 
-        deadline = monotonic() + STOP_RETRY_BUDGET
-        while True:
-            try:
-                manager.stop_network(device_id, client=True)
-                break
-            except NetworkStopError as exc:
-                # Usually hostapd stuck in the kernel for a few seconds (driver
-                # firmware timeout): repeating the stop finishes it.
-                if monotonic() + STOP_RETRY_PAUSE >= deadline:
-                    raise HTTPException(
-                        status_code=503,
-                        detail=domain_error(ApiErrorCode.STOP_INCOMPLETE, str(exc)),
-                        headers={"Retry-After": str(STOP_RETRY_AFTER)},
-                    ) from exc
-                logger.info("Stop of %s did not complete; repeating it: %s", device_id, exc)
-                sleep(STOP_RETRY_PAUSE)
+        # The stop also ends the retries of an owed restore, before the stop: else the
+        # next tick of the watchdog starts the network again (RV-01). The device lock
+        # held here keeps the watchdog out until the stop ends.
+        manager.watchdog.forget(device_id)
+        _stop_repeating(manager, device_id)
         return {"detail": f"Access point on {device_id} stopped"}
 
 
+def _stop_repeating(manager: NetworkManager, device_id: str) -> None:
+    """The stop of the API client: repeated for STOP_RETRY_BUDGET, then 503 / 1012 and `stop_failed`.
+
+    Each `503 / 1012` of the stop comes from here (RV-08): `stop_network(client=True)` marks
+    the network `stop_failed` when it fails, and a create answers `409 / 1012` until a stop
+    completes.
+    """
+    deadline = monotonic() + STOP_RETRY_BUDGET
+    while True:
+        try:
+            manager.stop_network(device_id, client=True)
+            return
+        except NetworkStopError as exc:
+            # Usually hostapd stuck in the kernel for a few seconds (driver
+            # firmware timeout): repeating the stop finishes it.
+            if monotonic() + STOP_RETRY_PAUSE >= deadline:
+                raise HTTPException(
+                    status_code=503,
+                    detail=domain_error(ApiErrorCode.STOP_INCOMPLETE, str(exc)),
+                    headers={"Retry-After": str(STOP_RETRY_AFTER)},
+                ) from exc
+            logger.info("Stop of %s did not complete; repeating it: %s", device_id, exc)
+            sleep(STOP_RETRY_PAUSE)
+
+
 def _release_leftovers(manager: NetworkManager, device_id: str) -> None:
-    """Stop what a failed start left on a device that is not active (REV-1); 503 / 1012 if it fails."""
-    try:
-        manager.release_device(device_id)
-    except RuntimeError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=domain_error(ApiErrorCode.STOP_INCOMPLETE, str(exc)),
-            headers={"Retry-After": str(STOP_RETRY_AFTER)},
-        ) from exc
+    """Stop what a failed or cancelled start left on a device that is not active (REV-1).
+
+    The same stop as for an active network (RV-08): repeated, then `503 / 1012` and
+    `stop_failed`. A repeated stop after `stop_failed` stops again, also if nothing is left.
+    """
+    if manager.has_leftovers(device_id) or manager.stop_failed(device_id):
+        _stop_repeating(manager, device_id)
 
 
 _GET_RESPONSES: dict = {
@@ -998,6 +1029,9 @@ def _network_response(manager: NetworkManager, reservation: Reservation) -> Netw
     st = manager.get_status(device_id)
     if not st:
         raise HTTPException(status_code=500, detail=UNKNOWN_ANTENNA)   # valid reservation: never a 404 (REV-11)
+    if manager.watchdog.stale(device_id) is not None:
+        # Not a running access point (RV-01): the sections stay null, as for each restore_failed.
+        return _state_response(reservation, "restore_failed")
     st.expires_at = utc_deadline(reservation.expires_at)
     st.expires_in = reservation.expires_in
     runtime_state = manager.watchdog.state(reservation) or (

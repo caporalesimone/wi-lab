@@ -29,6 +29,8 @@ class ActiveNetwork:
     deadline: float | None = None    # monotonic expiry (STAB-5); None: no expiry
     active: bool = True
     radio_channel: int | None = None   # the channel after a radar moved the AP, None if unmoved (REV-12)
+    # (ifindex, phy index) of the radio at the start; a change is a new radio (USB-1). None: unknown.
+    radio_identity: tuple[int, int] | None = None
 
     # Settings that cannot change while the network runs: read from the request.
     @property

@@ -1,10 +1,10 @@
 # Stop, Release and the Other Operations: a Fixed Time Before the Answer
 
-**Priority:** 4.1.2  
+**Priority:** 4.3.0 (4.3.0 is the only release of the series 4 that changes operations that exist)  
 **Status:** TO DESIGN (agreed in principle with the team of the API client on 2026-12-02)  
 **Estimated Effort:** ~1 day, and an e2e run  
 
-**Files:** `wilab/api/routes/network.py` (`stop_network`, `STOP_RETRY_BUDGET`), `wilab/reservation.py` (`_delete`), `wilab/wifi/manager.py` (`cancel_start`, `CANCEL_TIMEOUT`), `docs/api-client-guide-4.1.1.md` (chapter 14), [rv-03 of 4.1.0](../../../docs/4.x/activities/rv-03-time-limits-of-the-repeats.md)
+**Files:** `wilab/api/routes/network.py` (`stop_network`, `STOP_RETRY_BUDGET`), `wilab/reservation.py` (`_delete`), `wilab/wifi/manager.py` (`cancel_start`, `CANCEL_TIMEOUT`), `docs/api/4.2.0/api-client-guide-4.2.0.md` (chapter 14), [rv-03 of 4.1.0](../../../docs/4.x/activities/rv-03-time-limits-of-the-repeats.md)
 
 ## Problem
 
@@ -46,6 +46,7 @@ For Internet and the QoS profile, a timeout on the firewall lock (then `503 / 10
 
 Then chapter 14 gives "the server answers within N s" for each operation, and the recommended
 HTTP timeout goes down. The team of the API client was told (2026-12-02) that this comes in 4.1.1.
+It did not enter 4.1.1. It is now in 4.3.0, with the other changes of the API contract.
 
 ## Requests of the team of the API client
 

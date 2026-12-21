@@ -246,6 +246,119 @@ def test_new_create_replaces_the_pending_restore(monkeypatch, context, app):
     assert manager.watchdog.state(reservation) is None
 
 
+# --------------------------------------------------------------------------- RV-01
+
+
+def _stale_restore(monkeypatch, faulty):
+    """RV-01: the cleanup of the watchdog fails with the antenna present: the old network stays in `active`."""
+    manager, reservations, reservation, device, _ = faulty
+    monkeypatch.setattr(watchdog_module, "interface_present", lambda _i: True)
+    monkeypatch.setattr(manager, "release_device", Mock(side_effect=RuntimeError("hostapd stuck in the kernel")))
+    start = Mock()
+    monkeypatch.setattr(manager, "start_network", start)
+    monkeypatch.setattr(watchdog_module.time, "monotonic", lambda: 1000.0)
+    stale = manager.active[device]
+    manager.watchdog._restore_ap(reservations, reservation, stale, False)
+    assert manager.watchdog._pending[device].stale is stale
+    return manager, reservations, reservation, device, start
+
+
+def test_a_stale_network_reads_as_restore_failed_without_sections(monkeypatch, faulty, app):
+    """RV-01: before, the read answered `restore_failed` with `active: true` and all the sections."""
+    manager, _, reservation, _, _ = _stale_restore(monkeypatch, faulty)
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    with TestClient(app) as client:
+        network = client.get(f"/api/v2/access-point/{reservation.reservation_id}", headers=headers).json()
+    assert (network["active"], network["state"]) == (False, "restore_failed")
+    assert (network["radio"], network["wifi"], network["ip"]) == (None, None, None)
+
+
+def test_the_stop_of_a_stale_network_ends_the_retries_of_the_watchdog(monkeypatch, faulty, app):
+    """RV-01: before, the stop took the branch "active" without `forget`, and the watchdog started the network again."""
+    manager, reservations, reservation, device, start = _stale_restore(monkeypatch, faulty)
+    monkeypatch.setattr(manager, "stop_network", lambda d, client=False: manager.active.pop(d))
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    with TestClient(app) as client:
+        assert client.delete(f"/api/v2/access-point/{reservation.reservation_id}", headers=headers).status_code == 200
+    assert not manager.watchdog.owes(device)
+    assert manager.watchdog.state(reservation) is None
+    # The ticks after the owed retry time (1015 s) do not start the network again.
+    monkeypatch.setattr(manager, "release_device", Mock())
+    _run_ticks(monkeypatch, manager, reservations, device, [1015.0, 1060.0])
+    start.assert_not_called()
+    assert device not in manager.active
+
+
+def test_internet_and_qos_refuse_a_stale_network(monkeypatch, faulty, app):
+    """RV-01: the guide tells `409 / 1007` during `restore_failed`; before, Internet changed the stale network."""
+    manager, _, reservation, _, _ = _stale_restore(monkeypatch, faulty)
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    with TestClient(app) as client:
+        answer = client.put(
+            f"/api/v2/access-point/{reservation.reservation_id}/internet", headers=headers, json={"enabled": False},
+        )
+    assert answer.status_code == 409
+    assert answer.json()["detail"]["code"] == 1007
+
+
+def test_a_create_replaces_a_stale_network(monkeypatch, faulty, app):
+    """RV-01: before, the create answered `200` (same body) or `409 / 1008`, not `202`."""
+    manager, _, reservation, device, start = _stale_restore(monkeypatch, faulty)
+    release = Mock(side_effect=lambda d: manager.active.pop(d, None))
+    monkeypatch.setattr(manager, "release_device", release)
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    body = network_body(ssid="new", channel=1, band="2.4ghz", encryption="open", tx_power_level=4)
+    with TestClient(app) as client:
+        created, _ = create_network(client, headers, f"/api/v2/access-point/{reservation.reservation_id}", body)
+        assert created.status_code == 202
+        release.assert_called_once_with(device)   # the stale network, before the start
+        start.assert_called_once()
+    assert not manager.watchdog.owes(device)
+
+
+def test_a_create_quarantines_when_the_stale_network_cannot_be_cleaned(monkeypatch, faulty, app):
+    """RV-01: the second failed cleanup in a row, as in the retry of the watchdog (ARCH-10)."""
+    manager, reservations, reservation, device, start = _stale_restore(monkeypatch, faulty)
+    monkeypatch.setattr("wilab.api.routes.network.interface_present", lambda _i: True)
+    headers = {"Authorization": f"Bearer {manager.config.auth_token}"}
+    body = network_body(ssid="new", channel=1, band="2.4ghz", encryption="open", tx_power_level=4)
+    with TestClient(app) as client:
+        _, outcome = create_network(client, headers, f"/api/v2/access-point/{reservation.reservation_id}", body)
+    assert outcome.status_code == 404
+    assert outcome.json()["detail"]["reason"] == "reservation_invalidated"
+    start.assert_not_called()
+    assert reservations.recovery_snapshot() == {device: False}   # no USB reset: the antenna is present
+
+
+# --------------------------------------------------------------------------- RV-14
+
+
+def _retired_watcher(monkeypatch, context, came_back: bool) -> str:
+    """The watcher of a retired antenna ends; the antenna is absent, or a new one has the same name."""
+    manager = context.manager
+    device = manager.devices.all()[0]
+    name = device.device_id
+    later = Mock(device_id=name) if came_back else None
+    answers = iter([device])
+    monkeypatch.setattr(manager.devices, "get", lambda _n: next(answers, later))
+    monkeypatch.setattr(manager.watchdog, "_pause", lambda _d: False)
+    manager.watchdog.retire(name)   # wakes the watcher: this makes the Event again
+    assert name in manager.watchdog._wakeups
+    manager.watchdog._watch(context.reservations, name)
+    return name
+
+
+def test_the_watcher_of_a_retired_antenna_removes_its_wakeup(monkeypatch, context):
+    """RV-14: before, one `Event` stayed for each retired interface name."""
+    name = _retired_watcher(monkeypatch, context, came_back=False)
+    assert name not in context.manager.watchdog._wakeups
+
+
+def test_the_wakeup_stays_when_the_antenna_came_back(monkeypatch, context):
+    name = _retired_watcher(monkeypatch, context, came_back=True)
+    assert name in context.manager.watchdog._wakeups   # the new watcher uses it
+
+
 # --------------------------------------------------------------------------- WD-3
 
 def _dhcp_setup(context, monkeypatch, ticks, dhcp_restart_works=True):
@@ -875,3 +988,85 @@ def test_a_new_access_point_does_not_inherit_the_radar_wait(monkeypatch, context
     manager.watchdog.tick(reservations, watch)
     assert watch.dfs_since == now and watch.misses == 0
     restart.assert_not_called()
+
+
+# --------------------------------------------------------------------------- USB-1, point 1
+
+
+def _new_radio_setup(context, monkeypatch, identity_now):
+    manager = context.manager
+    reservations = context.reservations
+    reservation = reservations.create(0)
+    device = reservation.device_id
+    monkeypatch.setitem(
+        manager.active, device,
+        active_network(interface=device, subnet="192.0.2.0/24", radio_identity=(7, 2)),
+    )
+    monkeypatch.setattr(watchdog_module, "radio_identity", lambda interface: identity_now)
+    probe = Mock(return_value=Probe(True))
+    monkeypatch.setattr(manager.hostapd_manager, "is_running", Mock(return_value=True))
+    monkeypatch.setattr(manager.hostapd_manager, "probe", probe)
+    monkeypatch.setattr(manager.dhcp_server, "is_running", Mock(return_value=True))
+    verify = Mock(return_value=([], False))
+    monkeypatch.setattr(manager, "verify_network", verify)
+    release = Mock(side_effect=lambda d: manager.active.pop(d, None))
+    monkeypatch.setattr(manager, "release_device", release)
+    quarantine = Mock()
+    monkeypatch.setattr(manager, "quarantine_radio", quarantine)
+    monkeypatch.setattr(watchdog_module, "VERIFY_EVERY", 1)
+    _run_ticks(monkeypatch, manager, reservations, device, [0.0])
+    return reservation, release, quarantine, probe, verify
+
+
+def test_a_new_radio_with_the_same_name_is_a_radio_fault(monkeypatch, context):
+    """USB-1 (journal of 2026-12-14): the antenna came again after 2 s with the same name, as a new
+    radio (phy2 -> phy4). hostapd continued on it, the watchdog repaired the gateway address "in
+    place", the firmware timed out and the host stalled. A new ifindex or phy is a radio fault:
+    stop, invalidate the reservation, USB recovery; no probe and no repair on the new radio."""
+    reservation, release, quarantine, probe, verify = _new_radio_setup(context, monkeypatch, (9, 4))
+    release.assert_called_once_with(reservation.device_id)
+    quarantine.assert_called_once()
+    assert quarantine.call_args.args[1] is reservation
+    assert quarantine.call_args.kwargs["radio_fault"] is True
+    probe.assert_not_called()
+    verify.assert_not_called()
+
+
+@pytest.mark.parametrize("identity_now", [(7, 2), None], ids=["same radio", "name gone"])
+def test_the_same_radio_or_a_missing_name_is_not_a_new_radio(monkeypatch, context, identity_now):
+    """The same identity: the usual checks. No identity (the name is gone): the checks of a lost
+    antenna handle it, as before."""
+    _reservation, release, quarantine, probe, verify = _new_radio_setup(context, monkeypatch, identity_now)
+    release.assert_not_called()
+    quarantine.assert_not_called()
+    probe.assert_called()
+    verify.assert_called_once()
+
+
+def test_a_network_without_a_known_identity_is_not_checked(monkeypatch, context):
+    """A network whose identity could not be read at the start (None) is never a new radio."""
+    manager = context.manager
+    reservations = context.reservations
+    device = reservations.create(0).device_id
+    monkeypatch.setitem(manager.active, device, active_network(interface=device))
+    monkeypatch.setattr(watchdog_module, "radio_identity", lambda interface: (9, 4))
+    monkeypatch.setattr(manager.hostapd_manager, "is_running", Mock(return_value=True))
+    monkeypatch.setattr(manager.hostapd_manager, "probe", Mock(return_value=Probe(True)))
+    monkeypatch.setattr(manager.dhcp_server, "is_running", Mock(return_value=True))
+    quarantine = Mock()
+    monkeypatch.setattr(manager, "quarantine_radio", quarantine)
+    _run_ticks(monkeypatch, manager, reservations, device, [0.0])
+    quarantine.assert_not_called()
+
+
+def test_the_radio_identity_is_the_ifindex_and_the_phy_index(monkeypatch, tmp_path):
+    """USB-1: /sys/class/net/<interface>/ifindex and .../phy80211/index; None if one is missing."""
+    from wilab.wifi import interface
+
+    monkeypatch.setattr(interface, "SYS_CLASS_NET", str(tmp_path))
+    (tmp_path / "wlan0" / "phy80211").mkdir(parents=True)
+    (tmp_path / "wlan0" / "ifindex").write_text("12\n")
+    assert interface.radio_identity("wlan0") is None   # no phy index yet
+    (tmp_path / "wlan0" / "phy80211" / "index").write_text("4\n")
+    assert interface.radio_identity("wlan0") == (12, 4)
+    assert interface.radio_identity("wlan1") is None

@@ -97,15 +97,6 @@ def test_broken_check_does_not_stop_the_others(host, monkeypatch):
     assert [f.check for f in precheck.run_prechecks()] == ["root"]
 
 
-def test_wpa_supplicant_warns_only_for_the_radios_it_manages(tmp_path):
-    (tmp_path / "wlx01").touch()
-    (tmp_path / "wlan9").touch()  # a host interface, not a Wi-Lab radio
-    findings = precheck.wpa_supplicant_findings(["wlx01", "wlx02"], run_dir=tmp_path)
-    assert [(f.check, f.level) for f in findings] == [("wpa_supplicant", "warning")]
-    assert "wlx01" in findings[0].message
-    assert precheck.wpa_supplicant_findings(["wlx02"], run_dir=tmp_path) == []
-
-
 def test_wpa_supplicant_warning_is_logged_once_per_radio(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(precheck, "_wpa_warned", set())
     (tmp_path / "wlx01").touch()

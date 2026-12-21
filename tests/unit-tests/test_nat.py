@@ -184,6 +184,34 @@ def test_release_removes_duplicate_block_rules(monkeypatch):
     assert not nat.has_pending_network("a")
 
 
+
+def test_a_block_rule_left_by_a_failed_cleanup_does_not_block_a_network_with_internet(monkeypatch):
+    """FS-23, reproduced on the machine on 2026-12-17: a `wilab-block-<antenna>` rule that the cleanup
+    at the start could not remove stayed at the top of FORWARD under a new access point with Internet
+    on. The status said Internet enabled; each packet of the clients was refused. The release kept it."""
+    fw = _Firewall()
+    monkeypatch.setattr("wilab.network.nat.execute_iptables", fw)
+    monkeypatch.setattr("wilab.network.nat.execute_sysctl", lambda *args: "1")
+    leftover = ["FORWARD", "-i", "wlan0", "-j", "REJECT", "-m", "comment", "--comment", "wilab-block-wlan0"]
+    other = ["FORWARD", "-i", "wlan1", "-j", "REJECT", "-m", "comment", "--comment", "wilab-block-wlan1"]
+    fw.rules += [("filter", leftover), ("filter", other)]
+    nat = NatManager("eth0")
+    nat.enable_nat("wlan0", "wlan0", "192.168.10.0/24")
+    comments = [rule[-1] for _table, rule in fw.rules]
+    assert "wilab-block-wlan0" not in comments
+    assert "wilab-block-wlan1" in comments            # the block of another antenna stays
+    assert comments.count("wilab-forward-wlan0") == 2
+
+
+def test_unblock_without_a_tracked_block_changes_nothing(monkeypatch):
+    """The release of a network without a block does not read FORWARD (no cost, no effect)."""
+    fw = _Firewall()
+    monkeypatch.setattr("wilab.network.nat.execute_iptables", fw)
+    fw.rules.append(("filter", ["FORWARD", "-i", "wlan0", "-j", "REJECT", "-m", "comment", "--comment", "wilab-block-wlan0"]))
+    NatManager("eth0").unblock_internet("wlan0")
+    assert len(fw.rules) == 1
+
+
 class TestNatManagerInit:
     """Tests for NAT manager initialization."""
 

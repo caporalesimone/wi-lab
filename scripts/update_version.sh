@@ -84,6 +84,7 @@ json_before=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$PACKAGE_JSON" | head 
 ready=true
 [[ "$json_before" == "$current" ]] || { echo "Error: $PACKAGE_JSON has '$json_before', not '$current'" >&2; ready=false; }
 [[ "$lock_before" == "$current $current" ]] || { echo "Error: $PACKAGE_LOCK has '$lock_before', not '$current $current'" >&2; ready=false; }
+[[ ! -e "$REPO_DIR/docs/api/${next}" ]] || { echo "Error: docs/api/${next} exists already" >&2; ready=false; }
 if ! $ready; then
     echo "Nothing was changed. Align the files with VERSION ($current), then run the script again." >&2
     exit 1
@@ -114,20 +115,65 @@ with open(path, "w", encoding="utf-8") as handle:
     handle.write(text)
 PY
 
-# Rename the versioned API documents and update each reference to them
-# (tests/unit-tests/test_docs_version.py). CHANGELOG.md is not changed: its released
-# versions name the files of their time.
-for doc in api api-client-guide; do
-    if [[ -f "$REPO_DIR/docs/${doc}-${current}.md" ]]; then
-        git -C "$REPO_DIR" mv "docs/${doc}-${current}.md" "docs/${doc}-${next}.md"
-    fi
-done
-current_re="${current//./\\.}"
-# `|| true`: with pipefail, a grep that finds no reference must not end the script.
-{ git -C "$REPO_DIR" grep -lE "(api|api-client-guide)-${current_re}\.md" -- ':!CHANGELOG.md' || true; } \
-    | while read -r file; do
-        sed -i -E "s/(^|[^[:alnum:]_-])(api|api-client-guide)-${current_re}\.md/\1\2-${next}.md/g" "$REPO_DIR/$file"
+# The API documents of each version are in docs/api/<version>/ (tests/unit-tests/test_docs_version.py).
+# The folder of the current version stays as it is: it documents the released version. The new
+# folder gets a copy of the two documents with the new version in their names, and a
+# changelog-api.md to fill during the development. Then each reference names the new folder.
+# CHANGELOG.md and docs/<N>.x/ are not changed: they name the documents of their time.
+src="docs/api/${current}"
+dst="docs/api/${next}"
+if [[ -d "$REPO_DIR/$src" ]]; then
+    mkdir -p "$REPO_DIR/$dst"
+    for doc in api api-client-guide; do
+        cp "$REPO_DIR/$src/${doc}-${current}.md" "$REPO_DIR/$dst/${doc}-${next}.md"
     done
+fi
+current_re="${current//./\\.}"
+replace_refs() {
+    sed -i -E \
+        -e "s#(^|[^[:alnum:]_-])api/${current_re}/#\1api/${next}/#g" \
+        -e "s/(^|[^[:alnum:]_-])(api|api-client-guide)-${current_re}\.md/\1\2-${next}.md/g" \
+        "$1"
+}
+# `|| true`: with pipefail, a grep that finds no reference must not end the script.
+{ git -C "$REPO_DIR" grep -lE "(api/${current_re}/|(api|api-client-guide)-${current_re}\.md)" \
+    -- ':!CHANGELOG.md' ':!docs/api/' ':(exclude,glob)docs/*.x/**' || true; } \
+    | while read -r file; do replace_refs "$REPO_DIR/$file"; done
+if [[ -d "$REPO_DIR/$dst" ]]; then
+    for doc in api api-client-guide; do
+        replace_refs "$REPO_DIR/$dst/${doc}-${next}.md"
+    done
+    # The title of the guide names its version.
+    sed -i -E "1s/^# API client guide \(.*\)$/# API client guide (${next})/" \
+        "$REPO_DIR/$dst/api-client-guide-${next}.md"
+    cat > "$REPO_DIR/$dst/changelog-api.md" <<EOF
+# Changes of the API in ${next}
+
+This document is for the developers of the API clients. It tells each difference of the API
+between ${current} and ${next}: what changes, the effect on an API client, and what to do. Read it
+first. Then read the sections of the [API reference](api-${next}.md) and of the
+[API client guide](api-client-guide-${next}.md) that it links.
+
+The documents of ${current} are in [../${current}/](../${current}/).
+
+## 1. Summary
+
+No change of the API.
+
+## 2. Changes of the contract
+
+None.
+
+## 3. Changes of the behavior
+
+None.
+
+## 4. What to do in an API client
+
+Nothing.
+EOF
+    git -C "$REPO_DIR" add "$dst"
+fi
 
 version_file_value=$(tr -d '[:space:]' < "$VERSION_FILE")
 frontend_version=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$PACKAGE_JSON" | head -n 1)

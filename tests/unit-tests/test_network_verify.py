@@ -267,3 +267,21 @@ def test_a_failed_nat_check_still_checks_isolation_then_reports_the_failure(monk
     with pytest.raises(CommandError, match="xtables lock"):
         mgr.verify_network(device)
     mgr.isolation_manager.verify.assert_called_once()   # the lost isolation rules were restored
+
+
+def test_a_dhcp_that_does_not_start_after_the_gateway_repair_does_not_stop_the_checks(
+    monkeypatch, running, caplog,
+):
+    """USB-1, point 2: after a short USB disconnection the repair of the gateway address restarted
+    dnsmasq on an interface that it could not bind, and the journal told a success. The failure
+    is logged; the other checks run; the DHCP repair of the watchdog follows (dnsmasq stopped)."""
+    from wilab.network.dhcp import DhcpServerError
+
+    mgr, device = running
+    monkeypatch.setattr(manager_module, "execute_ip", lambda args: "")
+    mgr.dhcp_server.start.side_effect = DhcpServerError("dnsmasq for x did not bind its DHCP socket")
+    with caplog.at_level("WARNING"):
+        assert mgr.verify_network(device) == (["gateway address"], False)
+    assert "did not start after the repair of the gateway address" in caplog.text
+    mgr.nat_manager.verify.assert_called_once()
+    mgr.isolation_manager.verify.assert_called_once()

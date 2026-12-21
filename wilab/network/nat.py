@@ -148,13 +148,15 @@ class NatManager:
     def has_pending_network(self, net_id: str) -> bool:
         return net_id in self._blocked_rules or net_id in self._nat_networks
 
-    def unblock_internet(self, net_id: str) -> None:
+    def unblock_internet(self, net_id: str, *, leftovers: bool = False) -> None:
         """Remove the Internet block of a network, retaining it for another cleanup on failure.
 
         Removes every FORWARD rule with the network's block comment, not only the
         tracked ones, so a duplicate left by an earlier repair goes too (REV-3).
+        With *leftovers*, also when no block is tracked: a block rule that a failed
+        cleanup at the start left must not block a network with Internet (FS-23).
         """
-        if net_id not in self._blocked_rules:
+        if net_id not in self._blocked_rules and not leftovers:
             return
         comment = f"wilab-block-{net_id}"
         try:
@@ -298,7 +300,7 @@ class NatManager:
                     execute_iptables([*(["-t", table] if table else []), "-A", *rule])
                     logger.debug("Added %s rule for %s", rule[0], net_id)
 
-            self.unblock_internet(net_id)
+            self.unblock_internet(net_id, leftovers=True)
             logger.info("NAT enabled for %s (%s)", net_id, wifi_interface)
 
         except Exception as e:

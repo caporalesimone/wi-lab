@@ -132,6 +132,10 @@ class ForegroundProcess:
     def poll(self) -> int | None:
         return self._process.poll()
 
+    @property
+    def pid(self) -> int:
+        return self._process.pid
+
     def stop(self) -> None:
         """Terminate and reap the child, escalating if it does not exit."""
         try:

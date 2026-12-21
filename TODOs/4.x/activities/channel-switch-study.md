@@ -1,6 +1,6 @@
 # Feature: Change the Settings of an Active Access Point (Channel Switch First)
 
-**Priority:** 4.5.0 (study only; the implementation is not planned)  
+**Priority:** 4.4.0 (study only; the implementation is not planned)  
 **Status:** RESEARCH (study the behaviour before a decision)  
 **Estimated Effort:** ~4 hours  
 
@@ -180,7 +180,7 @@ Each method keeps the clients connected, if the tests on the machine confirm it.
 - [ ] `PATCH /api/v2/access-point/{reservation_id}`: partial body, validation as a create, all or nothing
 - [ ] Wi-Lab keeps the new settings: hostapd does not write a channel switch into its file
 - [ ] The watchdog does not take a switch for a fault
-- [ ] Swagger, `docs/api-4.1.1.md`, `docs/api-client-guide-4.1.1.md`
+- [ ] Swagger, `docs/api/4.2.0/api-4.2.0.md`, `docs/api/4.2.0/api-client-guide-4.2.0.md`
 
 ## Testing
 

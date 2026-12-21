@@ -1,7 +1,7 @@
 # Documents: The Swagger Texts and Some Documents Are Not in STE (RV-22)
 
-**Priority:** 4.6.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
+**Priority:** 4.5.0  
+**Status:** DECISION OF THE USER (found by the review of 2026-12-01). Done on 2026-12-17, without a decision: the example of `GET /status` in the API client guide shows each field of `checks`, and the example of `tx_power` shows `reported_dbm: 3.0`.  
 **Estimated Effort:** Swagger: ~1 day. Other documents: ~3 hours  
 
 **Severity:** Low · **Confidence:** Confirmed (counts from searches, not from a read of each sentence) · **Files:** `wilab/api/routes/*.py` (docstrings, descriptions), `wilab/models.py` (Field descriptions), `docs/e2e-testing.md`, `docs/readme-dev.md`, `docs/unit-testing.md`, `docs/networking.md`
@@ -27,10 +27,9 @@ create (`routes/network.py` lines 406 to 490), of the release-all
 
 Other documents:
 
-- `docs/api-client-guide-4.1.1.md`: 17 sentences with more than 25 words (the worst: lines near
-  1391, 1205 and 532); "client logic" and "generated client" for the API client; the example of
-  `GET /status` near line 793 does not show `checks` (rule "show every field"); an example shows
-  `reported_dbm: 20.0` while the guide tells that the MT7921U always reports 3 dBm.
+- `docs/api/4.2.0/api-client-guide-4.2.0.md`: 17 sentences with more than 25 words (the worst: lines near
+  1391, 1205 and 532); "client logic" and "generated client" for the API client; the two wrong
+  examples (`checks`, `reported_dbm`) are corrected.
 - `docs/e2e-testing.md`: about 25 problems (the passive with a known agent, "radio" for the
   antenna, table cells of 60 to 90 words).
 - `docs/readme-dev.md`: about 10 (headings with "-ing", "(Phase 1)" in a heading, "USB devices").

@@ -27,17 +27,14 @@ WPA=wpa_supplicant.service
 
 wpa_enabled=$(systemctl is-enabled "$WPA" 2>/dev/null || true)
 if [ "$wpa_enabled" = "masked" ]; then
-    state_set WPA_STATE "masked"
     log_success "wpa_supplicant is masked"
     exit 0
 fi
 if ! systemctl is-active --quiet "$WPA" && [ "$wpa_enabled" != "enabled" ]; then
-    state_set WPA_STATE "absent"
     log_success "wpa_supplicant is not running"
     exit 0
 fi
 if systemctl is-active --quiet NetworkManager.service; then
-    state_set WPA_STATE "kept_nm_active"
     log_info "wpa_supplicant left as it is: NetworkManager is active"
     exit 0
 fi
@@ -64,7 +61,6 @@ if [ -z "$in_use" ]; then
     done
 fi
 if [ -n "$in_use" ]; then
-    state_set WPA_STATE "in_use"
     log_warning "wpa_supplicant left active: $in_use"
     exit 0
 fi
@@ -81,7 +77,6 @@ echo ""
 echo -n "Disable wpa_supplicant now (systemctl disable --now + mask)? (y/N) "
 read -r REPLY
 if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    state_set WPA_STATE "active_declined"
     log_warning "wpa_supplicant left active: it may take a Wi-Lab radio if a program asks it to"
     exit 0
 fi
@@ -92,5 +87,4 @@ fi
 
 systemctl disable --now "$WPA" 2>/dev/null || true
 systemctl mask "$WPA"
-state_set WPA_STATE "disabled"
 log_success "wpa_supplicant disabled and masked"

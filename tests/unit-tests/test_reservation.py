@@ -132,7 +132,10 @@ class TestReservationManagerCreate:
         r = mgr.create(120)
         after = time.time()
         assert r.expires_at is not None
-        assert before + 120 <= r.expires_at <= after + 120
+        # expires_at converts the monotonic deadline to the wall clock with two clock reads, some
+        # microseconds apart: it can be a little before `before + 120`. 10 ms is sufficient.
+        tolerance = 0.01
+        assert before + 120 - tolerance <= r.expires_at <= after + 120 + tolerance
 
     def test_create_reservation_expires_in_positive(self):
         mgr = ReservationManager(registry_of("dev0"))

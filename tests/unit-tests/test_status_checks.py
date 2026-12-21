@@ -63,6 +63,18 @@ def test_foreign_masquerade_does_not_count_for_a_network_with_internet(running):
     assert get()["service"]["health"] == "good"
 
 
+def test_the_nat_rule_of_a_longer_name_does_not_count(running):
+    """RV-15: before, the rule of `<device>0` hid the missing rule of `<device>` (a substring)."""
+    get, state, _manager, device = running
+    state["internet"] = True
+    state["nat"] = f'-A POSTROUTING -s 192.168.121.0/24 -o eth0 -m comment --comment wilab-nat-{device}0 -j MASQUERADE'
+    data = get()
+    assert data["checks"]["iptables_nat"]["missing"] == [device]
+    assert data["service"]["health"] == "degraded"
+    state["nat"] += f'\n-A POSTROUTING -s 192.168.120.0/24 -o eth0 -m comment --comment "wilab-nat-{device}" -j MASQUERADE'
+    assert get()["checks"]["iptables_nat"]["missing"] == []
+
+
 @pytest.mark.parametrize("internet", [False, True])
 def test_the_upstream_link_never_degrades(running, internet):
     """The upstream is shown in checks only (2026-11-27): a down link is not a reason."""

@@ -27,12 +27,10 @@ NM=NetworkManager.service
 
 nm_enabled=$(systemctl is-enabled "$NM" 2>/dev/null || true)
 if [ "$nm_enabled" = "masked" ]; then
-    state_set NM_STATE "masked"
     log_success "NetworkManager is masked"
     exit 0
 fi
 if ! systemctl is-active --quiet "$NM" && [ "$nm_enabled" != "enabled" ]; then
-    state_set NM_STATE "absent"
     log_success "NetworkManager is not running"
     exit 0
 fi
@@ -102,10 +100,8 @@ if [ -n "$failed" ]; then
     echo -n "Continue the installation anyway, outside the requirements? (y/N) "
     read -r REPLY
     if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-        state_set NM_STATE "active_blocked"
         exit 1
     fi
-    state_set NM_STATE "active_unsupported"
     log_warning "NetworkManager left active: AP drops and failed recoveries are expected"
     exit 0
 fi
@@ -123,7 +119,6 @@ echo ""
 echo -n "Disable NetworkManager now (systemctl disable --now + mask)? (y/N) "
 read -r REPLY
 if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    state_set NM_STATE "active_declined"
     log_warning "NetworkManager left active: AP drops and failed recoveries are expected"
     exit 0
 fi
@@ -152,10 +147,8 @@ done
 if [ $ok -ne 1 ]; then
     systemctl unmask "$NM" || true
     systemctl enable --now "$NM" || true
-    state_set NM_STATE "rollback"
     log_error "Default route or gateway lost after disabling NetworkManager: re-enabled it"
     exit 1
 fi
 
-state_set NM_STATE "disabled"
 log_success "NetworkManager disabled and masked; network access unchanged"

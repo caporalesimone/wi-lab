@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shlex
 import threading
 import time
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import heartbeat, updates
 from .network.commands import CommandError, execute_command
+from .network.rules import comments
 from .timestamps import utc_timestamp
 
 if TYPE_CHECKING:
@@ -81,8 +83,16 @@ def _nat_check(manager: NetworkManager, expected: list[str]) -> dict[str, Any]:
         rules = manager.firewall_status()
     except Exception as exc:
         return {"configured": not expected, "missing": expected, "errors": [str(exc)]}
-    nat = rules.get("nat") or ""
-    missing = [device for device in expected if f"wilab-nat-{device}" not in nat]
+    try:
+        # The full comment of each rule, not a substring of the text: `wilab-nat-wlan1` is a
+        # part of `wilab-nat-wlan10` (RV-15).
+        owners = {
+            comment for line in (rules.get("nat") or "").splitlines() if line.strip()
+            for comment in comments(shlex.split(line))
+        }
+    except ValueError as exc:   # a line that shlex cannot split
+        return {"configured": not expected, "missing": expected, "errors": [f"nat: {exc}"]}
+    missing = [device for device in expected if f"wilab-nat-{device}" not in owners]
     return {"configured": not missing, "missing": missing, "errors": rules.get("errors", [])}
 
 

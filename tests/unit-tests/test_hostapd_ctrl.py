@@ -3,7 +3,7 @@
 The fake is a real Unix datagram socket that answers like hostapd's control
 interface (PING, ATTACH, STATUS, STA-FIRST/STA-NEXT) and sends events to the
 attached clients. It can crash (the socket closes and its file stays, as after
-a SIGSEGV), hang (no answers), and come back with other stations.
+a SIGSEGV), hang (no answers), and come back.
 """
 
 import os
@@ -59,10 +59,13 @@ class FakeHostapd:
         self.start()
 
     def event(self, text: str) -> None:
+        self.event_raw(f"<2>{text}")
+
+    def event_raw(self, message: str) -> None:
         for client in list(self.attached):
             try:
                 assert self._sock is not None
-                self._sock.sendto(f"<2>{text}".encode(), client)
+                self._sock.sendto(message.encode(), client)
             except OSError:
                 self.attached.discard(client)
 
@@ -150,35 +153,36 @@ def until(predicate, timeout: float = 3.0) -> bool:
     return predicate()
 
 
-def test_connects_attaches_and_reads_the_stations(fake, monitor_of):
+def test_connects_attaches_and_reads_the_state(fake, monitor_of):
     monitor = monitor_of(fake)
     assert monitor.wait_connected(2)
     assert fake.count("ATTACH") == 1
-    assert monitor.stations() == {"aa:00:00:00:00:01", "aa:00:00:00:00:02"}
+    assert fake.count("STA-FIRST") == 0   # no station list (RV-06)
     assert monitor.enabled() is True
     assert monitor.status()["state"] == "ENABLED"
 
 
-def test_events_update_the_stations_and_the_ap_state(fake, monitor_of):
+def test_events_update_the_ap_state(fake, monitor_of):
     changed = Mock()
     monitor = monitor_of(fake, on_change=changed)
     assert monitor.wait_connected(2)
-    fake.event("AP-STA-CONNECTED aa:00:00:00:00:03")
-    fake.event("AP-STA-DISCONNECTED aa:00:00:00:00:01")
-    assert until(lambda: monitor.stations() == {"aa:00:00:00:00:02", "aa:00:00:00:00:03"})
+    fake.event("AP-STA-CONNECTED aa:00:00:00:00:03")   # a station event changes nothing
+    fake.event("AP-ENABLED ")
+    assert until(lambda: monitor.enabled() is True)
+    assert changed.call_count == 0
     fake.event("AP-DISABLED ")
     assert until(lambda: monitor.enabled() is False)
     assert until(lambda: changed.call_count == 1)
 
 
-def test_reconnects_after_a_crash_attaches_again_and_rebuilds_the_stations(fake, monitor_of):
-    """Point 2 and 3: lost -> backoff -> reconnect -> ATTACH -> full station list read again."""
+def test_reconnects_after_a_crash_and_attaches_again(fake, monitor_of):
+    """Point 2 and 3: lost -> backoff -> reconnect -> ATTACH -> STATUS read again."""
     changed = Mock()
     monitor = monitor_of(fake, on_change=changed)
     assert monitor.wait_connected(2)
     fake.crash()
     assert until(lambda: not monitor.connected)
-    assert monitor.stations() is None   # unknown while not connected: readers fall back
+    assert monitor.enabled() is None   # unknown while not connected: readers fall back
     assert until(lambda: changed.call_count >= 1)   # the watchdog is woken
     with pytest.raises(ControlError):
         monitor.request("STATUS")
@@ -189,9 +193,43 @@ def test_reconnects_after_a_crash_attaches_again_and_rebuilds_the_stations(fake,
     assert until(lambda: monitor.connected)
     assert fake.count("ATTACH") == 1   # counted since the restart: attached again
     assert monitor.connections == 2
-    assert monitor.stations() == {"aa:00:00:00:00:02", "bb:00:00:00:00:09"}
-    fake.event("AP-STA-CONNECTED cc:00:00:00:00:01")   # events flow again
-    assert until(lambda: "cc:00:00:00:00:01" in (monitor.stations() or set()))
+    assert monitor.enabled() is True
+    fake.event("AP-DISABLED ")   # events flow again
+    assert until(lambda: monitor.enabled() is False)
+
+
+def test_a_message_without_the_end_of_the_level_is_ignored(fake, monitor_of):
+    """RV-13: `<2AP-DISABLED` (no ">") raised IndexError in `_handle` and ended the thread."""
+    monitor = monitor_of(fake)
+    assert monitor.wait_connected(2)
+    fake.event_raw("<2AP-DISABLED")
+    fake.event("AP-DISABLED ")
+    assert until(lambda: monitor.enabled() is False)
+    assert monitor._thread is not None and monitor._thread.is_alive()
+
+
+def test_an_unexpected_error_does_not_end_the_thread(fake, monitor_of, monkeypatch, caplog):
+    """RV-13: the loop survives anything, as the other loops (WD-9): it reconnects."""
+    changed = Mock()
+    monitor = monitor_of(fake, on_change=changed)
+    assert monitor.wait_connected(2)
+    handle = monitor._handle
+    failures = iter([RuntimeError("unexpected")])
+
+    def handle_once_badly(message: str) -> None:
+        error = next(failures, None)
+        if error is not None:
+            raise error
+        handle(message)
+
+    monkeypatch.setattr(monitor, "_handle", handle_once_badly)
+    fake.event("AP-ENABLED ")
+    assert until(lambda: monitor.connections == 2)   # lost, then connected again
+    assert monitor._thread is not None and monitor._thread.is_alive()
+    assert until(lambda: changed.call_count >= 1)    # the watchdog is woken
+    assert "hostapd monitor on wlan0 failed" in caplog.text
+    fake.event("AP-DISABLED ")
+    assert until(lambda: monitor.enabled() is False)
 
 
 def test_a_ping_without_answer_means_lost(fake, monitor_of):
@@ -284,7 +322,6 @@ def test_is_enabled_uses_the_connection_and_falls_back_to_hostapd_cli(instance, 
     assert monitor is not None and monitor.wait_connected(2)
     assert manager.is_enabled("net") is True
     assert calls == []   # no process for the probe
-    assert manager.stations("net") == set(fake.stations)
     fake.crash()
     assert until(lambda: not monitor.connected)
     assert manager.is_enabled("net") is True   # hostapd_cli answered

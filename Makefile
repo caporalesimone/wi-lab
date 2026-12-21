@@ -113,6 +113,7 @@ lint-fix: venv
 type-check: venv
 	@echo "Running mypy type checker..."
 	$(VENV)/bin/mypy wilab/ tests/unit-tests --color-output
+	$(VENV)/bin/mypy main.py scripts/ --color-output
 	$(VENV)/bin/mypy tests/e2e-tests --color-output
 	@echo "✓ Type check completed"
 

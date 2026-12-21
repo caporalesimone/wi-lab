@@ -18,19 +18,13 @@ INSTALL_DIR="$SCRIPT_DIR/install"
 source "$INSTALL_DIR/common.sh"
 export ROOT_HINT_SCRIPT="install.sh"
 
-# Initialize shared setup state for all stages.
 install_common_vars
-export WILAB_SETUP_STATE_FILE
-state_init
-state_set INSTALL_RUN_STARTED "1"
-state_set INSTALL_RUN_STARTED_AT "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 ################################################################################
 # Installation execution
 ################################################################################
 
 log_info "Wi-Lab Installation - Starting..."
-log_info "Setup state file: $WILAB_SETUP_STATE_FILE"
 echo ""
 
 ################################################################################
@@ -165,7 +159,7 @@ echo ""
 echo -e "${CYAN}📚 DOCUMENTATION FILES:${NC}"
 echo -e "   Installation:   ${GREEN}README.md${NC}"
 echo -e "   Networking:     ${GREEN}docs/networking.md${NC}"
-echo -e "   API Client Guide: ${GREEN}docs/api-client-guide-4.1.1.md${NC}"
+echo -e "   API Client Guide: ${GREEN}docs/api/4.2.0/api-client-guide-4.2.0.md${NC}"
 echo -e "   Troubleshooting:${GREEN}docs/troubleshooting.md${NC}"
 echo -e "   Dev Guide:      ${GREEN}docs/readme-dev.md${NC}"
 echo -e "   Unit Testing:   ${GREEN}docs/unit-testing.md${NC}"

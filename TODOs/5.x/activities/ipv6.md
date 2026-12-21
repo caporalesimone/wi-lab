@@ -1,8 +1,40 @@
 # Feature: IPv6 on the Test Networks
 
 **Priority:** 5.5.0  
-**Status:** PROPOSED  
-**Estimated Effort:** ~1 day  
+**Status:** BRAINSTORMING NEEDED (reminder of the user, 2026-12-17). Discuss it with the user before
+any design or work. The proposal below is a first idea, not a decision.  
+**Estimated Effort:** ~1 day (to estimate again after the brainstorming)  
+
+## Reminder: brainstorming first
+
+The user wants the clients of the access points to get IPv6 addresses too, and to evaluate what to
+do. Do the brainstorming with the user first.
+
+### The state in 4.2.0
+
+| Item | IPv4 | IPv6 |
+|---|---|---|
+| Address of the antenna (gateway) | Static, `ip addr add` (for example `192.168.120.1/24`) | Link-local only (from the kernel) |
+| Addresses of the clients | dnsmasq, `dhcp-range` of the /24 | None: no `enable-ra`, no DHCPv6. Link-local only |
+| Internet | NAT (`MASQUERADE`) | None: no NAT66, no IPv6 forwarding rules |
+| Host guard | `wilab-in-<interface>`: DHCP, ICMP, captive portal | `wilab-in-<interface>`: ICMPv6 only. Not installed if the kernel has no IPv6 (FS-23, 4.2.0) |
+| Isolation, captive portal, Internet block | iptables | Nothing |
+
+### Questions for the brainstorming
+
+1. Why: which tests need IPv6 (apps, IPv6-only phones, dual stack of operator networks)?
+2. Modes: dual stack, IPv6 only, or both? Off by default?
+3. Addresses: SLAAC with RA, stateful DHCPv6, or both? Which DNS over IPv6 (RDNSS)?
+4. Prefix: a ULA prefix with NAT66, or a routed prefix of the lab network (prefix delegation)?
+5. Internet over IPv6: necessary, or only local IPv6?
+6. Firewall: the same guarantees as IPv4 (host guard, isolation, captive portal, Internet off with
+   the stop of the open connections) in ip6tables.
+7. API: which fields in the create and in the answer (public API or UI API, see
+   [ui-api.md](ui-api.md)). The answer of the clients: their IPv6 addresses.
+8. Hosts without IPv6 in the kernel: refuse the IPv6 mode, or hide it?
+9. Captive portal and the DNS server of DNS-TRAFFIC (5.0.0) over IPv6.
+
+## Proposal (first idea, before the brainstorming)
 
 ## Description
 

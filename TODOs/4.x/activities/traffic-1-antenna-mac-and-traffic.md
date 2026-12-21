@@ -1,8 +1,8 @@
 # API: The MAC Address of the Antenna and a Live Counter of the TX and RX Traffic (TRAFFIC-1)
 
-**Priority:** 4.2.0 (roadmap of 2026-12-16: decision 6, option B; the user can change it)  
+**Priority:** 4.3.0 (decision 6, option B)  
 **Status:** DECISION OF THE USER (request of the user, 2026-12-14). The API contract changes: get an explicit agreement before you change the code.  
-**Estimated Effort:** ~1 day (MAC and counters), plus ~0.5 day for the rates and ~0.5 day for the web UI  
+**Estimated Effort:** ~1 day (MAC and counters), plus ~0.5 day for the rates (the web UI part moved to 5.0.0)  
 
 **Severity:** — · **Confidence:** Confirmed · **Files:** `wilab/api/routes/antennas.py`, `wilab/api/routes/network.py`, the answer models of these routes, `wilab/wifi/` (the read of the counters), `docs/api-<version>.md`, `tests/unit-tests/test_api_contract.py`, `frontend/` (if the web UI shows the values)
 
@@ -54,8 +54,8 @@ away. But each addition is a change of the contract:
 - Each Swagger example shows each new field (`test_swagger_examples_complete.py`).
 - An API client that refuses unknown fields fails. The API client guide must tell that the
   answers can get new fields, if it does not tell it now.
-- 4.1.2 is a patch release. New fields in a patch release do not obey semantic versioning: an
-  addition usually goes in a minor release (4.2.0). Decision 6.
+- The new fields go in 4.3.0, the only release of the series 4 that changes operations that
+  exist. Decision 6.
 
 ### Proposal
 
@@ -100,11 +100,11 @@ start again from `0`: the server must detect a counter that goes down and keep t
 | # | Question | Options | Recommendation |
 |---|---|---|---|
 | 1 | Where is the traffic? | **A.** In `GET /access-point/{reservation_id}`, since the start of the access point. **B.** In `GET /antennas/{interface}`, the raw kernel counters, also without an access point. **C.** Both. | A. The API client polls this operation already, and a test needs the traffic of its access point, not the history of the antenna. |
-| 2 | Bytes only, or also a rate? | **A.** Bytes only: the API client calculates the rate from two reads. **B.** Bytes and a rate: the server reads the counters each second in the background. | B, if the web UI shows a live counter. Else A: it needs no thread. |
+| 2 | Bytes only, or also a rate? | **A.** Bytes only: the API client calculates the rate from two reads. **B.** Bytes and a rate: the server reads the counters each second in the background. | A. The live counter of the web UI moved to 5.0.0 (decision 4). A test can calculate the rate from two reads. |
 | 3 | Packets, errors and drops too? | **A.** No. **B.** Yes, in the same section. | A now. The larger proposal (decision 5) can add them later, only with additions. |
-| 4 | Must the web UI show the values? | **A.** API only. **B.** API and web UI (the MAC in the antenna card, the live counter in the access point card). | B. The request says "show". |
+| 4 | Must the web UI show the values? | **A.** API only. **B.** API and web UI. | **Decided (2026-12-16): A in 4.3.0.** The web UI part (the MAC in the antenna card, the live counter in the access point card) goes in 5.0.0, with the refactor of the web UI: [../../5.x/activities/web-ui-refactor.md](../../5.x/activities/web-ui-refactor.md). |
 | 5 | What to do with [interface-traffic.md](../../observability/interface-traffic.md)? | **A.** Keep it as the next step (averages, packets, errors). **B.** Remove it: this activity replaces it. | A. Update it so that it starts from the fields of this activity. |
-| 6 | Which release? | **A.** 4.1.2, as the user asked. **B.** 4.2.0 (a minor release for the new fields). **C.** 4.7.0, with the usage statistics, a release with "only additions to the contract". | The user selects. |
+| 6 | Which release? | **A.** The release before 4.3.0. **B.** 4.3.0 (the release of the changes of the contract). | **Decided (2026-12-16): B.** 4.3.0 is the only release of the series 4 that changes operations that exist. |
 
 ## After the decision
 
@@ -113,8 +113,7 @@ start again from `0`: the server must detect a counter that goes down and keep t
 3. Update `docs/api-<version>.md`: the new fields, with type, values and meaning.
 4. Update the contract snapshot of `test_api_contract.py`.
 5. If the API client guide does not tell that the answers can get new fields, add it.
-6. If decision 4 is B: update the web UI.
-7. Run `make test-local-quick`, `make lint`, `make type-check`.
+6. Run `make test-local-quick`, `make lint`, `make type-check`.
 
 ## Tests
 

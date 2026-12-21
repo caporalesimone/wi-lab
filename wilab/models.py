@@ -195,7 +195,7 @@ class ClientInfo(BaseModel):
 
     @model_serializer(mode="wrap")
     # No return annotation: pydantic would use it as the JSON schema of the model.
-    def _omit_without_portal(self, handler: SerializerFunctionWrapHandler):
+    def _omit_without_portal(self, handler: SerializerFunctionWrapHandler):  # noqa: ANN202
         data = handler(self)
         if isinstance(data, dict) and data.get("captive_authorized") is None:
             data.pop("captive_authorized", None)
@@ -615,7 +615,8 @@ class QosQualityAdvanced(BaseModel):
     """
 
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
-    model_config = ConfigDict(extra="forbid")
+    # RV-10: strict as each body: `"20"` or `true` is not a number.
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     packet_loss_percent: float | None = Field(
         None, ge=0, le=100, description="Packet loss percentage (0-100)"
@@ -629,8 +630,9 @@ class QosQualityAdvanced(BaseModel):
     corruption_percent: float | None = Field(
         None, ge=0, le=5, description="Bit corruption percentage (0-5)"
     )
+    # Not strict: JSON gives the value as a string; the enum still refuses an unknown name.
     delay_distribution: DelayDistribution = Field(
-        DelayDistribution.normal, description="Delay distribution profile"
+        DelayDistribution.normal, description="Delay distribution profile", strict=False,
     )
 
 
@@ -700,7 +702,8 @@ class QosProfileStartRequest(BaseModel):
     """
 
     # API-10: an unknown field (a typo such as `captive-portal`) is a 422, not ignored.
-    model_config = ConfigDict(extra="forbid")
+    # RV-10: strict as each body: `"1000"` or `true` is not a number.
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     profile_id: str | None = Field(None, description="Profile from the catalogue")
     download_speed_kbit: int | None = Field(None, ge=_QOS_SPEED_MIN, le=_QOS_SPEED_MAX, description="Download speed cap in kbit/s")

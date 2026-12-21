@@ -19,6 +19,24 @@ def interface_present(interface: str) -> bool:
     return os.path.exists(os.path.join(SYS_CLASS_NET, interface))
 
 
+def radio_identity(interface: str) -> tuple[int, int] | None:
+    """The `ifindex` of the interface and the index of its radio (`phy`), None if unreadable.
+
+    A USB antenna that comes again after a short disconnection keeps its name (`wlx<MAC>`),
+    but the kernel gives it a new `ifindex` and a new `phy` (USB-1). The name alone cannot
+    tell the old radio from the new one.
+    """
+    base = os.path.join(SYS_CLASS_NET, interface)
+    try:
+        with open(os.path.join(base, "ifindex"), encoding="ascii") as f:
+            ifindex = int(f.read())
+        with open(os.path.join(base, "phy80211", "index"), encoding="ascii") as f:
+            phy = int(f.read())
+    except (OSError, ValueError):
+        return None
+    return ifindex, phy
+
+
 def reset_interface(interface: str) -> None:
     """Bring a radio back to a known idle state: down, managed, no address, no shaping.
 

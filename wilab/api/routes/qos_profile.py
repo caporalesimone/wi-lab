@@ -158,7 +158,6 @@ _START_EXAMPLES: dict = {
         503: DEVICE_BUSY_RESPONSE,
         200: {"description": "Profile started: its state"},
         401: {"description": "Unauthorized"},
-        404: {"description": "Reservation or profile not found"},
         409: {
             "description": (
                 "`detail.code: 1010` (`qos_profile_already_active`): a profile already runs, stop it "
@@ -275,7 +274,6 @@ def get_profile_state(
             "content": {"application/json": {"example": {"detail": "Profile '4g_urban_moving' deactivated correctly."}}},
         },
         401: {"description": "Unauthorized"},
-        404: {"description": "Reservation not found / no active profile"},
         409: {
             "description": (
                 "`detail.code: 1011` (`qos_profile_not_active`): no profile runs, there is nothing to "

@@ -1,22 +1,21 @@
 # Wi-Lab troubleshooting guide
 
-> **Before you run a script:** some scripts contain an example interface name (`wlx...`). Replace
-> it with the interface name of your antenna.
-
-The commands for each problem are in the scripts in
-[diagnostics/troubleshooting](../diagnostics/troubleshooting).
-
-Run each script from the repository root with `bash <script>`.
+Replace `<interface>` in the commands with the interface name of your antenna (`wlx...`).
 
 ---
 
 ## Quick diagnostics
 
-| Task | Script |
-|---|---|
-| Service status and access to Swagger UI | [check_service_status.sh](../diagnostics/troubleshooting/check_service_status.sh) |
-| Service logs (modes: `tail`, `follow`, `boot`, `hour`, `errors`) | [view_service_logs.sh](../diagnostics/troubleshooting/view_service_logs.sh) |
-| Checks after the installation | [post_installation_sanity.sh](../diagnostics/troubleshooting/post_installation_sanity.sh) |
+```bash
+systemctl status wi-lab --no-pager                    # the state of the service
+curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8080/docs   # 200: Swagger UI answers
+journalctl -u wi-lab -n 100 --no-pager                # the last lines of the journal
+journalctl -u wi-lab -f                               # follow the journal
+journalctl -u wi-lab -p warning --since '1 hour ago'  # the warnings and the errors of the last hour
+```
+
+`GET /api/v2/status` gives the health of the service and of each check
+([API reference, `get_status`](api/4.2.0/api-4.2.0.md#get_status)).
 
 ### Find the server errors of the API
 
@@ -37,10 +36,12 @@ kernel).
 
 ## Service management
 
-| Task | Script |
-|---|---|
-| `start`, `stop`, `restart`, `reload`, `status` | [service_management.sh](../diagnostics/troubleshooting/service_management.sh) |
-| `enable`, `disable`, `status` of the automatic start | [autostart_management.sh](../diagnostics/troubleshooting/autostart_management.sh) |
+```bash
+sudo systemctl start|stop|restart|status wi-lab      # make start, make stop, make restart do the same
+sudo systemctl enable|disable wi-lab                 # the automatic start at boot
+```
+
+A restart stops each access point, and each reservation ends.
 
 ---
 
@@ -53,9 +54,11 @@ Symptoms:
 - `wi-lab.service` is failed or inactive.
 - Swagger UI is not available.
 
-Script:
-
-- [issue_service_fails_start.sh](../diagnostics/troubleshooting/issue_service_fails_start.sh)
+```bash
+journalctl -u wi-lab -n 50 --no-pager -p warning     # the reason of the stop
+sudo ss -ltnp 'sport = :8080'                        # another program on the port of the API
+/opt/wilab-venv/bin/python main.py --validate-config # the configuration (from the repository root)
+```
 
 Read the startup prechecks: `journalctl -u wi-lab | grep "Startup precheck"`.
 
@@ -106,11 +109,14 @@ Symptoms:
 
 Help:
 
-- Script: [issue_network_creation_fails.sh](../diagnostics/troubleshooting/issue_network_creation_fails.sh)
+- Read `error.stage` and `error.message` in `GET /access-point/{reservation_id}`, and the journal:
+  `journalctl -u wi-lab -n 100 --no-pager`.
+- Make sure that the antenna has AP mode and that systemd-networkd does not manage it:
+  `iw dev`, `iw phy <phy> info | grep -A6 'Supported interface modes'`, `networkctl list`.
 - For a blocked interface, do the
   [manual recovery procedure](architecture.md#82-manual-recovery) of the USB antenna.
 - For the meaning of each answer of the create, refer to
-  [API client guide](api-client-guide-4.1.1.md).
+  [API client guide](api/4.2.0/api-client-guide-4.2.0.md).
 
 ### Issue 3: Clients cannot connect
 
@@ -119,20 +125,29 @@ Symptoms:
 - The SSID is visible.
 - The clients get no IP address or no Internet access.
 
-Scripts:
+```bash
+pgrep -a hostapd; pgrep -a dnsmasq                   # one hostapd and one dnsmasq for each access point
+ip -4 addr show dev <interface>                      # the gateway address of the access point
+sudo ss -ulpn 'sport = :67'                          # dnsmasq has 0.0.0.0%<interface>:67
+journalctl -t dnsmasq -n 50 --no-pager               # the DHCP requests and answers of the clients
+sudo iptables -S FORWARD | grep wilab                # the NAT and the Internet block rules
+```
 
-- [issue_clients_cannot_connect.sh](../diagnostics/troubleshooting/issue_clients_cannot_connect.sh)
-- [view_service_logs.sh](../diagnostics/troubleshooting/view_service_logs.sh)
+The rules of each access point are in [Networking](networking.md).
 
 ### Issue 4: SSH is lost after a network change
 
-| Task | Script |
-|---|---|
-| Recovery from the console and checks for a subnet conflict | [issue_ssh_lost_recovery.sh](../diagnostics/troubleshooting/issue_ssh_lost_recovery.sh) |
-| Diagnosis of the iptables rules | [issue_iptables_ssh_interference.sh](../diagnostics/troubleshooting/issue_iptables_ssh_interference.sh) |
-| Manual recovery | [issue_manual_network_recovery.sh](../diagnostics/troubleshooting/issue_manual_network_recovery.sh) |
+From the console of the host:
 
-**WARNING: the manual recovery script is destructive.** It runs only with the `--force` argument.
+1. Stop the service: `sudo systemctl stop wi-lab`. The stop removes the access points and the
+   Wi-Lab rules.
+2. Compare the address of the host (`ip -4 addr show`) with `dhcp_base_network` in `config.yaml`. If
+   they overlap, change `dhcp_base_network` ([Networking, Subnet conflicts](networking.md#subnet-conflicts)).
+3. Make sure that no Wi-Lab rule stays: `sudo iptables -S | grep wilab`,
+   `sudo iptables -t nat -S | grep wilab`. The next start of the service removes the rules that stay.
+
+**Do not flush a chain of the host** (`iptables -F`): Wi-Lab never does it, and the chains can have
+rules of other programs.
 
 ### Issue 5: The TX power is not applied
 
@@ -153,9 +168,10 @@ On the MT7921U, the driver ignores the level in AP mode:
 **WARNING: do not use `iw` to change the TX power of an access point that runs.** On 2026-11-28
 this disconnected the antenna from USB and stopped the VM.
 
-Script:
-
-- [issue_txpower_diagnosis.sh](../diagnostics/troubleshooting/issue_txpower_diagnosis.sh)
+```bash
+iw dev <interface> info | grep txpower                                    # always 3 dBm on the MT7921U
+sudo cat /sys/kernel/debug/ieee80211/<phy>/mt76/txpower_sku               # the real values (0.5 dBm)
+```
 
 ### Issue 6: An antenna stays `unavailable` (the service is `degraded`)
 
@@ -211,7 +227,9 @@ Observed from 2026-12-04 to 2026-12-08:
 
 Symptoms:
 
-- The journal shows `Failed to start AP for <interface> (attempt N/M): hostapd segfault on <interface>`.
+- The journal shows `Failed to start AP for <interface> (attempt N/M): hostapd segfault: crashed with signal SIGSEGV on <interface>`.
+  Another crash signal (`SIGABRT`, `SIGBUS`, `SIGILL`, `SIGFPE`) shows
+  `hostapd crashed with signal <name> on <interface>`, and Wi-Lab handles it in the same way.
 - The kernel log shows `hostapd[...]: segfault at 0 ... in hostapd[aaf3a,...]`.
 
 Wi-Lab classifies this crash as a radio failure and starts the access point again. Thus a create
@@ -290,9 +308,10 @@ stopped.
 
 ### The Wi-Fi is slow or not stable
 
-Script:
-
-- [performance_diagnosis.sh](../diagnostics/troubleshooting/performance_diagnosis.sh)
+- Use a channel with few other access points: `sudo iw dev <interface> scan | grep -E 'freq|SSID'`
+  on a free antenna.
+- Read the clients of the access point (signal, rates): `GET /access-point/{reservation_id}`.
+- Read the USB errors and the firmware timeouts: `journalctl -k --since '1 hour ago' | grep -iE 'usb|mt79'`.
 
 ---
 
@@ -300,17 +319,21 @@ Script:
 
 | Task | Tool |
 |---|---|
-| Full health check report | [complete_health_check.sh](../diagnostics/troubleshooting/complete_health_check.sh) |
+| Health of the service and of each check | `GET /api/v2/status` |
 | Interactive test of the API | Swagger UI: `http://localhost:8080/docs` |
+| Tests on the real antennas | [e2e-testing.md](e2e-testing.md) |
 
 ---
 
 ## Debug mode
 
-| Task | Script |
-|---|---|
-| Start of the service with verbose Python output | [debug_verbose.sh](../diagnostics/troubleshooting/debug_verbose.sh) |
-| Manual run of the service in the foreground | [debug_manual_foreground.sh](../diagnostics/troubleshooting/debug_manual_foreground.sh) |
+Set `log_level: DEBUG` in `config.yaml` and restart the service. To run the service in the
+foreground (stop it first, from the repository root):
+
+```bash
+sudo systemctl stop wi-lab
+sudo /opt/wilab-venv/bin/python main.py
+```
 
 ---
 
@@ -326,9 +349,9 @@ For the networking model and its protections, refer to [Networking](networking.m
 
 ## How to get help
 
-1. Run [check_service_status.sh](../diagnostics/troubleshooting/check_service_status.sh).
-2. Run [view_service_logs.sh](../diagnostics/troubleshooting/view_service_logs.sh) with `errors`.
-3. Run the script for your issue from this document.
+1. Do the [quick diagnostics](#quick-diagnostics).
+2. Read the warnings and the errors of the journal: `journalctl -u wi-lab -p warning --since today`.
+3. Do the commands for your issue in this document.
 4. Read the API reference in Swagger UI (`http://localhost:8080/docs`) and the
-   [API client guide](api-client-guide-4.1.1.md).
-5. If the problem continues, open a GitHub issue and attach the output of the scripts.
+   [API client guide](api/4.2.0/api-client-guide-4.2.0.md).
+5. If the problem continues, open a GitHub issue and attach the output of the commands.

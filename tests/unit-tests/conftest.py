@@ -67,7 +67,7 @@ def make_config(**settings) -> AppConfig:
 
 # ActiveNetwork fields that are not request settings (ARCH-3).
 _NETWORK_FIELDS = {"subnet", "internet_enabled", "tx_power_level", "captive_portal_url",
-                   "expires_at", "deadline", "active"}
+                   "expires_at", "deadline", "active", "radio_identity"}
 
 
 def active_network(interface: str, **fields: Any) -> ActiveNetwork:
@@ -374,9 +374,17 @@ Band 2:
 
     monkeypatch.setattr(dhcp, "DNSMASQ_CONFIG_DIR", str(tmp_path / "dnsmasq"))
     monkeypatch.setattr(dhcp, "start_foreground", reject_real_dnsmasq)
+    # The fakes of dnsmasq have no real socket: the bind check (USB-1) passes unless a test says no.
+    monkeypatch.setattr(dhcp, "dhcp_socket_bound", lambda pid, interface: True)
     monkeypatch.setattr(nat, "execute_command", mock_execute_command)
     from wilab.network import host_guard
     monkeypatch.setattr(host_guard, "execute_command", mock_execute_command)  # ip6tables
+    # No radio identity in the tests (USB-1): the fake interfaces have no /sys entry, and a test
+    # must never read the identity of a real antenna of the host.
+    monkeypatch.setattr(manager, "radio_identity", lambda interface: None)
+    # The guard has IPv6 in the tests, also on a host without IPv6 (FS-23).
+    (tmp_path / "if_inet6").write_text("")
+    monkeypatch.setattr(host_guard, "IF_INET6", str(tmp_path / "if_inet6"))
     monkeypatch.setattr(subnet, "execute_command", lambda cmd, **kwargs: "[]")
     # /status reads the upstream link with `ip -j addr show`: a healthy uplink on every
     # host, instead of whatever the machine running the tests has as "eth0".

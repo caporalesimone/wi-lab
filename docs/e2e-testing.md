@@ -59,6 +59,7 @@ Settings:
 | `WILAB_E2E_CONFIG` | `<repo>/config.yaml` | Configuration file from which the tests read the token. |
 | `WILAB_E2E_SUDO_FILE` | `~/.wilabsudo` | File whose first line is the sudo password, mode `600`. Necessary for each test that does a root action. |
 | `WILAB_E2E_CYCLES` | `10` | Create/delete cycles for each antenna in the stability test. |
+| `WILAB_E2E_EXCLUDE` | empty | Interfaces, separated by commas, that the tests do not select (for example an internal antenna: `wls16`). The check of an idle system still examines them. A test that reserves without an interface in its own request (the test of the idempotency key) can still get one of them. |
 
 A test that needs a flag has the marker of that flag. If the flag is not set, `pytest` skips the
 test.
@@ -94,7 +95,7 @@ In this table, "AP" in a quoted journal line or in a field name is the access po
 | `test_e2e_device_loss.py` (usb) | A free antenna is disconnected and connected again: no quarantine, the next create answers `200`. | WD-5 | USB disconnection |
 | `test_e2e_device_loss.py` (usb) | The antenna is gone for a full create: the polling ends with `404` (`reservation_invalidated`) after the 5 s and 10 s pauses of the server. The antenna is `recovering` and the service is `degraded`. After the reconnection, USB recovery makes the antenna free again. | WD-5 | USB disconnection, journal |
 | `test_e2e_device_loss.py` (usb, active access point) | The antenna is gone for 30 s while an access point runs: the service restores the access point, or it invalidates the reservation and the antenna recovers. The antenna is never permanently `unavailable`. | WD-5 | USB disconnection, journal |
-| `test_e2e_device_loss.py` (usb, slow) | The antenna is gone for more than 11 minutes: USB recovery ends without success and the antenna becomes `unavailable`. After the reconnection, the probe makes it free again without a restart. | WD-4 | USB disconnection, journal |
+| `test_e2e_device_loss.py` (usb, slow) | The antenna is gone for more than 11 minutes: USB recovery ends without success. At the next scan, the discovery removes the antenna from `GET /antennas`, and `/status` has no `degraded` reason for it. After the reconnection, the discovery adds it again as a free antenna, without a restart. The next create answers `200`. | WD-4, WD-5 | USB disconnection, journal |
 | `test_e2e_watchdog.py` | `hostapd` is killed two times with `kill -9`: each time the watchdog restores the access point (`state: active`), with no quarantine. The reservation stays. | WD-1 | `kill`, `iw`, journal |
 | `test_e2e_watchdog.py` | `hostapd` is killed with `kill -SEGV` (as the 47 crashes of the 2-hour run): the control connection sees it and wakes the watchdog. A new `hostapd` brings the access point back in less than 15 s (printed), `restarts.ap` is 1 with `hostapd_not_running`, the journal has one restore, no quarantine, and "Control connection ... lost". | PERF-4, WD-1 | `kill`, journal |
 | `test_e2e_watchdog.py` | `hostapd` is killed while a process holds UDP port 67 on the interface. Thus the restore fails on `dnsmasq`: `state: restore_failed`, `active: false`, service `degraded`, no quarantine. After the port is free, a retry restores the access point. | WD-2 | `kill`, port 67 holder, journal |

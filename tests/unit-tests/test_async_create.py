@@ -284,6 +284,32 @@ def test_stop_releases_what_a_failed_start_left(real_start):
     assert (again.status_code, again.json()["detail"]["code"]) == (409, 1007)
 
 
+def test_the_stop_after_a_start_does_not_clean_an_antenna_of_another_reservation(api, monkeypatch):
+    """RV-07: the reservation ends between its read and the cleanup: the stop cleans nothing.
+
+    Before, `_release_leftovers` ran outside `hold_reservation`: it waited for the start of the
+    next API client on the same antenna, and then stopped its access point.
+    """
+    client, headers, url, script, manager = api
+    script["outcome"] = "stage"
+    assert client.post(ap(url), headers=headers, json=BODY).status_code == 202
+    _wait_until(lambda: _state(client, headers, url).json()["state"] == "start_failed")
+    reservation = manager.watchdog._reservations.get(url.rsplit("/", 1)[1])
+    cancel_start = manager.cancel_start
+
+    def cancel_then_expire(device_id):
+        result = cancel_start(device_id)
+        reservation.deadline = time.monotonic() - 1   # the reservation ends here
+        return result
+
+    monkeypatch.setattr(manager, "cancel_start", cancel_then_expire)
+    release = Mock()
+    monkeypatch.setattr(manager, "release_device", release)
+    answer = client.delete(ap(url), headers=headers)
+    assert answer.status_code == 404
+    release.assert_not_called()
+
+
 # --------------------------------------------------------------------------- unit-test-7
 
 
@@ -550,6 +576,8 @@ def test_start_whose_channels_cannot_be_read_is_a_radio_fault_when_the_antenna_i
 def stuck_rollback(api, monkeypatch):
     """A start whose rollback fails when it is cancelled: hostapd is left and cannot be stopped."""
     client, headers, url, script, manager = api
+    monkeypatch.setattr(network, "STOP_RETRY_BUDGET", 0.05)   # the repeats of the stop (RV-08)
+    monkeypatch.setattr(network, "STOP_RETRY_PAUSE", 0.01)
     device = manager.config.customize_antennas[0].device_id
 
     def start_network(dev, req, *args, cancelled=None, **kwargs):
@@ -600,4 +628,28 @@ def test_stop_during_a_start_whose_rollback_fails_is_1012_and_keeps_the_reservat
                             or (r.json()["detail"]["code"] != 1006 and r))
     assert (first.status_code, first.json()["detail"]["code"]) == (503, 1012)
     assert client.get(url, headers=headers).status_code == 200
+    quarantine.assert_not_called()
+
+
+def test_the_1012_of_the_leftovers_sets_stop_failed_as_each_1012(stuck_rollback, monkeypatch):
+    """RV-08: before, this 1012 came at once, the read showed `reserved` and a create answered 202."""
+    client, headers, url, manager, device, quarantine = stuck_rollback
+
+    def stop_after_the_rollback():
+        # 503 / 1006 while the rollback of the cancelled start runs; then the answer of the stop.
+        answer = client.delete(ap(url), headers=headers)
+        busy = answer.status_code == 503 and answer.json()["detail"]["code"] == 1006
+        return None if busy else answer
+
+    first = _wait_until(stop_after_the_rollback)
+    assert (first.status_code, first.json()["detail"]["code"]) == (503, 1012)
+    assert first.headers["Retry-After"] == "5"
+    assert _state(client, headers, url).json()["state"] == "stop_failed"
+    again = client.post(ap(url), headers=headers, json=BODY)
+    assert (again.status_code, again.json()["detail"]["code"]) == (409, 1012)
+    # hostapd stops at last: the repeated stop completes, then a create is possible.
+    monkeypatch.setattr(manager.hostapd_manager, "stop", lambda net_id: manager.hostapd_manager._instances.pop(net_id, None))
+    assert client.delete(ap(url), headers=headers).status_code == 200
+    assert _state(client, headers, url).json()["state"] == "reserved"
+    assert not manager.stop_failed(device)
     quarantine.assert_not_called()
