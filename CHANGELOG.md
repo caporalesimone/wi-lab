@@ -9,7 +9,7 @@ Swagger and in `docs/`. Each version shows only the differences from the version
 
 ---
 
-## [4.2.0] - Unreleased
+## [4.2.0] - 2026-12-21
 
 The API contract does not change, except one rule of the experimental QoS operations (a strict
 body). An API client of 4.1.1 operates without a change. The changes that an API client can see are
@@ -22,11 +22,11 @@ in [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md).
 | ⚠️ Breaking changes | 0 |
 | ✨ New features | 0 |
 | 🐛 Bug fixes | 13 |
-| 🔧 Maintenance changes | 5 |
-| ✅ Test changes | 0 |
-| 📦 Commits since 4.1.1 | ~35 |
+| 🔧 Maintenance changes | 7 |
+| ✅ Test changes | 3 |
+| 📦 Commits since 4.1.1 | ~55 |
 
-Counts are the entries of the sections below, as of 2026-12-17. The number of commits is `git rev-list --count 4.1.1..HEAD`, rounded to the nearest 5.
+Counts are the entries of the sections below, as of 2026-12-21. The number of commits is `git rev-list --count 4.1.1..HEAD`, rounded to the nearest 5.
 
 ### 🐛 Bug Fixes
 
@@ -51,6 +51,23 @@ Counts are the entries of the sections below, as of 2026-12-17. The number of co
 - `make lint` enforces the rules "no `print`" and "type hints on every function"; `make type-check` also examines `main.py` and `scripts/`.
 - `frontend/README.md` tells the real configuration, build and answers of the web UI; `frontend/SETUP.md` (old, in Italian) is removed.
 - The old scripts of `diagnostics/` are removed: they were not up to date. `docs/troubleshooting.md` gives the commands for each problem.
+- A function without a caller is removed. Swagger shows the correct `404` texts for the start and the stop of a QoS profile.
+- `README.md` is in ASD-STE100 Simplified Technical English.
+
+### ✅ Tests
+
+- `WILAB_E2E_EXCLUDE` keeps antennas out of the e2e tests, for example the internal antenna of the host (see `docs/e2e-testing.md`).
+- Unit tests examine each branch of the NetworkManager and `wpa_supplicant` stages of the installer, with stubs.
+- A unit test makes sure that the documents list each `error.stage` and each antenna state of the code.
+
+### 🔌 API documentation (4.2.0)
+
+| Document | Content |
+|---|---|
+| [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md) | **New.** Each change of the API since 4.1.1 that an API client can see, and what to do. |
+| [docs/api/4.2.0/api-client-guide-4.2.0.md](docs/api/4.2.0/api-client-guide-4.2.0.md) | The example of `GET /status` shows each field of `checks`. |
+| [docs/api/4.2.0/api-4.2.0.md](docs/api/4.2.0/api-4.2.0.md) | No change of the inputs and of the answers. The QoS bodies now obey the rule of the strict types that exists. |
+| Swagger (`/docs` on the server) | The body of `start_qos_profile` is strict. The `404` texts of the QoS profile are correct. |
 
 ---
 
