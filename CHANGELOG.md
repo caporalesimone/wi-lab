@@ -23,7 +23,7 @@ in [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md).
 | ✨ New features | 0 |
 | 🐛 Bug fixes | 14 |
 | 🔧 Maintenance changes | 8 |
-| ✅ Test changes | 3 |
+| ✅ Test changes | 4 |
 | 📦 Commits since 4.1.1 | ~55 |
 
 Counts are the entries of the sections below, as of 2026-12-21. The number of commits is `git rev-list --count 4.1.1..HEAD`, rounded to the nearest 5.
@@ -61,6 +61,7 @@ Counts are the entries of the sections below, as of 2026-12-21. The number of co
 - `WILAB_E2E_EXCLUDE` keeps antennas out of the e2e tests, for example the internal antenna of the host (see `docs/e2e-testing.md`).
 - Unit tests examine each branch of the NetworkManager and `wpa_supplicant` stages of the installer, with stubs.
 - A unit test makes sure that the documents list each `error.stage` and each antenna state of the code.
+- The unit test of the expiry of a reservation does not fail at random any more.
 
 ### 🔌 API documentation (4.2.0)
 
