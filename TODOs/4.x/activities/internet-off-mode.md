@@ -75,7 +75,7 @@ the rules by their comment.
 3. The create body: `internet.off_mode`, optional, default `reject`, with the same rules. Then an
    access point can start with the silent mode, without a second request.
 
-A field with a default does not change the behavior of an API client of 4.2.0 that does not send
+A field with a default does not change the behavior of an API client of the previous version that does not send
 it. But the answer gets a new field: an API client with a strict schema must accept it. For this
 reason it goes in 4.3.0, with the other changes of the contract.
 

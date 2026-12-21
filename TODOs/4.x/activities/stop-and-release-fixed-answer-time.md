@@ -1,6 +1,6 @@
 # Stop, Release and the Other Operations: a Fixed Time Before the Answer
 
-**Priority:** 4.3.0 (moved on 2026-12-16 from the release that is now 4.2.0: 4.3.0 is the only release of the series 4 that changes operations that exist)  
+**Priority:** 4.3.0 (4.3.0 is the only release of the series 4 that changes operations that exist)  
 **Status:** TO DESIGN (agreed in principle with the team of the API client on 2026-12-02)  
 **Estimated Effort:** ~1 day, and an e2e run  
 

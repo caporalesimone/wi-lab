@@ -1,7 +1,7 @@
 # Documents: The Swagger Texts and Some Documents Are Not in STE (RV-22)
 
 **Priority:** 4.5.0  
-**Status:** DECISION OF THE USER (found by the review of 2026-12-01). Done in 4.2.0 (2026-12-17), without a decision: the example of `GET /status` in the API client guide shows each field of `checks`, and the example of `tx_power` shows `reported_dbm: 3.0`.  
+**Status:** DECISION OF THE USER (found by the review of 2026-12-01). Done on 2026-12-17, without a decision: the example of `GET /status` in the API client guide shows each field of `checks`, and the example of `tx_power` shows `reported_dbm: 3.0`.  
 **Estimated Effort:** Swagger: ~1 day. Other documents: ~3 hours  
 
 **Severity:** Low · **Confidence:** Confirmed (counts from searches, not from a read of each sentence) · **Files:** `wilab/api/routes/*.py` (docstrings, descriptions), `wilab/models.py` (Field descriptions), `docs/e2e-testing.md`, `docs/readme-dev.md`, `docs/unit-testing.md`, `docs/networking.md`

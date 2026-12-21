@@ -29,7 +29,7 @@ These tests use `sudo`. The phone tests and a new connection of an antenna need 
 machine. **Warning:** a simulated USB disconnection with an active access point can stop the VM for
 approximately 60 s and disconnect the USB device from the VM (2026-11-23).
 
-Done in 4.2.0 (TEST-06, 2026-12-17): H-06, ARCH-11 D1. NET-14 is done in 4.2.0 (`docs/4.x/activities/net-14-firewall-client-test.md`).
+Done on 2026-12-17 (TEST-06): H-06, ARCH-11 D1. NET-14 is done (`docs/4.x/activities/net-14-firewall-client-test.md`).
 
 | ID | Action | Expected result | Release |
 |---|---|---|---|
@@ -38,7 +38,7 @@ Done in 4.2.0 (TEST-06, 2026-12-17): H-06, ARCH-11 D1. NET-14 is done in 4.2.0 (
 | BUG-5 | Connect a new antenna while the service runs. | It is in `/status` in 30 s, or the journal gives the reason why the service ignores it. | 4.4.0 |
 | WD-5 | Disconnect an antenna without a reservation for more than 2 minutes, then connect it again (with the same name and, if it occurs, with a different name). | The entry goes out of `/status` after approximately 2 minutes, and `degraded` stops. The antenna comes back as a new antenna. | 4.4.0 |
 | WD-5 (active access point) | `WILAB_E2E=1 WILAB_E2E_USB=1 WILAB_E2E_USB_ACTIVE_AP=1 .venv/bin/pytest tests/e2e-tests/test_e2e_device_loss.py::test_antenna_gone_with_active_network`. Ran on 2026-12-17 (TEST-06): passed, but the host stopped for 65 s and the VM lost the USB device. Run it again after a change of kernel or firmware. | It can stop the VM and disconnect the USB device: a person must connect it again. | 4.4.0 |
-| WD-4 | Run `test_antenna_gone_after_usb_recovery_is_retired_and_added_again` with `WILAB_E2E_USB=1 WILAB_E2E_SLOW=1`. The test was changed in 4.2.0 for the retirement of WD-5 (TEST-06 found the defect of the old test); it did not run after the change. | The test passes. | 4.4.0 |
+| WD-4 | Run `test_antenna_gone_after_usb_recovery_is_retired_and_added_again` with `WILAB_E2E_USB=1 WILAB_E2E_SLOW=1`. The test was changed for the retirement of WD-5 (TEST-06 found the defect of the old test); it did not run after the change. | The test passes. | 4.4.0 |
 
 ## Runs on the machine through the API
 

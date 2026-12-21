@@ -1,6 +1,6 @@
 # API: The `503` of the Capabilities Has No `Retry-After`, Against the Retry Rule (RV-04)
 
-**Priority:** 4.3.0 (moved on 2026-12-16 from the release that is now 4.2.0: 4.3.0 is the only release of the series 4 that changes operations that exist)  
+**Priority:** 4.3.0 (4.3.0 is the only release of the series 4 that changes operations that exist)  
 **Status:** DECISION OF THE USER (found by the review of 2026-12-01)  
 **Estimated Effort:** ~1 hour  
 

@@ -1,10 +1,10 @@
 # Installer: Test of the Branches That Disable NetworkManager (NM-1)
 
 **Priority:** 4.4.0  
-**Status:** CODE DONE; UNIT TESTS DONE IN 4.2.0; THE TEST ON A VM IS MISSING  
+**Status:** CODE DONE; UNIT TESTS DONE; THE TEST ON A VM IS MISSING  
 **Estimated Effort:** ~2 hours, plus a VM  
 
-The code is done. Since 4.2.0, `tests/unit-tests/test_installer_network_manager.py` examines each
+The code is done. `tests/unit-tests/test_installer_network_manager.py` examines each
 branch of the two stages and step 4 of `uninstall.sh`, with stubs of `systemctl`, `nmcli`, `ip`,
 `netplan`, `networkctl` and `ping`. **Missing:** the test with a real NetworkManager. This machine
 cannot do it, because NetworkManager is not installed. The unit tests do not examine the branch of

@@ -54,8 +54,8 @@ away. But each addition is a change of the contract:
 - Each Swagger example shows each new field (`test_swagger_examples_complete.py`).
 - An API client that refuses unknown fields fails. The API client guide must tell that the
   answers can get new fields, if it does not tell it now.
-- 4.2.0 changes no operation that exists. The new fields go in 4.3.0, the release of the changes
-  of the contract. Decision 6.
+- The new fields go in 4.3.0, the only release of the series 4 that changes operations that
+  exist. Decision 6.
 
 ### Proposal
 
@@ -104,7 +104,7 @@ start again from `0`: the server must detect a counter that goes down and keep t
 | 3 | Packets, errors and drops too? | **A.** No. **B.** Yes, in the same section. | A now. The larger proposal (decision 5) can add them later, only with additions. |
 | 4 | Must the web UI show the values? | **A.** API only. **B.** API and web UI. | **Decided (2026-12-16): A in 4.3.0.** The web UI part (the MAC in the antenna card, the live counter in the access point card) goes in 5.0.0, with the refactor of the web UI: [../../5.x/activities/web-ui-refactor.md](../../5.x/activities/web-ui-refactor.md). |
 | 5 | What to do with [interface-traffic.md](../../observability/interface-traffic.md)? | **A.** Keep it as the next step (averages, packets, errors). **B.** Remove it: this activity replaces it. | A. Update it so that it starts from the fields of this activity. |
-| 6 | Which release? | **A.** 4.2.0. **B.** 4.3.0 (the release of the changes of the contract). | **Decided (2026-12-16): B.** 4.3.0 is the only release of the series 4 that changes operations that exist. |
+| 6 | Which release? | **A.** The release before 4.3.0. **B.** 4.3.0 (the release of the changes of the contract). | **Decided (2026-12-16): B.** 4.3.0 is the only release of the series 4 that changes operations that exist. |
 
 ## After the decision
 
