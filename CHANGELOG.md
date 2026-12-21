@@ -21,8 +21,8 @@ in [docs/api/4.2.0/changelog-api.md](docs/api/4.2.0/changelog-api.md).
 |---|---:|
 | ⚠️ Breaking changes | 0 |
 | ✨ New features | 0 |
-| 🐛 Bug fixes | 13 |
-| 🔧 Maintenance changes | 7 |
+| 🐛 Bug fixes | 14 |
+| 🔧 Maintenance changes | 8 |
 | ✅ Test changes | 3 |
 | 📦 Commits since 4.1.1 | ~55 |
 
@@ -43,6 +43,7 @@ Counts are the entries of the sections below, as of 2026-12-21. The number of co
 - The body of the QoS profile start is strict, as the documents tell: `"1000"` or `true` for a number answers `422`.
 - A second run of the installer is an upgrade: it installs the packages of `requirements.lock` in the existing venv and restarts the service. Before, it kept the old packages and tested the old service.
 - A hostapd that crashes with `SIGABRT`, `SIGBUS`, `SIGILL` or `SIGFPE` at the start is a radio failure, as a `SIGSEGV`. Before, the create ended in `start_failed` without a retry.
+- The API client guide gives its real version in the title, in chapter 14 and in the example of `GET /status`. Before, it told 4.1.0. The guide of 4.1.1 is also corrected.
 
 ### 🔧 Maintenance
 
@@ -53,6 +54,7 @@ Counts are the entries of the sections below, as of 2026-12-21. The number of co
 - The old scripts of `diagnostics/` are removed: they were not up to date. `docs/troubleshooting.md` gives the commands for each problem.
 - A function without a caller is removed. Swagger shows the correct `404` texts for the start and the stop of a QoS profile.
 - `README.md` is in ASD-STE100 Simplified Technical English.
+- `scripts/update_version.sh` writes the new version in the title of the API client guide.
 
 ### ✅ Tests
 

@@ -44,7 +44,9 @@ def repo(tmp_path: Path) -> Path:
     old_dir = tmp_path / "docs" / "api" / OLD
     old_dir.mkdir(parents=True)
     (old_dir / f"api-{OLD}.md").write_text("# API\n")
-    (old_dir / f"api-client-guide-{OLD}.md").write_text(f"See [api-{OLD}.md](api-{OLD}.md).\n")
+    (old_dir / f"api-client-guide-{OLD}.md").write_text(
+        f"# API client guide ({OLD})\n\nSee [api-{OLD}.md](api-{OLD}.md).\n"
+    )
     (tmp_path / "README.md").write_text(f"See [the guide](docs/api/{OLD}/api-client-guide-{OLD}.md).\n")
     (tmp_path / "docs" / "1.x").mkdir()
     (tmp_path / "docs" / "1.x" / "1.x-implemented.md").write_text(f"See [api-{OLD}.md](../api/{OLD}/api-{OLD}.md).\n")
@@ -72,9 +74,14 @@ def test_bump_updates_every_file(repo: Path) -> None:
     old_dir, new_dir = repo / "docs" / "api" / OLD, repo / "docs" / "api" / NEW
     # The folder of the previous version does not change.
     assert (old_dir / f"api-{OLD}.md").is_file()
-    assert (old_dir / f"api-client-guide-{OLD}.md").read_text() == f"See [api-{OLD}.md](api-{OLD}.md).\n"
+    assert (old_dir / f"api-client-guide-{OLD}.md").read_text() == (
+        f"# API client guide ({OLD})\n\nSee [api-{OLD}.md](api-{OLD}.md).\n"
+    )
     assert (new_dir / f"api-{NEW}.md").is_file()
-    assert (new_dir / f"api-client-guide-{NEW}.md").read_text() == f"See [api-{NEW}.md](api-{NEW}.md).\n"
+    # The title of the guide names the new version.
+    assert (new_dir / f"api-client-guide-{NEW}.md").read_text() == (
+        f"# API client guide ({NEW})\n\nSee [api-{NEW}.md](api-{NEW}.md).\n"
+    )
     changelog = (new_dir / "changelog-api.md").read_text()
     assert f"between {OLD} and {NEW}" in changelog
     assert f"[../{OLD}/](../{OLD}/)" in changelog

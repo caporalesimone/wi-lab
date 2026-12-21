@@ -1,4 +1,4 @@
-# API client guide (4.1.0)
+# API client guide (4.1.1)
 
 This guide is for developers who write a Wi-Lab API client. It tells you which operations to
 call, in which sequence, which answers to expect, and when you can repeat a request.
@@ -799,7 +799,7 @@ reference: [`get_status`](api-4.1.1.md#get_status) and
 ```json
 GET /api/v2/status
 {
-  "version": "4.1.0",
+  "version": "4.1.1",
   "started_at": "2026-11-19T08:00:00Z",
   "uptime_seconds": 50400,
   "service": {
@@ -1318,7 +1318,7 @@ are late, the request runs them. Do not poll faster than 1 s.
 | `503` of the capabilities (no `Retry-After`) | 5 s. A maximum of 3 requests in total: the first request and 2 repeats. |
 | A lost answer | 2 s. A maximum of 3 requests in total: the first request and 2 repeats ([12](#12-what-to-do-after-a-lost-answer)). |
 
-In 4.1.0 these values are fixed for each code. A later version can change them. Thus always read
+In this version, these values are fixed for each code. A later version can change them. Thus always read
 the `Retry-After` header: do not write these numbers in the code of the API client.
 
 **Limits of the repeats.** Each answer with `Retry-After` has a time limit. The limit is for the

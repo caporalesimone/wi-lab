@@ -143,6 +143,9 @@ if [[ -d "$REPO_DIR/$dst" ]]; then
     for doc in api api-client-guide; do
         replace_refs "$REPO_DIR/$dst/${doc}-${next}.md"
     done
+    # The title of the guide names its version.
+    sed -i -E "1s/^# API client guide \(.*\)$/# API client guide (${next})/" \
+        "$REPO_DIR/$dst/api-client-guide-${next}.md"
     cat > "$REPO_DIR/$dst/changelog-api.md" <<EOF
 # Changes of the API in ${next}
 

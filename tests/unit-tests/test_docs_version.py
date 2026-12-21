@@ -126,3 +126,16 @@ def test_each_reference_names_the_correct_version() -> None:
             elif path != ROOT / "CHANGELOG.md":
                 problems += [f"{where}: no folder docs/api/{version}" for version in versions if version not in folders]
     assert problems == []
+
+
+def test_the_title_of_each_guide_names_its_version() -> None:
+    for folder in sorted(p for p in API_DIR.iterdir() if p.is_dir()):
+        guide = folder / f"api-client-guide-{folder.name}.md"
+        first = guide.read_text().splitlines()[0]
+        assert first == f"# API client guide ({folder.name})", f"{guide}: {first}"
+
+
+def test_the_guide_names_no_previous_version_as_the_current_one() -> None:
+    guide = (API_DIR / VERSION / f"api-client-guide-{VERSION}.md").read_text()
+    stale = [m.group(0) for m in re.finditer(r"\b[Ii]n (\d+\.\d+\.\d+)\b", guide) if m.group(1) != VERSION]
+    assert stale == [], stale
