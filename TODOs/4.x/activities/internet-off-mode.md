@@ -94,11 +94,11 @@ mode: the mode goes in the state of the access point, with `internet_enabled`.
 
 ## Documents in the same commit
 
-- `docs/api/4.3.0/api-4.3.0.md`: the inputs and the answers of `set_internet`, of the create and of
+- `docs/api/<version>/api-<version>.md`: the inputs and the answers of `set_internet`, of the create and of
   the read.
-- `docs/api/4.3.0/changelog-api.md`: a change of the contract (new field in the body and in the
+- `docs/api/<version>/changelog-api.md`: a change of the contract (new field in the body and in the
   answer).
-- `docs/api/4.3.0/api-client-guide-4.3.0.md`: when to use `reject` and when to use `drop`.
+- `docs/api/<version>/api-client-guide-<version>.md`: when to use `reject` and when to use `drop`.
 - Swagger: the description and the examples of `set_internet`, with every field.
 
 ## Tests
